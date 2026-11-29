@@ -2119,7 +2119,7 @@
       "id": "ROOM-056",
       "area": "room",
       "name": "Inviting by email",
-      "description": "An email in the invite bar: a Sefaria account (looked up on Sefaria, signed request) gets the in-app invitation; anyone else an email with the room's link; the answer never says which, and no address is kept.",
+      "description": "An email in the invite bar is answered invited at once; afterwards Social asks Sefaria (POST /api/social/internal/room-invites, signed): an active account is told in Social, any other address gets one email from Sefaria's own email system in the inviter's language. Once a day per address; only a keyed hash of the address is kept. Without SEFARIA_INTERNAL_SECRET email entries are unavailable.",
       "status": "built",
       "spec": "059",
       "acs": [
@@ -2139,7 +2139,12 @@
         "app/src/features/room/invite-bar.test.tsx"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "059",
+          "date": "2026-11-29"
+        }
+      ]
     },
     {
       "id": "SESS-001",
