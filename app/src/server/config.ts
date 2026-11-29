@@ -46,19 +46,12 @@ const Env = z.object({
    */
   SOCIAL_PUBLIC_ORIGIN: z.preprocess(emptyIsUnset, z.url().optional()),
   /**
-   * Spec 059: Sefaria's account lookup by email (`POST /api/social/user-lookup` on the main site), and the HMAC key shared
-   * with Django's SOCIAL_LOOKUP_SECRET. Either unset: an invited address is always emailed, never looked up.
+   * Spec 059: Sefaria's /api/social/internal/ base (Sefaria-Project social/README.md), and the HMAC key shared with Django's
+   * SOCIAL_INTERNAL_SECRET. Inviting by email goes through it: Sefaria tells Social which account has an address, or emails
+   * the address itself. Secret unset: inviting by email is unavailable.
    */
-  SEFARIA_LOOKUP_URL: z.preprocess(emptyIsUnset, z.url().optional()),
-  SEFARIA_LOOKUP_SECRET: z.preprocess(emptyIsUnset, z.string().min(1).optional()),
-  /** Spec 059: the Resend API key (secret). Unset: inviting by email is unavailable. */
-  RESEND_API_KEY: z.preprocess(emptyIsUnset, z.string().min(1).optional()),
-  /** Spec 059: Resend's API base (tests point it at a fake). */
-  RESEND_API_URL: z.preprocess(emptyIsUnset, z.url().default("https://api.resend.com")),
-  /** Spec 059: the invitation email's sender, an address on a domain verified with Resend. */
-  INVITE_EMAIL_FROM: z.preprocess(emptyIsUnset, z.string().min(3).default("Sefaria <invitations@sefaria.org>")),
-  /** Spec 059: where a room's link in an email points: <ROOM_LINK_ORIGIN>/social/r/<roomId>. */
-  ROOM_LINK_ORIGIN: z.preprocess(emptyIsUnset, z.url().default("https://www.sefaria.org")),
+  SEFARIA_INTERNAL_URL: z.preprocess(emptyIsUnset, z.url().default("https://www.sefaria.org/api/social/internal")),
+  SEFARIA_INTERNAL_SECRET: z.preprocess(emptyIsUnset, z.string().min(1).optional()),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 });
 

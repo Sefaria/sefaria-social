@@ -1,6 +1,8 @@
-// Acceptance tests for spec 059 (inviting by email), L2: real Postgres through the route tree, a fake Sefaria lookup and a fake
-// Resend on local ports, each answering as the real one documents. Deliveries run after the answer; the tests wait for them with
-// settleDeliveries. Each test first asserts the delivery step exists, so on a base without it the test fails there.
+// Acceptance tests for spec 059 (inviting by email), L2: real Postgres through the route tree and a fake Sefaria on a local
+// port answering POST /api/social/internal/room-invites as the real one documents (Sefaria-Project social/room_invites.py):
+// it checks the signature, answers an active account's id (200), or "emailed" (202) and records the email it would send, once
+// a day per address. Deliveries run after the answer; the tests wait for them with settleDeliveries. Each test first asserts
+// the delivery step exists, so on a base without it the test fails there.
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
@@ -17,10 +19,11 @@ const load = async () => (await import("../../test/integration/harness")).harnes
 type H = Awaited<ReturnType<typeof load>>;
 type Results = { results: { to: string; status: string }[] };
 type Notification = { kind: string; room: { id: string } | null };
+type Asked = { email: string; room_id: string; room_title: string; inviter_name: string; lang: string; signed: boolean };
 
 let nextUser = 959_000 + Math.floor(Math.random() * 1000) * 20;
 const fresh = () => `t${randomBytes(4).toString("hex")}`;
-const LOOKUP_SECRET = "test-lookup-secret";
+const SECRET = "test-internal-secret";
 
 const bodyOf = (req: IncomingMessage) =>
   new Promise<string>((resolve) => {
@@ -29,36 +32,33 @@ const bodyOf = (req: IncomingMessage) =>
     req.on("end", () => resolve(raw));
   });
 
-/** Sefaria's lookup (checks the signature like Django does) and Resend's POST /emails. */
-async function fakes(accounts: Record<string, number>, opts: { failEmailTo?: string; slowMs?: number } = {}) {
-  const lookups: { email: string; signed: boolean }[] = [];
-  const emails: { from: string; to: string[]; subject: string; text: string; html: string }[] = [];
+/** Sefaria's /api/social/internal/room-invites. */
+async function fakeSefaria(accounts: Record<string, number>, opts: { failFor?: string; slowMs?: number } = {}) {
+  const asked: Asked[] = [];
+  const emailed: string[] = [];
+  const today = new Set<string>();
   const server = createServer((req, res) => {
     void bodyOf(req).then(async (raw) => {
-      if (req.url === "/api/social/user-lookup") {
-        const sig = `sha256=${createHmac("sha256", LOOKUP_SECRET).update(raw).digest("hex")}`;
-        const signed = req.headers["x-sefaria-signature"] === sig;
-        const email = (JSON.parse(raw) as { email: string }).email;
-        lookups.push({ email, signed });
-        if (!signed) return res.writeHead(401).end();
-        const id = accounts[email];
-        if (id === undefined) return res.writeHead(404, { "content-type": "application/json" }).end("{}");
+      if (req.url !== "/api/social/internal/room-invites" || req.method !== "POST") return res.writeHead(404).end();
+      if (opts.slowMs) await new Promise((r) => setTimeout(r, opts.slowMs));
+      const signed = req.headers["x-sefaria-signature"] === `sha256=${createHmac("sha256", SECRET).update(raw).digest("hex")}`;
+      const body = JSON.parse(raw) as Omit<Asked, "signed">;
+      asked.push({ ...body, signed });
+      if (!signed) return res.writeHead(401).end();
+      if (opts.failFor && body.email === opts.failFor) return res.writeHead(503).end();
+      const id = accounts[body.email.toLowerCase()];
+      if (id !== undefined)
         return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ user_id: id }));
+      if (!today.has(body.email.toLowerCase())) {
+        today.add(body.email.toLowerCase());
+        emailed.push(body.email);
       }
-      if (req.url === "/emails" && req.method === "POST") {
-        if (opts.slowMs) await new Promise((r) => setTimeout(r, opts.slowMs));
-        const mail = JSON.parse(raw) as (typeof emails)[number];
-        if (req.headers.authorization !== "Bearer test-resend-key") return res.writeHead(401).end();
-        if (opts.failEmailTo && mail.to.includes(opts.failEmailTo)) return res.writeHead(500).end();
-        emails.push(mail);
-        return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id: "email-1" }));
-      }
-      res.writeHead(404).end();
+      return res.writeHead(202, { "content-type": "application/json" }).end(JSON.stringify({ emailed: true }));
     });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  return { origin, lookups, emails, close: () => new Promise<void>((r) => server.close(() => r())) };
+  return { origin, asked, emailed, close: () => new Promise<void>((r) => server.close(() => r())) };
 }
 
 let cleanup: (() => Promise<void>) | undefined;
@@ -67,18 +67,14 @@ afterEach(async () => {
   cleanup = undefined;
 });
 
-async function setup(
-  opts: { email?: boolean; lookup?: boolean; accounts?: Record<string, number>; failEmailTo?: string; slowMs?: number } = {},
-) {
+async function setup(opts: { configured?: boolean; accounts?: Record<string, number>; failFor?: string; slowMs?: number } = {}) {
   const h = await load();
-  const f = await fakes(opts.accounts ?? {}, { failEmailTo: opts.failEmailTo, slowMs: opts.slowMs });
-  const env: Record<string, string> = {
-    ROOM_LINK_ORIGIN: "https://www.sefaria.test",
-    ...(opts.email !== false ? { RESEND_API_KEY: "test-resend-key", RESEND_API_URL: f.origin } : {}),
-    ...(opts.lookup !== false
-      ? { SEFARIA_LOOKUP_URL: `${f.origin}/api/social/user-lookup`, SEFARIA_LOOKUP_SECRET: LOOKUP_SECRET }
-      : {}),
-  };
+  const f = await fakeSefaria(opts.accounts ?? {}, { failFor: opts.failFor, slowMs: opts.slowMs });
+  const env: Record<string, string> =
+    opts.configured === false
+      ? // A Resend key alone no longer turns email invitations on (decision 0015): only Sefaria's shared secret does.
+        { SEFARIA_INTERNAL_URL: `${f.origin}/api/social/internal`, RESEND_API_KEY: "re_old_key" }
+      : { SEFARIA_INTERNAL_URL: `${f.origin}/api/social/internal`, SEFARIA_INTERNAL_SECRET: SECRET };
   Object.assign(process.env, env);
   const { resetConfig } = await import("~/server/config");
   resetConfig();
@@ -88,20 +84,16 @@ async function setup(
     await f.close();
   };
   const rachelId = nextUser++;
-  const rachel = await h.token(rachelId, { name: "Rachel <b>Cohen</b>" });
-  const room = (await h.call("POST", "/api/v1/rooms", { token: rachel, body: { title: `Daf "Yomi" & more ${fresh()}` } }))
-    .json as {
-    id: string;
-    title: string;
-  };
-  const invite = async (to: string[], lang?: "en" | "he") =>
-    (await h.call("POST", `/api/v1/rooms/${room.id}/invites`, { token: rachel, body: { to, ...(lang ? { lang } : {}) } }))
-      .json as Results;
+  const rachel = await h.token(rachelId, { name: "Rachel Cohen" });
+  const title = `Daf Yomi ${fresh()}`;
+  const room = (await h.call("POST", "/api/v1/rooms", { token: rachel, body: { title } })).json as { id: string; title: string };
   const otherRoom = (
     (await h.call("POST", "/api/v1/rooms", { token: rachel, body: { title: `Second room ${fresh()}` } })).json as { id: string }
   ).id;
-  const inviteTo = async (roomId: string, to: string[]) =>
-    (await h.call("POST", `/api/v1/rooms/${roomId}/invites`, { token: rachel, body: { to } })).json as Results;
+  const inviteTo = async (roomId: string, to: string[], lang?: "en" | "he") =>
+    (await h.call("POST", `/api/v1/rooms/${roomId}/invites`, { token: rachel, body: { to, ...(lang ? { lang } : {}) } }))
+      .json as Results;
+  const invite = (to: string[], lang?: "en" | "he") => inviteTo(room.id, to, lang);
   return { h, f, rachel, rachelId, room, otherRoom, invite, inviteTo };
 }
 
@@ -111,7 +103,7 @@ const activity = async (h: H, token: string) =>
 describe("spec 059: inviting by email", () => {
   // @feature ROOM-056 Inviting by email
   // @ac 059/AC-001
-  it("tells an active Sefaria account found by its address in Social, after the answer, and sends no email", async () => {
+  it("asks Sefaria after the answer and tells the active account it names in Social", async () => {
     await settle(); // the delivery step exists (on a base without it, this assertion fails first)
     const benId = nextUser++;
     const w = fresh();
@@ -120,36 +112,36 @@ describe("spec 059: inviting by email", () => {
     const res = await invite([`Ben_${w}@Example.org`]);
     expect(res.results).toEqual([{ to: `Ben_${w}@Example.org`, status: "invited" }]);
     await settle();
-    expect(f.lookups).toEqual([{ email: `ben_${w}@example.org`, signed: true }]);
-    expect(f.emails).toEqual([]);
+    expect(f.asked).toEqual([
+      {
+        email: `ben_${w}@example.org`,
+        room_id: room.id,
+        room_title: room.title,
+        inviter_name: "Rachel Cohen",
+        lang: "en",
+        signed: true,
+      },
+    ]);
+    expect(f.emailed).toEqual([]);
     expect((await activity(h, ben)).filter((n) => n.kind === "room_invite").map((n) => n.room?.id)).toEqual([room.id]);
   });
 
   // @feature ROOM-056 Inviting by email
   // @ac 059/AC-002
-  it("emails an address without an account once a day whatever the room, naming the inviter, the room and its link, escaped", async () => {
+  it("leaves the email to Sefaria, asks about an address once a day whatever the room, and passes the inviter's language", async () => {
     await settle(); // the delivery step exists (on a base without it, this assertion fails first)
     const w = fresh();
-    const { f, room, otherRoom, invite, inviteTo } = await setup();
+    const { f, otherRoom, invite, inviteTo } = await setup();
     const to = `new_${w}@example.org`;
     expect((await invite([to])).results).toEqual([{ to, status: "invited" }]);
     expect((await invite([to, to])).results.map((r) => r.status)).toEqual(["invited", "invited"]);
     expect((await inviteTo(otherRoom, [to])).results.map((r) => r.status)).toEqual(["invited"]);
     await settle();
-    expect(f.emails).toHaveLength(1);
-    const mail = f.emails[0]!;
-    expect(mail.to).toEqual([to]);
-    expect(mail.subject).toContain("invited you to learn in");
-    expect(mail.subject).not.toMatch(/[\r\n]/);
-    expect(mail.text).toContain(`https://www.sefaria.test/social/r/${room.id}`);
-    expect(mail.html).toContain("Rachel &lt;b&gt;Cohen&lt;/b&gt;");
-    expect(mail.html).toContain("&quot;Yomi&quot; &amp; more");
-    expect(mail.html).not.toContain("<b>");
-    // In Hebrew when the inviter's interface is Hebrew.
+    expect(f.asked.map((a) => a.email)).toEqual([to]);
+    expect(f.emailed).toEqual([to]);
     await invite([`he_${w}@example.org`], "he");
     await settle();
-    expect(f.emails[1]!.subject).toMatch(/מזמין/);
-    expect(f.emails[1]!.html).toMatch(/^<div dir="rtl">/);
+    expect(f.asked.at(-1)?.lang).toBe("he");
   });
 
   // @feature ROOM-056 Inviting by email
@@ -162,7 +154,7 @@ describe("spec 059: inviting by email", () => {
     const { h, room, invite } = await setup({ accounts: { [known]: nextUser++ }, slowMs: 1500 });
     const started = Date.now();
     expect((await invite([known, unknown])).results.map((r) => r.status)).toEqual(["invited", "invited"]);
-    expect(Date.now() - started, "the answer does not wait for the slow provider").toBeLessThan(1000);
+    expect(Date.now() - started, "the answer does not wait for Sefaria").toBeLessThan(1000);
     await settle();
     const rows = await h.sql<Record<string, unknown>>("select * from room_invites where room_id = $1", [room.id]);
     expect(JSON.stringify(rows)).not.toContain("example.org");
@@ -180,32 +172,29 @@ describe("spec 059: inviting by email", () => {
 
   // @feature ROOM-056 Inviting by email
   // @ac 059/AC-004
-  it("answers unavailable without an email provider key, looks nothing up, and handles still work", async () => {
+  it("answers unavailable without the shared secret, asks Sefaria nothing, and handles still work", async () => {
     await settle(); // the delivery step exists (on a base without it, this assertion fails first)
-    const { h, f, invite } = await setup({ email: false, accounts: { "a@example.org": 1 } });
-    expect(Object.keys(invitesModule)).toHaveLength(1);
+    const { h, f, invite } = await setup({ configured: false, accounts: { "a@example.org": 1 } });
     const benId = nextUser++;
     const ben = await h.token(benId, { name: "Ben" });
     const w = fresh();
     await h.call("PATCH", "/api/v1/profiles/me", { token: ben, body: { handle: `ben_${w}` } });
     expect((await invite(["a@example.org", `@ben_${w}`])).results.map((r) => r.status)).toEqual(["unavailable", "invited"]);
     await settle();
-    expect(f.lookups).toEqual([]);
-    expect(f.emails).toEqual([]);
+    expect(f.asked).toEqual([]);
   });
 
   // @feature ROOM-056 Inviting by email
   // @ac 059/AC-005
-  it("logs a provider failure without telling the inviter, and requests sent together cannot pass the hourly limit", async () => {
+  it("logs a failure at Sefaria without telling the inviter, and requests sent together cannot pass the hourly limit", async () => {
     await settle(); // the delivery step exists (on a base without it, this assertion fails first)
     const w = fresh();
     const bad = `bad_${w}@example.org`;
-    const { h, f, rachelId, room, invite } = await setup({ lookup: false, failEmailTo: bad });
+    const { h, f, rachelId, room, invite } = await setup({ failFor: bad });
     const res = await invite([bad, `good_${w}@example.org`]);
     expect(res.results.map((r) => r.status)).toEqual(["invited", "invited"]);
     await settle();
-    expect(f.emails.map((m) => m.to[0])).toEqual([`good_${w}@example.org`]);
-    expect(f.lookups, "no lookup when it is not configured").toEqual([]);
+    expect(f.emailed).toEqual([`good_${w}@example.org`]);
     // 10 requests of 10 addresses at the same moment: at most 50 an hour get through, the rest are refused.
     const rachel = await h.token(rachelId, { name: "Rachel" });
     const answers = await Promise.all(

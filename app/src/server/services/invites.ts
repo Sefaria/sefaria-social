@@ -7,9 +7,10 @@
 // - a person is told once a day per room; an address is emailed once a day, whatever the room or the inviter.
 //
 // Email (spec 059): the answer for an address is "invited" at once, whether or not it has a Sefaria account, and nothing about
-// the address reaches the answer. Looking it up on Sefaria and then telling the account in Social, or emailing the address,
-// happens after the answer, so neither its time nor its failure tells the inviter who has an account. Only a keyed hash of the
-// address is kept, and rows go after two days.
+// the address reaches the answer. Asking Sefaria about it happens after the answer: Sefaria names an active account, which is
+// told in Social, or emails the address itself through its own email system (Sefaria-Project social/room_invites.py). So
+// neither the answer's time nor a failure tells the inviter who has an account. Only a keyed hash of the address is kept, and
+// rows go after two days.
 import { createHmac } from "node:crypto";
 import { and, eq, gt, inArray, lt, sql, type SQL } from "drizzle-orm";
 import type { Identity } from "../auth/identity";
@@ -19,11 +20,10 @@ import { profiles, roomInvites, roomMembers } from "../db/schema";
 import { ApiError } from "../http/errors";
 import { log } from "../log/logger";
 import { canonicalHandle, handleProblem } from "./handles";
-import { emailConfigured, sendInviteEmail } from "./mailer";
 import { notify } from "./notifications";
 import { ensurePersonProfile } from "./person-profile";
 import { membership } from "./rooms";
-import { lookupConfigured, sefariaUserByEmail } from "./sefaria-lookup";
+import { inviteEmailAtSefaria, sefariaInternalConfigured } from "./sefaria-internal";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -73,12 +73,12 @@ export function classifyEntry(raw: string): Entry {
 }
 
 /**
- * The address's keyed hash: HMAC-SHA256 under a key only this server has (derived from the email provider's key, which exists
+ * The address's keyed hash: HMAC-SHA256 under a key only this server has (derived from SEFARIA_INTERNAL_SECRET, which exists
  * whenever email invitations do), so a list of addresses cannot be matched against the table. Rows live two days, so a key
  * change only restarts the once-a-day rule.
  */
 export function emailKey(email: string): string {
-  const key = `social.invite-email:${getConfig().RESEND_API_KEY ?? ""}`;
+  const key = `social.invite-email:${getConfig().SEFARIA_INTERNAL_SECRET ?? ""}`;
   return createHmac("sha256", key).update(email, "utf8").digest("hex");
 }
 
@@ -123,11 +123,21 @@ interface Delivery {
   lang: "en" | "he";
 }
 
-/** After the answer: tell the address's Sefaria account in Social, or email the address. Failures are logged, never answered. */
+/**
+ * After the answer: ask Sefaria about the address. An active account is told in Social (unless it is the inviter or already in
+ * the room); any other address Sefaria emails itself. Failures are logged, never answered.
+ */
 export async function deliver(db: Db, d: Delivery): Promise<"told" | "emailed" | "skipped" | "failed"> {
   try {
-    const account = lookupConfigured() ? await sefariaUserByEmail(d.email) : null;
-    if (account !== null) {
+    const answer = await inviteEmailAtSefaria({
+      email: d.email,
+      roomId: d.roomId,
+      roomTitle: d.roomTitle,
+      inviterName: d.inviterName,
+      lang: d.lang,
+    });
+    if (answer.kind === "account") {
+      const account = answer.userId;
       if (account === d.inviter.userId) return "skipped";
       const [member] = await db
         .select({ userId: roomMembers.userId })
@@ -145,7 +155,6 @@ export async function deliver(db: Db, d: Delivery): Promise<"told" | "emailed" |
       );
       return "told";
     }
-    await sendInviteEmail({ to: d.email, inviterName: d.inviterName, roomTitle: d.roomTitle, roomId: d.roomId, lang: d.lang });
     return "emailed";
   } catch (e) {
     log.warn("invite.delivery_failed", { error: e instanceof Error ? e.message.slice(0, 120) : "error" });
@@ -170,7 +179,7 @@ export async function inviteToRoom(
   if (to.length === 0 || to.length > MAX_ENTRIES) throw new ApiError(400, "request.invalid");
   const room = await membership(db, identity, roomId);
   const entries = to.map((raw) => ({ raw, entry: classifyEntry(raw) }));
-  const emailOn = emailConfigured();
+  const emailOn = sefariaInternalConfigured();
   const results: InviteResult[] = entries.map(({ raw }) => ({ to: raw, status: "invalid" }));
   const deliveries: Delivery[] = [];
 
