@@ -1,7 +1,7 @@
 ---
 id: "064"
 title: A token issued through the MCP saves Claude assets and is refused everywhere else, the relay included
-status: proposed
+status: approved
 features: [IDENT-107]
 owner: "@Sefaria/sefaria-social-owners"
 surfaces: [api, identity]

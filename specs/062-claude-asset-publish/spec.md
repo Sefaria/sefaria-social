@@ -1,7 +1,7 @@
 ---
 id: "062"
 title: Verified profiles publish Claude assets to the segments they cover, read by ref for the sidebar, with staff takedown
-status: proposed
+status: approved
 features: [IDENT-106, SHIUR-011, API-053]
 owner: "@Sefaria/sefaria-social-owners"
 surfaces: [api, profile]

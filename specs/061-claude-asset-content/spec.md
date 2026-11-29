@@ -1,7 +1,7 @@
 ---
 id: "061"
 title: Serve a Claude asset's file sandboxed from its own origin, its network closed or open by a context the server decides
-status: proposed
+status: approved
 features: [SHIUR-010]
 owner: "@Sefaria/sefaria-social-owners"
 surfaces: [api]

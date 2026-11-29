@@ -1,7 +1,7 @@
 ---
 id: "060"
 title: Save a Claude asset by file or URL, its manifest and refs checked, as immutable versions in the object store
-status: proposed
+status: approved
 features: [SHIUR-008, SHIUR-009]
 owner: "@Sefaria/sefaria-social-owners"
 surfaces: [api]

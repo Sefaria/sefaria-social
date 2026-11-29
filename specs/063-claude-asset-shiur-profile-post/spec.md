@@ -1,7 +1,7 @@
 ---
 id: "063"
 title: A shiur holds recordings and pinned Claude assets; assets on profiles and as post cards
-status: proposed
+status: approved
 features: [SHIUR-012, FEED-077, FEED-078]
 owner: "@Sefaria/sefaria-social-owners"
 surfaces: [api, shiur, profile, post]
