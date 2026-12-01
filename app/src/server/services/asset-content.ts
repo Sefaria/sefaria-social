@@ -69,11 +69,15 @@ export function contentOrigin(): string {
 /** A version's public URL (closed policy). */
 export const contentUrl = (versionId: string) => `${contentOrigin()}${CONTENT_PATH}/${versionId}`;
 
-/** When ASSET_CONTENT_ORIGIN is set, content is answered only on that origin. */
+/**
+ * When ASSET_CONTENT_ORIGIN is set, content is answered only on that origin's host. The scheme is not compared: behind a
+ * TLS-terminating proxy the server sees http (start.mjs builds request URLs as http://<Host>), so an https origin never
+ * matched and every deployed asset answered 404. The host is what keeps asset pages apart from the API.
+ */
 export function onContentOrigin(request: Request): boolean {
   const configured = getConfig().ASSET_CONTENT_ORIGIN;
   if (!configured) return true;
-  return new URL(request.url).origin === new URL(configured).origin;
+  return new URL(request.url).host === new URL(configured).host;
 }
 
 const mac = (secret: string, shiurId: string, versionId: string, exp: number) =>
