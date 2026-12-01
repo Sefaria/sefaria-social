@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
-// Spec 066 AC-002: the Labs mark and byline beside social's nav, in both interface languages.
+// Spec 066 AC-002: the Labs mark and byline beside social's nav, in both interface languages. BrandMark loads through
+// import.meta.glob, so on a base without it the first assertion fails.
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { render } from "~/features/session/test-surface";
-import { BrandMark } from "~/ui/BrandMark";
+import type * as BrandMarkModule from "~/ui/BrandMark";
 import { langAttrs, stringsFor } from "./strings";
+
+const markModules = import.meta.glob<typeof BrandMarkModule>("../../ui/BrandMark.tsx");
 
 const teardown: (() => void)[] = [];
 afterEach(() => {
@@ -15,6 +18,8 @@ describe("the Labs mark and byline (spec 066)", () => {
   // @feature FEED-079 Social wears the Sefaria Labs brand — a visual preview
   // @ac 066/AC-002
   it("shows the decorative Social mark and 'from Sefaria Labs', in Hebrew with lang and dir", async () => {
+    expect(markModules["../../ui/BrandMark.tsx"], "BrandMark exists").toBeDefined();
+    const { BrandMark } = await markModules["../../ui/BrandMark.tsx"]!();
     const en = await render(createElement(BrandMark, { byline: stringsFor("english").labsByline, ...langAttrs("english") }));
     teardown.push(en.unmount);
     const mark = en.el.querySelector("[data-labs-brand] svg");

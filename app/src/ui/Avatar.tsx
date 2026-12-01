@@ -1,7 +1,7 @@
-// A profile's avatar (spec 025), drawn as presence (spec 060 AC-005): white, ringed in the person's cursor colour, the initials
-// in ink. The colour is chosen from the profile's id, so the same person always looks the same, here and as their cursor in a
-// room. The cursor set leaves out the Labs signals (teal is live, violet is a model). Institutions are rounded squares, people
-// are circles. Decorative: the name next to it is the accessible label.
+// A profile's avatar (spec 025), drawn as presence (spec 066 AC-005): white, ringed in the person's colour from the Labs cursor
+// set, the initials in ink. The colour is chosen from the profile's id, so the same person always looks the same. The set leaves
+// out the Labs signals (teal is live, violet is a model). Institutions are rounded squares, people are circles. Decorative: the
+// name next to it is the accessible label.
 import type { CSSProperties } from "react";
 import styles from "./kit.module.css";
 

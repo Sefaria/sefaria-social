@@ -21,7 +21,7 @@
 
 .heading {
   margin: 0;
-  font-family: var(--sefaria-font-text-en, Georgia, serif);
+  font-family: var(--labs-font-serif, Georgia, serif);
   font-size: 1.3rem;
   font-weight: 500;
   line-height: 1.25;
@@ -90,7 +90,7 @@
 }
 
 .card[data-feed-card="live"] {
-  /* Spec 060 AC-004: a live room is the one card that glows, a teal cursor bar at its reading-start edge; a room that is not live
+  /* Spec 066 AC-004: a live room is the one card that glows, a teal cursor bar at its reading-start edge; a room that is not live
      is drawn quietly (below): no fill, a muted name */
   border-color: var(--sefaria-color-border-strong, currentColor);
   box-shadow: inset 3px 0 0 var(--labs-live, var(--sefaria-color-voices, currentColor));

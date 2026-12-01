@@ -3,7 +3,7 @@ import brand from "./brand.module.css";
 
 /**
  * The Sefaria Social mark (a page with two cursors, teal and gold: two learners on one text) and the byline "from Sefaria Labs"
- * (spec 060, preview). The mark is decorative; the byline is the text. `lang` and `dir` come from the caller's language.
+ * (spec 066, preview). The mark is decorative; the byline is the text. `lang` and `dir` come from the caller's language.
  */
 export function BrandMark({ byline, ...lang }: { byline: string } & Pick<HTMLAttributes<HTMLElement>, "lang" | "dir">) {
   return (

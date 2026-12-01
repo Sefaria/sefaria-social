@@ -72,7 +72,10 @@ describe("social in the Sefaria Labs brand (spec 066)", () => {
     for (const token of ["--sefaria-color-text", "--sefaria-color-surface", "--sefaria-color-brand", "--sefaria-color-page"]) {
       expect(rule(brand, ".labs")).toContain(`${token}: light-dark(`);
     }
-    expect(rule(brand, ".labs :where(h1)")).toContain("font-family: var(--sefaria-font-text-en");
+    expect(rule(brand, ".labs :where(h1)")).toContain("font-family: var(--labs-font-serif");
+    // the serif is the reader's text face for the interface language
+    expect(rule(brand, ".labs")).toContain("--labs-font-serif: var(--sefaria-font-text-en");
+    expect(rule(brand, ".labs:lang(he)")).toContain("--labs-font-serif: var(--sefaria-font-text-he");
   });
 
   // @feature FEED-079 Social wears the Sefaria Labs brand — a visual preview
@@ -104,9 +107,7 @@ describe("social in the Sefaria Labs brand (spec 066)", () => {
       ["features/profile/profile.module.css", ".suggestionName"],
     ];
     expect(MONO.filter(([sheet, sel]) => !rule(css(sheet), sel).includes("font-family: var(--labs-font-mono"))).toEqual([]);
-    expect(SERIF.filter(([sheet, sel]) => !rule(css(sheet), sel).includes("font-family: var(--sefaria-font-text-en"))).toEqual(
-      [],
-    );
+    expect(SERIF.filter(([sheet, sel]) => !rule(css(sheet), sel).includes("font-family: var(--labs-font-serif"))).toEqual([]);
     for (const [sheet, sel] of MONO.filter(([, sel]) => !/count|number|time|avatar|iconButton/.test(sel)))
       expect(rule(css(sheet), sel), `${sheet} ${sel}`).toContain("text-transform: uppercase");
   });
@@ -146,9 +147,9 @@ describe("social in the Sefaria Labs brand (spec 066)", () => {
       expect(css(sheet)).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.dot\s*\{\s*animation: none;/);
     }
     const post = css("features/post/post.module.css");
-    expect(rule(post, '.reaction[aria-pressed="true"] svg')).toContain("animation: ");
-    expect(post).toMatch(
-      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.reaction\[aria-pressed="true"\] svg\s*\{\s*animation: none;/,
-    );
+    // the pop is for a Yasher koach given now (ReactionButton sets data-pop), not one already given when the post loads
+    expect(rule(post, ".reaction[data-pop] svg")).toContain("animation: ");
+    expect(rule(post, '.reaction[aria-pressed="true"] svg')).not.toContain("animation");
+    expect(post).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.reaction\[data-pop\] svg\s*\{\s*animation: none;/);
   });
 });

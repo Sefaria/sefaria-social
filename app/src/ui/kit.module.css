@@ -44,7 +44,7 @@
 }
 
 .primary {
-  /* the one primary action: a gold pill with ink on it (spec 060 AC-004) */
+  /* the one primary action: a gold pill with ink on it (spec 066 AC-004) */
   background: var(--labs-sun, var(--sefaria-color-brand, #18345d));
   color: var(--labs-on-sun, var(--sefaria-color-on-brand, #ffffff));
 }
@@ -246,16 +246,18 @@
   }
 }
 
-/* Presence (spec 060 AC-005): white, ringed in the person's cursor colour (--avatar-tone, set by Avatar.tsx), initials in ink */
+/* Presence (spec 066 AC-005): white, ringed in the person's cursor colour (--avatar-tone, set by Avatar.tsx), initials in ink */
 .avatar {
   display: inline-grid;
   flex: none;
   place-items: center;
   box-sizing: border-box;
   border-radius: var(--sefaria-radius-round, 50%);
-  background: color-mix(in srgb, var(--avatar-tone, #6f6f6f) 9%, var(--sefaria-color-surface, #ffffff));
+  /* the cursor tones are dark enough for white; on Night the ring is lifted toward white so it still reads */
+  --avatar-ring: light-dark(var(--avatar-tone, #6f6f6f), color-mix(in srgb, var(--avatar-tone, #6f6f6f) 45%, #ffffff));
+  background: color-mix(in srgb, var(--avatar-ring) 9%, var(--sefaria-color-surface, #ffffff));
   box-shadow:
-    inset 0 0 0 2px var(--avatar-tone, #6f6f6f),
+    inset 0 0 0 2px var(--avatar-ring),
     inset 0 0 0 4px var(--sefaria-color-surface, #ffffff);
   color: var(--sefaria-color-text, #121212);
   font-family: var(--labs-font-mono, var(--sefaria-font-ui-en, sans-serif));
@@ -316,7 +318,7 @@
 .emptyTitle {
   margin: 0;
   color: var(--sefaria-color-text, #121212);
-  font-family: var(--sefaria-font-text-en, Georgia, serif);
+  font-family: var(--labs-font-serif, Georgia, serif);
   font-size: 20px;
   font-weight: 500;
 }

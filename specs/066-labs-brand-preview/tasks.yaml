@@ -24,6 +24,9 @@
     - "app/src/features/post/PostCard.tsx"
     - "app/src/features/post/question.ts"
     - "app/src/features/post/question.test.ts"
+    - "app/src/features/post/ReactionButton.tsx"
+    - "app/surface-budget.json"
+    - "e2e/feed-visual.spec.ts-snapshots/**"
     - "docs/features/**"
   depends_on: []
   parallel: false

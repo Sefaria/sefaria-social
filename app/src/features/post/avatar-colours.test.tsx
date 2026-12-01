@@ -28,11 +28,6 @@ describe("avatar colours (spec 066)", () => {
   // @feature FEED-079 Social wears the Sefaria Labs brand — a visual preview
   // @ac 066/AC-005
   it("rings each person in a cursor colour, the same every time, never a signal, each at 3:1 or more on white", async () => {
-    expect(Object.keys(CURSOR_TONES)).toEqual(CURSORS);
-    const hexes = Object.values(CURSOR_TONES).map((h) => h.toUpperCase());
-    expect(hexes.filter((hex) => contrast("#FFFFFF", hex) < 3)).toEqual([]);
-    expect(hexes.filter((hex) => SIGNALS.includes(hex))).toEqual([]);
-
     const ids = ["u:910001", "u:910002", "u:910003", "u:910004", "u:910005", "de000000-0000-4000-8000-000000000001"];
     const draw = async () => {
       const view = await render(
@@ -48,8 +43,18 @@ describe("avatar colours (spec 066)", () => {
       );
     };
     const first = await draw();
-    expect(first.filter((hex) => !hexes.includes(hex))).toEqual([]);
+    // every avatar carries its ring colour as --avatar-tone
+    expect(first.filter((hex) => !/^#[0-9A-F]{6}$/.test(hex))).toEqual([]);
     expect(new Set(first).size).toBeGreaterThan(1);
     expect(await draw()).toEqual(first);
+    expect(first.filter((hex) => contrast("#FFFFFF", hex) < 3)).toEqual([]);
+    expect(first.filter((hex) => SIGNALS.includes(hex))).toEqual([]);
+
+    const tones = (CURSOR_TONES ?? {}) as Record<string, string>;
+    expect(Object.keys(tones)).toEqual(CURSORS);
+    const hexes = Object.values(tones).map((h) => h.toUpperCase());
+    expect(first.filter((hex) => !hexes.includes(hex))).toEqual([]);
+    expect(hexes.filter((hex) => contrast("#FFFFFF", hex) < 3)).toEqual([]);
+    expect(hexes.filter((hex) => SIGNALS.includes(hex))).toEqual([]);
   });
 });

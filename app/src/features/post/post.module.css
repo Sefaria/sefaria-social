@@ -35,7 +35,7 @@
 
 .author {
   color: var(--sefaria-color-text, #121212);
-  font-family: var(--sefaria-font-text-en, Georgia, serif);
+  font-family: var(--labs-font-serif, Georgia, serif);
   font-size: 17px;
   font-weight: 600;
   text-decoration: none;
@@ -61,7 +61,7 @@ a.time:hover {
 .body {
   margin: 0;
   color: var(--sefaria-color-text, #121212);
-  font-family: var(--sefaria-font-text-en, Georgia, serif);
+  font-family: var(--labs-font-serif, Georgia, serif);
   font-size: 18px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -86,7 +86,7 @@ a.time:hover {
   padding-block: 2px;
   padding-inline-start: var(--sefaria-space-3, 12px);
   border-inline-start: 2px solid var(--sefaria-color-highlight, #ddeeff);
-  font-family: var(--sefaria-font-text-en, Georgia, serif);
+  font-family: var(--labs-font-serif, Georgia, serif);
   font-size: 16px;
   line-height: 1.55;
   color: var(--sefaria-color-text-dark-grey, #333333);
@@ -132,6 +132,10 @@ a.time:hover {
 
 .reaction[aria-pressed="true"] svg {
   color: var(--labs-gold, var(--sefaria-color-attention, #cb6158));
+}
+
+/* the pop plays when the viewer gives it, not for every post already given when the feed loads */
+.reaction[data-pop] svg {
   animation: yasher-koach 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
@@ -148,12 +152,12 @@ a.time:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .reaction[aria-pressed="true"] svg {
+  .reaction[data-pop] svg {
     animation: none;
   }
 }
 
-/* A post that asks a question (spec 060 AC-006) */
+/* A post that asks a question (spec 066 AC-006) */
 .question {
   display: inline-flex;
   align-items: center;
@@ -270,7 +274,7 @@ a.quoted:focus-visible {
 }
 
 .quotedBody {
-  font-family: var(--sefaria-font-text-en, Georgia, serif);
+  font-family: var(--labs-font-serif, Georgia, serif);
   font-size: 16px;
   line-height: 1.5;
   overflow-wrap: anywhere;

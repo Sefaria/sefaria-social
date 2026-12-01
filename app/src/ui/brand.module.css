@@ -1,4 +1,4 @@
-/* Spec 060 (preview): social in the Sefaria Labs brand. Social's mood is joy, curiosity, discovery and connection, so it takes
+/* Spec 066 (preview): social in the Sefaria Labs brand. Social's mood is joy, curiosity, discovery and connection, so it takes
    the Labs family's daylight side: white paper with sunny gold under the reader's light and sepia themes ("Daylight", white since the first review), deep
    blue under its dark theme ("Night"). The one place with literal colours: the palette is defined here once and mapped onto the
    reader's --sefaria-* tokens inside social's root, so every module keeps reading reader tokens and the reader's own page is
@@ -56,6 +56,8 @@
   --labs-sun: light-dark(var(--labs-day-sun), var(--labs-night-sun));
   --labs-spark: light-dark(var(--labs-day-spark), var(--labs-night-spark));
   --labs-font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  /* what people wrote: the reader's text face for the interface language (set again under :lang(he) below) */
+  --labs-font-serif: var(--sefaria-font-text-en, Georgia, serif);
 
   /* The reader's tokens, re-mapped inside social only */
   --sefaria-color-page: light-dark(var(--labs-day-page), var(--labs-night-page));
@@ -87,13 +89,13 @@
 
 /* Page headings in the warm serif text face; section labels (h2) are the system speaking, set in the mono by their modules */
 .labs :where(h1) {
-  font-family: var(--sefaria-font-text-en, Georgia, serif);
+  font-family: var(--labs-font-serif, Georgia, serif);
   font-weight: 500;
   letter-spacing: -0.01em;
 }
 
-.labs:lang(he) :where(h1) {
-  font-family: var(--sefaria-font-text-he, "Taamey Frank", serif);
+.labs:lang(he) {
+  --labs-font-serif: var(--sefaria-font-text-he, "Taamey Frank", serif);
 }
 
 /* The mark and byline at the end of social's nav */

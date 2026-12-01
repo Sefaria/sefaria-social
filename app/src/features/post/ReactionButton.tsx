@@ -13,12 +13,15 @@ export function ReactionButton({ postId, reacted, count }: { postId: string; rea
   const [state, setState] = useState({ reacted, count });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // The gold pop (spec 066 AC-007) plays when the viewer gives a Yasher koach here, not for one already given when the post loads.
+  const [pop, setPop] = useState(false);
 
   const press = async () => {
     if (!api || busy) return;
     const before = state;
     const next = { reacted: !before.reacted, count: Math.max(0, before.count + (before.reacted ? -1 : 1)) };
     setState(next);
+    setPop(next.reacted);
     setError("");
     setBusy(true);
     try {
@@ -26,6 +29,7 @@ export function ReactionButton({ postId, reacted, count }: { postId: string; rea
       setState({ reacted: answer.reacted, count: answer.reactionCount });
     } catch {
       setState(before);
+      setPop(false);
       setError(t.reactionFailed);
     } finally {
       setBusy(false);
@@ -42,6 +46,7 @@ export function ReactionButton({ postId, reacted, count }: { postId: string; rea
         onClick={() => void press()}
         data-action="react"
         data-reacted={state.reacted ? "true" : "false"}
+        data-pop={pop ? "" : undefined}
       >
         <Icon name={state.reacted ? "sparkFilled" : "spark"} size={18} />
         <span className={styles.reactionLabel}>{t.yasherKoach}</span>

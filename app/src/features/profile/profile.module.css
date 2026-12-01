@@ -39,7 +39,7 @@
 
 .name {
   margin: 0;
-  font-family: var(--sefaria-font-text-en, Georgia, serif);
+  font-family: var(--labs-font-serif, Georgia, serif);
   font-size: 30px;
   font-weight: 500;
   line-height: 1.2;
@@ -49,7 +49,7 @@
 
 .bio {
   margin: 0;
-  font-family: var(--sefaria-font-text-en, Georgia, serif);
+  font-family: var(--labs-font-serif, Georgia, serif);
   font-size: 17px;
   line-height: 1.5;
   color: var(--sefaria-color-text, #121212);
@@ -147,7 +147,7 @@
 .suggestionName {
   overflow: hidden;
   color: var(--sefaria-color-text, #121212);
-  font-family: var(--sefaria-font-text-en, Georgia, serif);
+  font-family: var(--labs-font-serif, Georgia, serif);
   font-size: 17px;
   font-weight: 600;
   text-decoration: none;
