@@ -32,16 +32,6 @@ services:
       RESEND_API_KEY: "${RESEND_API_KEY}"
       SEFARIA_LOOKUP_URL: "${SEFARIA_LOOKUP_URL}"
       SEFARIA_LOOKUP_SECRET: "${SEFARIA_LOOKUP_SECRET}"
-      # Claude assets (specs 060-061): Sefaria's ref expansion, the limits, and the asset content origin and HMAC key. Unset
-      # values fall back to the defaults in app/src/server/config.ts; ASSET_CONTENT_SECRET unset means no open-network URLs.
-      SEFARIA_API_ORIGIN: "${SEFARIA_API_ORIGIN}"
-      ASSET_MAX_BYTES: "${ASSET_MAX_BYTES}"
-      ASSET_DAILY_LIMIT: "${ASSET_DAILY_LIMIT}"
-      ASSET_MAX_SEGMENTS: "${ASSET_MAX_SEGMENTS}"
-      ASSET_CONTENT_ORIGIN: "${ASSET_CONTENT_ORIGIN}"
-      ASSET_CONTENT_SECRET: "${ASSET_CONTENT_SECRET}"
-      ASSET_TRUSTED_CDNS: "${ASSET_TRUSTED_CDNS}"
-      ASSET_TRUSTED_CDNS_ENABLED: "${ASSET_TRUSTED_CDNS_ENABLED}"
     # Spec 051: recordings' media until a cloud bucket replaces the filesystem store; one app container per deployment.
     volumes:
       - social-assets:/srv/.data
