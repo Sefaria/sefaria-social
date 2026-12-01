@@ -3366,6 +3366,30 @@
       ],
       "since": null,
       "changed": []
+    },
+    {
+      "id": "SHIUR-013",
+      "area": "shiur",
+      "name": "Open a Claude asset beside the text it covers, from the profile and shiur pages",
+      "description": "The profile, own-asset and shiur lists show \"Open beside the text\" beside Open: a link to the reader at the asset's first ref with that version as panel 2, linked to the text (the same link the MCP's save_asset answers).",
+      "status": "built",
+      "spec": "065",
+      "acs": [
+        "065/AC-001",
+        "065/AC-002",
+        "065/AC-003",
+        "065/AC-004"
+      ],
+      "surfaces": [
+        "profile",
+        "shiur"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/features/profile/beside-text.test.tsx"
+      ],
+      "since": null,
+      "changed": []
     }
   ]
 }

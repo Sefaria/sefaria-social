@@ -393,6 +393,9 @@ const STRINGS = {
     assetKind: "Claude asset",
     assetOpen: "Open",
     assetOpenLabel: (title: string) => `Open ${title} in a new tab`,
+    // spec 065
+    assetOpenBeside: "Open beside the text",
+    assetOpenBesideLabel: (title: string) => `Open ${title} beside the text`,
     assetBy: (name: string) => `by ${name}`,
     assetUnavailable: "This asset is no longer available.",
     assetsHeading: "Claude assets",
@@ -798,6 +801,9 @@ const STRINGS = {
     assetKind: "נכס Claude",
     assetOpen: "פתיחה",
     assetOpenLabel: (title: string) => `פתיחת ${title} בלשונית חדשה`,
+    // spec 065
+    assetOpenBeside: "פתיחה לצד הטקסט",
+    assetOpenBesideLabel: (title: string) => `פתיחת ${title} לצד הטקסט`,
     assetBy: (name: string) => `מאת ${name}`,
     assetUnavailable: "הנכס הזה כבר לא זמין.",
     assetsHeading: "נכסי Claude",
