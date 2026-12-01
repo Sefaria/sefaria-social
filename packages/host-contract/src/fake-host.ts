@@ -7,6 +7,8 @@
 import type {
   ApplyContext,
   ChromeInsets,
+  SegmentDecorations,
+  SegmentLayerOptions,
   ApplyResult,
   ReaderSnapshot,
   SliceFilter,
@@ -109,6 +111,8 @@ export interface FakeHostOptions {
   chrome?: ChromeInsets;
   /** `false` builds a 1.1 host without `ui.chrome`, to test the fallback. */
   chromeSupported?: boolean;
+  /** `false` builds a 1.2 host without `reader.segments` (spec 068), to test that nothing is drawn. Default true. */
+  segmentsSupported?: boolean;
 }
 
 export interface FakeHostCalls {
@@ -135,6 +139,12 @@ export interface FakeHost {
   setUi(ui: Partial<HostUi>): void;
   /** Change the reader's chrome insets (spec 036); ui.chrome subscribers hear it. */
   setChrome(insets: ChromeInsets): void;
+  /**
+   * Renders segments as the reader does (spec 068): `<div role="group" data-ref>` with its text and an empty `[data-decorations]`
+   * slot, appended to `parent` (default `document.body`), and settles every decoration layer, as the reader does when segments come
+   * and go. Returns the new segment elements. A test that removes segments calls it (with no refs) to settle.
+   */
+  renderSegments(refs: string[], parent?: Element): HTMLElement[];
   /** Simulates the user scrolling or clicking in the reader (fires onLocalInput subscribers). */
   localInput(): void;
   /**
@@ -209,6 +219,7 @@ export function createFakeHost(opts: FakeHostOptions = {}): FakeHost {
   let chrome: ChromeInsets = opts.chrome ?? { top: 0, inlineStart: 0, inlineEnd: 0, bottom: 0 };
   const chromeSubs = new Set<() => void>();
   const inputSubs = new Set<() => void>();
+  const decorations = createFakeDecorations();
   const stateSubs = new Set<(change: SnapshotChange, snapshot: ReaderSnapshot) => void>();
 
   const url = () => {
@@ -254,7 +265,14 @@ export function createFakeHost(opts: FakeHostOptions = {}): FakeHost {
   const host: SurfaceHost = {
     contract: {
       major: SURFACE_HOST_CONTRACT.major,
-      minor: opts.besideSupported === false ? 0 : opts.chromeSupported === false ? 1 : SURFACE_HOST_CONTRACT.minor,
+      minor:
+        opts.besideSupported === false
+          ? 0
+          : opts.chromeSupported === false
+            ? 1
+            : opts.segmentsSupported === false
+              ? 2
+              : SURFACE_HOST_CONTRACT.minor,
     },
     location: {
       get: () => history.get(),
@@ -339,6 +357,7 @@ export function createFakeHost(opts: FakeHostOptions = {}): FakeHost {
           });
         },
       },
+      ...(opts.segmentsSupported === false ? {} : { segments: { layer: decorations.layer } }),
     },
     viewer: {
       get: () => viewer,
@@ -406,6 +425,23 @@ export function createFakeHost(opts: FakeHostOptions = {}): FakeHost {
       chrome = { ...next };
       chromeSubs.forEach((cb) => cb());
     },
+    renderSegments(refs, parent) {
+      const made = refs.map((ref) => {
+        const el = document.createElement("div");
+        el.setAttribute("role", "group");
+        el.setAttribute("data-ref", ref);
+        const text = document.createElement("p");
+        text.textContent = ref;
+        const slot = document.createElement("span");
+        slot.setAttribute("data-decorations", "");
+        slot.setAttribute("data-no-select", "true");
+        el.append(text, slot);
+        (parent ?? document.body).append(el);
+        return el;
+      });
+      decorations.settle();
+      return made;
+    },
     setUi(next) {
       Object.assign(ui, next);
       uiSubs.forEach((cb) => cb());
@@ -424,4 +460,102 @@ export function createFakeHost(opts: FakeHostOptions = {}): FakeHost {
       }
     },
   };
+}
+
+/**
+ * SurfaceHost 1.3 `reader.segments` (spec 068), as the reader's src/lib/surfaces/segments.ts does it: for each segment on the page
+ * whose ref is in a layer's set, an element for that layer in the segment's `[data-decorations]` slot, handed to the layer's mount;
+ * cleanups when a ref leaves the set, a segment leaves the page, or the layer is disposed. The fake settles at once on every call
+ * (and on `renderSegments`), and on a MutationObserver in a browser, where the harness's segments come and go on their own.
+ */
+function createFakeDecorations() {
+  interface Placed {
+    segment: Element;
+    el: HTMLElement;
+    ref: string;
+    unmount?: () => void;
+  }
+  interface Layer {
+    id: string;
+    mount: SegmentLayerOptions["mount"];
+    refs: Set<string>;
+    placed: Placed[];
+  }
+  const layers = new Map<string, Layer>();
+  let observer: MutationObserver | null = null;
+
+  function remove(layer: Layer, p: Placed) {
+    p.unmount?.();
+    p.el.remove();
+    layer.placed = layer.placed.filter((x) => x !== p);
+  }
+
+  function settle() {
+    if (typeof document === "undefined") return;
+    for (const layer of layers.values()) {
+      for (const p of [...layer.placed]) if (!p.segment.isConnected || !layer.refs.has(p.ref)) remove(layer, p);
+      for (const ref of layer.refs) {
+        for (const segment of document.querySelectorAll(`[role="group"][data-ref="${ref.replace(/["\\]/g, "\\$&")}"]`)) {
+          if (layer.placed.some((p) => p.segment === segment)) continue;
+          const slot = [...segment.children].find((c) => c.hasAttribute("data-decorations"));
+          if (!slot) continue;
+          const el = document.createElement("span");
+          el.setAttribute("data-decoration", layer.id);
+          slot.append(el);
+          const p: Placed = { segment, el, ref };
+          layer.placed.push(p);
+          const unmount = layer.mount(el, ref);
+          if (typeof unmount === "function") p.unmount = unmount;
+        }
+      }
+    }
+  }
+
+  function watch() {
+    if (typeof MutationObserver === "undefined" || typeof document === "undefined") return;
+    if (layers.size > 0 && !observer) {
+      observer = new MutationObserver((records) => {
+        // only segments coming or going, never the decorations' own elements
+        if (
+          records.some((r) =>
+            [...r.addedNodes, ...r.removedNodes].some(
+              (n) => n.nodeType === 1 && (n as Element).closest("[data-decorations]") === null,
+            ),
+          )
+        )
+          settle();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    } else if (layers.size === 0 && observer) {
+      observer.disconnect();
+      observer = null;
+    }
+  }
+
+  const layer: SegmentDecorations["layer"] = (id, opts) => {
+    const before = layers.get(id);
+    if (before) {
+      for (const p of [...before.placed]) remove(before, p);
+      layers.delete(id);
+    }
+    const l: Layer = { id, mount: opts.mount, refs: new Set(), placed: [] };
+    layers.set(id, l);
+    watch();
+    let disposed = false;
+    return {
+      set(refs) {
+        if (disposed) return;
+        l.refs = new Set(refs);
+        settle();
+      },
+      dispose() {
+        if (disposed) return;
+        disposed = true;
+        for (const p of [...l.placed]) remove(l, p);
+        if (layers.get(id) === l) layers.delete(id);
+        watch();
+      },
+    };
+  };
+  return { layer, settle };
 }

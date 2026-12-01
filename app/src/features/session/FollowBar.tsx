@@ -10,6 +10,7 @@ import { useChromeInsets } from "~/features/av/insets";
 import { useRoomsApi } from "~/features/api/rooms-api";
 import { HostLink } from "~/features/host/HostLink";
 import { PresenceList } from "~/features/presence/PresenceList";
+import { SegmentPresence } from "~/features/presence/SegmentPresence";
 import { useStrings } from "~/features/shell/use-strings";
 import kit from "~/ui/kit.module.css";
 import { useRoomController, useRoomSession, useSessionState } from "./use-room-session";
@@ -108,6 +109,8 @@ export function FollowBar({ roomId }: { roomId: string }) {
         {/* Spec 050 AC-001: the room's owner, while leading, records from here. */}
         {status === "leading" && state?.self && isOwner(state) && <RecordToggle roomId={roomId} />}
       </div>
+      {/* Spec 068: circles beside the verses people in the room are reading, while the viewer is in the room's reader. */}
+      {inContext && <SegmentPresence roomId={roomId} />}
       <div className={styles.people}>
         <PresenceList roomId={roomId} onFollow={(id) => controller?.pick(id)} onGo={(ref) => controller?.goTo(roomId, ref)} />
       </div>
