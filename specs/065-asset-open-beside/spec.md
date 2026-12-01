@@ -1,7 +1,7 @@
 ---
 id: "065"
 title: Open a Claude asset beside the text it covers, from the profile and shiur pages
-status: draft
+status: approved
 features: [SHIUR-013]
 owner: "@Sefaria/sefaria-social-owners"
 surfaces: [profile, shiur]
