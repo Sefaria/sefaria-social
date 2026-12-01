@@ -12,10 +12,11 @@ async function load() {
 describe("SurfaceHost 1.2 (spec 036)", () => {
   // @feature HOST-008 SurfaceHost 1.2 chrome insets for the call window
   // @ac 036/AC-001
-  it("pins contract 1.2 with an optional ui.chrome, and checks inset values at run time", async () => {
+  it("pins contract 1.2 or later with an optional ui.chrome, and checks inset values at run time", async () => {
     const m = await load();
     const { SURFACE_HOST_CONTRACT } = await import("./contract");
-    expect(SURFACE_HOST_CONTRACT).toEqual({ major: 1, minor: 2 });
+    expect(SURFACE_HOST_CONTRACT.major).toBe(1);
+    expect(SURFACE_HOST_CONTRACT.minor).toBeGreaterThanOrEqual(2);
     const insets = (m as unknown as { chromeInsetsSchema?: { safeParse(v: unknown): { success: boolean } } }).chromeInsetsSchema;
     expect(insets, "chromeInsetsSchema is exported").toBeDefined();
     expect(insets!.safeParse({ top: 60, inlineStart: 0, inlineEnd: 420, bottom: 0 }).success).toBe(true);
@@ -87,5 +88,31 @@ describe("contract schemas", () => {
       ok("http://localhost:3200", "ws://localhost:8787"),
     ]).toEqual([true, true, true, true]);
     expect([ok("not a url", ""), ok("", "relay"), ok(" ", "")]).toEqual([false, false, false]);
+  });
+});
+
+describe("SurfaceHost 1.3 decoration values (spec 068)", () => {
+  // @feature HOST-010 SurfaceHost 1.3: decorations beside the reader's segments
+  // @ac 068/AC-001
+  it("checks a layer id and the refs social sends before they reach the reader", async () => {
+    const { SURFACE_HOST_CONTRACT } = await import("./contract");
+    expect(SURFACE_HOST_CONTRACT).toEqual({ major: 1, minor: 3 });
+    const s = (await load()) as unknown as Record<string, { safeParse(x: unknown): { success: boolean } }>;
+    expect(s.segmentLayerIdSchema, "schemas.ts has segmentLayerIdSchema").toBeDefined();
+    const ok = (k: string, x: unknown) => s[k]!.safeParse(x).success;
+    expect([
+      ok("segmentLayerIdSchema", "social.presence"),
+      ok("segmentLayerIdSchema", "presence"),
+      ok("segmentLayerIdSchema", "Social.X"),
+    ]).toEqual([true, false, false]);
+    expect(ok("segmentRefsSchema", ["Genesis 12:3", "Rashi on Genesis 1:1:2"])).toBe(true);
+    expect(ok("segmentRefsSchema", ["Genesis\u000012:3"])).toBe(false);
+    expect(ok("segmentRefsSchema", ["x".repeat(201)])).toBe(false);
+    expect(
+      ok(
+        "segmentRefsSchema",
+        Array.from({ length: 501 }, (_, i) => `Psalms ${i}`),
+      ),
+    ).toBe(false);
   });
 });

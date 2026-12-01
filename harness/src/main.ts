@@ -99,6 +99,7 @@ function renderReaderPane() {
   const readerPage = $<HTMLElement>("[data-harness=reader-page]");
   readerPage.hidden = isSocialPath(loc.pathname);
   readerPage.textContent = `Reader page: ${loc.pathname}`;
+  renderSegments(!isSocialPath(loc.pathname));
   const calls = [
     ...fake.calls.navigate.map((c) => `navigate ${c.replace ? "replace" : "push"} ${c.to}`),
     ...fake.calls.openBeside.map((to) => `openBeside ${to}`),
@@ -110,6 +111,20 @@ function renderReaderPane() {
   );
   $("[data-harness=sign]").textContent = host.viewer.get() ? "Sign out" : "Sign in";
   $<HTMLSelectElement>("[data-harness=lang]").value = host.ui.interfaceLang;
+}
+
+/**
+ * A few verses of Genesis on every reader page, rendered as the reader renders segments (spec 068: contract 1.3 decorations
+ * need segments to sit beside). Rendered once and kept, like the reader's loaded sections; hidden on social's pages.
+ */
+const HARNESS_SEGMENTS = [
+  ...Array.from({ length: 9 }, (_, i) => `Genesis 11:${i + 1}`),
+  ...Array.from({ length: 9 }, (_, i) => `Genesis 12:${i + 1}`),
+];
+function renderSegments(show: boolean) {
+  const column = $<HTMLElement>("[data-harness=segments]");
+  column.hidden = !show;
+  if (show && !column.childElementCount) fake.renderSegments(HARNESS_SEGMENTS, column);
 }
 
 function wireControls() {

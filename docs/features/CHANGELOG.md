@@ -3,6 +3,7 @@
 One line per change to the feature atlas (`docs/features/features.json`): a feature built, verified, retired, or corrected.
 Newest first. Corrections made by a script in `docs/features/tools/` name the script.
 
+- 2026-12-02 — HOST-010 "SurfaceHost 1.3: decorations beside the reader's segments": built (spec 068 T-001), pinned from the reader's draft Sefaria/Sefaria-Project#4220.
 - 2026-12-01 — SESS-076 "A room carries where each member is reading" and SESS-077 "The presence list shows each place and goes there once": built (spec 067; named by `tools/2026-12-01-name-067-entries.mjs`).
 - 2026-12-01 — SHIUR-013 "Open a Claude asset beside the text it covers, from the profile and shiur pages": built (spec 065).
 - 2026-11-26 — ROOM-056 "Inviting by email": built (spec 059; named by `tools/2026-11-26-name-057-059-entries.mjs`). Needs a Resend key and Sefaria's account lookup to be fully on.

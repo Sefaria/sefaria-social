@@ -6,7 +6,7 @@ import path from "node:path";
 import ts from "typescript";
 
 export interface Violation {
-  rule: "layers" | "client-server-ban" | "server-no-react" | "history";
+  rule: "layers" | "client-server-ban" | "server-no-react" | "history" | "reader-markup";
   file: string; // relative to the scanned repo root, with forward slashes
   line: number;
   message: string;
@@ -239,6 +239,46 @@ export function checkHistory(repoRoot: string, roots: readonly string[] = HISTOR
       };
       visit(sf);
     }
+  }
+  return out;
+}
+
+/** Selectors that reach into the reader's segment markup (spec 068 AC-008). */
+const READER_MARKUP = /\[\s*(?:data-ref|data-decorations)\b|\[\s*role\s*=\s*["']?group["']?\s*\]/;
+const SELECTOR_CALLS = new Set(["querySelector", "querySelectorAll", "closest", "matches"]);
+
+/**
+ * (e) Social reaches the reader's segments only through `host.reader.segments` (SurfaceHost 1.3), never by querying the
+ * reader's markup: a selector naming `data-ref`, `data-decorations` or `role="group"` in a DOM query under app/src.
+ */
+export function checkReaderMarkup(repoRoot: string): Violation[] {
+  const out: Violation[] = [];
+  for (const file of listSourceFiles(path.join(repoRoot, "app", "src"))) {
+    const rel = toPosix(path.relative(repoRoot, file));
+    if (/\.test\.tsx?$/.test(rel)) continue; // tests may build and inspect a fake reader's segments
+    const sf = parse(file);
+    const visit = (node: ts.Node) => {
+      if (
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        SELECTOR_CALLS.has(node.expression.name.text) &&
+        node.arguments[0]
+      ) {
+        const arg = node.arguments[0];
+        const text = ts.isStringLiteralLike(arg) || ts.isTemplateExpression(arg) ? arg.getText(sf) : "";
+        if (READER_MARKUP.test(text)) {
+          const line = lineOf(sf, node);
+          out.push({
+            rule: "reader-markup",
+            file: rel,
+            line,
+            message: `${rel}:${line} queries the reader's segment markup (${text}). Social talks to the reader only through the SurfaceHost contract. Fix: draw beside a segment with host.reader.segments.layer(...) (SurfaceHost 1.3, docs/CONTRACT.md); the reader owns its markup.`,
+          });
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
   }
   return out;
 }

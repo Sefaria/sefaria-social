@@ -5,6 +5,9 @@
 export { SURFACE_HOST_CONTRACT } from "../pinned/surface-host.v1";
 export type {
   ChromeInsets,
+  SegmentDecorations,
+  SegmentLayer,
+  SegmentLayerOptions,
   AsideId,
   AsideState,
   ApplyContext,

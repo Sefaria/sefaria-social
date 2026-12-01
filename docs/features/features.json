@@ -1109,7 +1109,7 @@
       "area": "host",
       "name": "SurfaceHost 1.3: decorations beside the reader's segments",
       "description": "The pinned contract is SurfaceHost 1.3 with the optional reader.segments (a decoration layer: a slot beside each segment whose ref is in its set); what social sends it is checked; the fake host decorates its segments as the reader does; social never queries the reader's markup.",
-      "status": "planned",
+      "status": "built",
       "spec": "068",
       "acs": [
         "068/AC-001",
@@ -1122,7 +1122,11 @@
         "session"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "packages/host-contract/src/schemas.test.ts",
+        "packages/host-contract/src/fake-host.test.ts",
+        "test/architecture/segments.test.ts"
+      ],
       "since": null,
       "changed": []
     },
