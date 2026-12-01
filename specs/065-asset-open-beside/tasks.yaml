@@ -1,0 +1,15 @@
+- id: T-001
+  title: Open beside the text on the profile, own-asset and shiur lists
+  acs: [AC-001, AC-002, AC-003, AC-004]
+  files:
+    - "app/src/features/profile/beside-text.ts"
+    - "app/src/features/profile/beside-text.test.tsx"
+    - "app/src/features/profile/ClaudeAssets.tsx"
+    - "app/src/features/shiur/ShiurPage.tsx"
+    - "app/src/features/shell/strings.ts"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: []
+  parallel: false
+  completes: [SHIUR-013]
+  verify: ["npm test -- app/src/features/profile app/src/features/shiur", "npm run typecheck"]

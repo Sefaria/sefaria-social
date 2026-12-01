@@ -12,6 +12,7 @@ import {
 import { ReaderRefLink } from "~/features/host/ReaderRefLink";
 import { useStrings } from "~/features/shell/use-strings";
 import kit from "~/ui/kit.module.css";
+import { besideTextHref } from "./beside-text";
 import styles from "./claude-assets.module.css";
 
 export interface AssetItemData {
@@ -20,10 +21,27 @@ export interface AssetItemData {
   description: string;
   firstRef: string | null;
   contentUrl: string;
+  /** The reader with this version beside its first ref, linked to the text (spec 065); null when there is no ref. */
+  besideHref?: string | null;
   note?: string;
 }
 
-/** One asset: title, description, its first ref in the reader, and Open in a new tab. */
+/** Opens the reader at the asset's first ref with the asset beside it, linked to the text, in the same tab (spec 065). */
+function OpenBeside({ href, title }: { href: string; title: string }) {
+  const t = useStrings();
+  return (
+    <a
+      className={`${kit.button} ${kit.secondary} ${kit.small}`}
+      href={href}
+      aria-label={t.assetOpenBesideLabel(title)}
+      data-action="open-beside"
+    >
+      {t.assetOpenBeside}
+    </a>
+  );
+}
+
+/** One asset: title, description, its first ref in the reader, Open in a new tab and Open beside the text. */
 export function AssetItem({ item }: { item: AssetItemData }) {
   const t = useStrings();
   const titleId = useId();
@@ -49,6 +67,7 @@ export function AssetItem({ item }: { item: AssetItemData }) {
         >
           {t.assetOpen}
         </a>
+        {item.besideHref ? <OpenBeside href={item.besideHref} title={item.title} /> : null}
         {item.firstRef ? <ReaderRefLink textRef={item.firstRef}>{item.firstRef}</ReaderRefLink> : null}
       </div>
     </li>
@@ -61,6 +80,7 @@ const publicItem = (a: PublicClaudeAsset): AssetItemData => ({
   description: a.description,
   firstRef: a.refs[0] ?? null,
   contentUrl: a.contentUrl,
+  besideHref: besideTextHref(a.refs[0], a.id, a.versionId),
 });
 
 /** A person's published assets (spec 063 AC-005, AC-007); nothing while loading or when the read fails. */
@@ -204,6 +224,7 @@ export function OwnAssets() {
           {assets.map((a) => {
             const current = a.versions.find((v) => v.id === a.currentVersionId);
             const published = a.versions.find((v) => v.id === a.publishedVersionId);
+            const besideHref = current ? besideTextHref(a.manifest?.refs[0]?.ref, a.id, current.id) : null;
             return (
               <li key={a.id} className={styles.item} data-own-asset={a.id}>
                 <p className={styles.title} dir="auto">
@@ -225,6 +246,7 @@ export function OwnAssets() {
                       {t.assetOpen}
                     </a>
                   ) : null}
+                  {besideHref ? <OpenBeside href={besideHref} title={a.title} /> : null}
                   {current && current.id !== a.publishedVersionId && !a.hidden ? (
                     <button
                       type="button"

@@ -1,11 +1,12 @@
 // `/social/s/$shiurId`: a shiur (R6). Spec 063 AC-007: an unlisted or public shiur shows its title and owner, its recordings,
-// and its Claude assets at the versions the shiur pins; assets open in a new tab from the content origin (the reader's own
-// asset panel is reader-next's). While it loads, and for an id that is not a shiur, the page stays the placeholder of spec
-// 002 (its id and a link into the reader), saying when the shiur is private or does not exist.
+// and its Claude assets at the versions the shiur pins; assets open in a new tab from the content origin, or beside their first
+// ref in the reader (spec 065). While it loads, and for an id that is not a shiur, the page stays the placeholder of spec 002
+// (its id and a link into the reader), saying when the shiur is private or does not exist.
 import { useEffect, useState } from "react";
 import { SocialApiError, useSocialApi, type Shiur } from "~/features/api/social-api";
 import { HostLink } from "~/features/host/HostLink";
 import { ReaderRefLink } from "~/features/host/ReaderRefLink";
+import { besideTextHref } from "~/features/profile/beside-text";
 import { AssetItem } from "~/features/profile/ClaudeAssets";
 import assetStyles from "~/features/profile/claude-assets.module.css";
 import { useStrings } from "~/features/shell/use-strings";
@@ -82,6 +83,7 @@ export function ShiurPage({ shiurId }: { shiurId: string }) {
                   firstRef: a.firstRef || null,
                   // Inside a shiur anything is allowed (D7): the signed shiur URL when the server gives one.
                   contentUrl: a.shiurUrl ?? a.contentUrl,
+                  besideHref: besideTextHref(a.firstRef, a.assetId, a.versionId),
                   note: t.assetVersion(a.n),
                 }}
               />
