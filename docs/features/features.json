@@ -3158,7 +3158,7 @@
       "area": "sess",
       "name": "A circle beside the verse each person in the room is reading",
       "description": "In a room's reader, a 16px circle per member beside the segment they are reading (followers folded into whom they follow as +N, never one's own, three per verse then +N), named for the person, place and followers, hollow when away, ringed for the leader; a click opens a popover with Follow. Nothing on a reader older than 1.3.",
-      "status": "planned",
+      "status": "built",
       "spec": "068",
       "acs": [
         "068/AC-002",
@@ -3173,7 +3173,11 @@
         "session"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/features/presence/places.test.ts",
+        "app/src/features/presence/SegmentPresence.test.tsx",
+        "e2e/segment-presence.spec.ts"
+      ],
       "since": null,
       "changed": []
     },
