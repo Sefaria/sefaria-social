@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Places in the presence list</title>
+    <style>
+      /* Mockup only. Stand-ins for the reader's tokens; the build uses the real --sefaria-* tokens from the host. */
+      :root {
+        --sefaria-color-text: #000;
+        --sefaria-color-text-muted: #666;
+        --sefaria-color-border: #ddd;
+        --sefaria-color-brand: #18345d;
+        --sefaria-color-surface: #fff;
+        --sefaria-space-1: 4px;
+        --sefaria-space-2: 8px;
+        --sefaria-space-3: 12px;
+        --sefaria-space-4: 16px;
+        --sefaria-radius-pill: 999px;
+      }
+      body {
+        font-family: system-ui, sans-serif;
+        color: var(--sefaria-color-text);
+        background: var(--sefaria-color-surface);
+        margin: var(--sefaria-space-4);
+        max-width: 360px;
+      }
+      ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: var(--sefaria-space-3);
+      }
+      li {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: var(--sefaria-space-1) var(--sefaria-space-2);
+        align-items: center;
+        border-bottom: 1px solid var(--sefaria-color-border);
+        padding-bottom: var(--sefaria-space-3);
+      }
+      .name {
+        font-weight: 600;
+      }
+      .place {
+        grid-column: 1;
+        font-size: 14px;
+        color: var(--sefaria-color-text-muted);
+      }
+      .place a {
+        color: var(--sefaria-color-brand);
+      }
+      button {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        border: 1px solid var(--sefaria-color-brand);
+        color: var(--sefaria-color-brand);
+        background: none;
+        border-radius: var(--sefaria-radius-pill);
+        padding: var(--sefaria-space-1) var(--sefaria-space-3);
+      }
+      button[aria-pressed="true"] {
+        background: var(--sefaria-color-brand);
+        color: var(--sefaria-color-surface);
+      }
+      .note {
+        font-size: 13px;
+        color: var(--sefaria-color-text-muted);
+        margin-top: var(--sefaria-space-4);
+      }
+    </style>
+  </head>
+  <body>
+    <h2>In the room · 4</h2>
+    <ul>
+      <li>
+        <span class="name"><bdi dir="auto">Rabbi Cohen</bdi> · leads</span>
+        <span class="place"
+          ><a href="#" title="Go there (does not follow)"><bdi dir="auto">Genesis 11:4</bdi></a></span
+        >
+        <button type="button" aria-pressed="true">Follow</button>
+      </li>
+      <li>
+        <span class="name"><bdi dir="auto">Dana</bdi></span>
+        <span class="place"
+          ><a href="#" title="Go there (does not follow)"><bdi dir="auto">Genesis 12:3</bdi></a></span
+        >
+        <button type="button" aria-pressed="false">Follow</button>
+      </li>
+      <li>
+        <span class="name"><bdi dir="auto">יוסף</bdi> · away</span>
+        <span class="place">Following <bdi dir="auto">Rabbi Cohen</bdi></span>
+        <button type="button" aria-pressed="false">Follow</button>
+      </li>
+      <li>
+        <span class="name">You</span>
+      </li>
+    </ul>
+    <p class="note">
+      A place is a link that goes there once (AC-007); Follow keeps its label and shows its state with aria-pressed. Someone on a
+      page that is not a text shows no place line (AC-006).
+    </p>
+  </body>
+</html>
