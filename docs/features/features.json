@@ -1105,6 +1105,28 @@
       "changed": []
     },
     {
+      "id": "HOST-010",
+      "area": "host",
+      "name": "SurfaceHost 1.3: decorations beside the reader's segments",
+      "description": "The pinned contract is SurfaceHost 1.3 with the optional reader.segments (a decoration layer: a slot beside each segment whose ref is in its set); what social sends it is checked; the fake host decorates its segments as the reader does; social never queries the reader's markup.",
+      "status": "planned",
+      "spec": "068",
+      "acs": [
+        "068/AC-001",
+        "068/AC-007",
+        "068/AC-008"
+      ],
+      "surfaces": [
+        "presence",
+        "host-integration",
+        "session"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "IDENT-006",
       "area": "ident",
       "name": "Sefaria identity token verified on every API call",
@@ -3070,6 +3092,30 @@
         "packages/session/src/room.test.ts",
         "e2e/session-endings.spec.ts"
       ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-078",
+      "area": "sess",
+      "name": "A circle beside the verse each person in the room is reading",
+      "description": "In a room's reader, a 16px circle per member beside the segment they are reading (followers folded into whom they follow as +N, never one's own, three per verse then +N), named for the person, place and followers, hollow when away, ringed for the leader; a click opens a popover with Follow. Nothing on a reader older than 1.3.",
+      "status": "planned",
+      "spec": "068",
+      "acs": [
+        "068/AC-002",
+        "068/AC-003",
+        "068/AC-004",
+        "068/AC-005",
+        "068/AC-006"
+      ],
+      "surfaces": [
+        "presence",
+        "host-integration",
+        "session"
+      ],
+      "depends_on": {},
+      "tests": [],
       "since": null,
       "changed": []
     },
