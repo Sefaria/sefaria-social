@@ -382,6 +382,9 @@ const STRINGS = {
       `Delete “${title}”? Its recordings will be deleted too, and no one will be able to open it.`,
     deleteRoomFailed: "The room could not be deleted.",
     leaveRoom: "Leave room",
+    // spec 066
+    returnToRoom: "Return to room",
+    inThisRoom: "You're in this room",
     leaveRoomConfirm: (title: string) => `Leave “${title}”? You can come back with its link.`,
     leaveRoomFailed: "You could not leave the room. Try again in a moment.",
     roomDeleted: (title: string) => `“${title}” was deleted.`,
@@ -790,6 +793,9 @@ const STRINGS = {
     deleteRoomConfirm: (title: string) => `למחוק את „${title}”? גם ההקלטות שלו יימחקו, ואיש לא יוכל לפתוח אותו.`,
     deleteRoomFailed: "לא ניתן היה למחוק את החדר.",
     leaveRoom: "יציאה מהחדר",
+    // spec 066
+    returnToRoom: "חזרה לחדר",
+    inThisRoom: "את/ה בחדר הזה",
     leaveRoomConfirm: (title: string) => `לצאת מ„${title}”? אפשר לחזור עם הקישור שלו.`,
     leaveRoomFailed: "לא ניתן היה לצאת מהחדר. נסו שוב בעוד רגע.",
     roomDeleted: (title: string) => `„${title}” נמחק.`,

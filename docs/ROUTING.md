@@ -62,12 +62,19 @@ is `app/src/surface/host-history.ts`. The scan covers `app/src`, `packages/sessi
   (3) `host.navigate(<snapshot.url with ctx=social.room.<id> or ctx=social.shiur.<id>>)` as a **push**; (4) once
   `host.reader.context.get()` equals the expected value, apply the snapshot with origin `"follow"` or `"playback"`.
 - **R10.** While a context is active, changes that arrive from the stream are applied through the state API, which navigates with
-  **replace**. One enlarge is one history entry. Back leaves the room and returns to the page the user enlarged from.
+  **replace**. One enlarge is one history entry. On a reader with SHL-079 (spec 066) a room's text stays beside Social's page, and
+  Social's own moves between its pages change only the column, as new entries with the same reader address: Back steps through
+  them, and through the person's own moves in the reader, without leaving the room. Back past the entry that entered the room
+  leaves it for the page the user enlarged from; the connection and the call stay while the session is live (R12).
 - **R11.** A reader URL carrying `ctx=social.*` is a complete entry point: on a cold load or refresh the reader renders that ref
   normally, the shell loads the social surface, and `mountPersistent` reconnects from the `ctx` value alone. Never depend on
   in-memory state to recover a context. Session storage may cache, never be the only source.
-- **R12.** Minimising removes the context: navigate (push) to the room's or shiur's `/social/...` page, or back to the stored
-  own-place snapshot if the user enlarged from a reader page. The persistent mount keeps the connection if the session is live.
+- **R12.** Minimising removes the context: back to the stored own-place snapshot (push) if the user enlarged from a reader page,
+  else to the room's or shiur's `/social/...` page. A room's context comes off first (spec 066): a **replace** to the reader's own
+  address (the reader state's snapshot `url`, which never carries ctx), and once `host.reader.context` says it is gone, a
+  **replace** to the room's page; a reader that keeps Social's pages in the column during a room still leaves it. Leave (the
+  follow bar's) is the only action that ends the session; nothing in the reader's shell does. The persistent mount keeps the
+  connection if the session is live.
 - **R13.** The user's own display settings (font size, language, layout) are never overwritten by a stream. Apply only
   moment-scoped slices from other people; personal-scoped slices are ignored on apply
   `[VERIFIED scopes in reader-next/src/lib/reader-state/core/types.ts:38]`.

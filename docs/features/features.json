@@ -3074,6 +3074,32 @@
       "changed": []
     },
     {
+      "id": "SESS-076",
+      "area": "sess",
+      "name": "A live room stays inside Social, its text beside Social's page, until the person leaves",
+      "description": "On a reader with SHL-079 a live room's text stays beside Social's page until the person leaves: leaving takes the room's context off the reader's address first, Return to room shows on Social's other pages, the lobby says You're in this room, and opening a text or an asset beside the text from Social goes through the host (a follower who moves stops following).",
+      "status": "built",
+      "spec": "066",
+      "acs": [
+        "066/AC-001",
+        "066/AC-002",
+        "066/AC-003",
+        "066/AC-004",
+        "066/AC-005"
+      ],
+      "surfaces": [
+        "session",
+        "room-lobby",
+        "host-integration"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/features/session/room-beside.test.tsx"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "SHIUR-001",
       "area": "shiur",
       "name": "Shiur page at /social/s/$shiurId",
