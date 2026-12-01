@@ -2,7 +2,7 @@
 // @feature SHIUR-010 Claude asset content served sandboxed from its own origin
 import { afterEach, describe, expect, it } from "vitest";
 import { resetConfig } from "../config";
-import { checkGrant, GRANT_LIFETIME_S, publicPolicy, shiurContentUrl, shiurGrant } from "./asset-content";
+import { checkGrant, GRANT_LIFETIME_S, onContentOrigin, publicPolicy, shiurContentUrl, shiurGrant } from "./asset-content";
 
 const SHIUR = "11111111-2222-4333-8444-555555555555";
 const VERSION = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
@@ -14,6 +14,19 @@ afterEach(() => {
 });
 
 describe("asset content", () => {
+  it("serves content on the content origin's host behind a TLS proxy, and on no other host", () => {
+    process.env.ASSET_CONTENT_ORIGIN = "https://assets.example.test";
+    resetConfig();
+    const at = (url: string) => onContentOrigin(new Request(url));
+    // start.mjs builds request URLs as http://<Host>: the proxy ended TLS, so an https origin arrives as http.
+    expect([
+      at("http://assets.example.test/api/v1/claude-assets/content/x"),
+      at("https://assets.example.test/api/v1/claude-assets/content/x"),
+      at("http://api.example.test/api/v1/claude-assets/content/x"),
+      at("http://assets.example.test:3200/api/v1/claude-assets/content/x"),
+    ]).toEqual([true, true, false, false]);
+  });
+
   it("signs a grant for one shiur and version that expires, and refuses any change to it", () => {
     process.env.ASSET_CONTENT_SECRET = "unit-test-secret-0123456789";
     resetConfig();
