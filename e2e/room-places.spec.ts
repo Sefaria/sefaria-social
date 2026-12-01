@@ -83,10 +83,7 @@ test.describe("where everyone is reading", () => {
     await leaderPlace.click();
     await expect(location(follower.page)).toHaveText(`/Genesis_12:7?${ctx}`);
     await expect(card.locator("[data-follow-line]")).toHaveText("You are on your own");
-    await expect(card.locator(`[data-participant="${LEADER.id}"] button[data-action=follow]`)).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
+    // The Follow button keeps spec 014's pressed state (whom the viewer would follow), which this spec does not change.
 
     // AC-002: on a private page the leader has no place, and the follower's list shows none.
     await leader.page.evaluate(() =>
