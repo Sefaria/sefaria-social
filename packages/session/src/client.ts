@@ -30,13 +30,15 @@ import {
   type ControlMessage,
   type Envelope,
   type LeadershipMode,
+  isPlace,
   type Participant,
   type ParticipantId,
+  type Place,
   type PresenceMessage,
   type StateChannelMessage,
 } from "./protocol";
 import { parseRoomEnvelope } from "./incoming";
-import { publicView } from "./outgoing";
+import { isPrivateUrl, publicView } from "./outgoing";
 
 export type SessionStatus =
   /** Before the transport first opens and the room first describes itself. */
@@ -64,7 +66,8 @@ export interface RoomState {
   ended: boolean;
 }
 
-export type PresentParticipant = Participant & { following: ParticipantId | null; away: boolean };
+/** `at` (spec 067): where they are reading, present only while they have a place. */
+export type PresentParticipant = Participant & { following: ParticipantId | null; away: boolean; at?: Place };
 
 export interface SessionState {
   status: SessionStatus;
@@ -98,6 +101,8 @@ export interface SessionClient {
   stop(): void;
   /** Re-evaluate what depends on outside state (`canPublish`) and notify (local change in social's copy). */
   refresh(): void;
+  /** Stop applying the followed stream, as a clear move away would (spec 067: before going to someone's place). No-op unless following. */
+  breakAway(): void;
 }
 
 export interface StreamFactories {
@@ -129,6 +134,16 @@ export interface SessionClientOptions {
   drifted?: (mine: ReaderSnapshot, theirs: ReaderSnapshot) => boolean;
   /** How long the reader must be still after input before `drifted` is asked (ms). Default 400. */
   settleMs?: number;
+  /**
+   * Spec 067 (local change in social's copy): this reader's place, from its public snapshot — a segment ref, or null for none.
+   * With it, every presence status carries `at`: the place once the reader has been still for `placeQuietMs`, and none while it
+   * follows someone, while `canPublish` says no, or on a private page. Without it, statuses carry no `at`.
+   */
+  place?: (snapshot: ReaderSnapshot) => string | null;
+  /** How long the reader must be still before a new place is sent (ms). Default 500. */
+  placeQuietMs?: number;
+  /** Errors worth knowing about (`room_message_invalid`: a presence message from the room failed its checks), each name once. */
+  report?: (name: string) => void;
 }
 
 /** Follow streams scroll at most 10 times a second (READER_STATE_API.md, "Streams"). */
@@ -138,6 +153,8 @@ const FOLLOW_APPLY: ApplyContext = { origin: "follow", persist: false };
 const SETTLE_MS = 400;
 /** Spec 048 AC-008: moves taken from a followed stream are passed on at most this often (trailing edge). */
 const PASS_ON_MS = 150;
+/** Spec 067 AC-001: a place is sent once the reader has been still this long. */
+const PLACE_QUIET_MS = 500;
 
 const INITIAL_ROOM: RoomState = { spotlight: null, term: 0, mode: "presenter", hands: [], ended: false };
 
@@ -174,6 +191,10 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
   /** Spec 048 AC-008: the pending pass-on of a followed move, and the last snapshot passed on (the loop guard). */
   let passOnTimer: ReturnType<typeof setTimeout> | null = null;
   let lastPassedOn: string | null = null;
+  /** Spec 067: the place last settled on (sent with presence), and the timer that settles the next one. */
+  let settledPlace: Place | null = null;
+  let placeTimer: ReturnType<typeof setTimeout> | null = null;
+  const reported = new Set<string>();
 
   const listeners = new Set<() => void>();
   let state: SessionState = buildState();
@@ -258,10 +279,52 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
   function syncPresence(): void {
     if (ended || transport.status !== "open" || !roomKnown) return;
     const following = state.status === "live" || state.status === "leader-away" ? target() : null;
-    const key = JSON.stringify([following, away]);
+    // Spec 067: no place of my own while I follow someone, nor whenever the place itself says none (checked now, not after the quiet).
+    const at = !opts.place ? undefined : following !== null || currentPlace() === null ? null : settledPlace;
+    const key = JSON.stringify([following, away, at]);
     if (key === lastPresence) return;
     lastPresence = key;
-    sendPresence({ type: "status", following, away });
+    sendPresence({ type: "status", following, away, ...(at !== undefined ? { at } : {}) });
+  }
+
+  // ── Own place (spec 067) ──────────────────────────────────────────────────────────────────────────────────
+
+  /** Where this reader is now, if it may say: none on a private page or while social keeps it out of the room's reader. */
+  function currentPlace(): Place | null {
+    if (!opts.place) return null;
+    if (opts.canPublish && !opts.canPublish()) return null;
+    if (isPrivateUrl(api.getSnapshot().url)) return null;
+    let ref: string | null = null;
+    try {
+      ref = opts.place(outgoing.getSnapshot());
+    } catch {
+      ref = null;
+    }
+    const at = { ref: ref ?? "" };
+    return isPlace(at) ? at : null;
+  }
+
+  /** The reader moved: settle on the new place after a quiet spell (a scroll sends one message, not one per segment). */
+  function onOwnChange(): void {
+    if (ended) return;
+    if (placeTimer) clearTimeout(placeTimer);
+    placeTimer = setTimeout(() => {
+      placeTimer = null;
+      settledPlace = currentPlace();
+      syncPresence();
+    }, opts.placeQuietMs ?? PLACE_QUIET_MS);
+    // Leaving for a private page (or for nothing) says so at once: the quiet spell is for places, not for their absence.
+    syncPresence();
+  }
+
+  function reportOnce(name: string): void {
+    if (reported.has(name)) return;
+    reported.add(name);
+    try {
+      opts.report?.(name);
+    } catch {
+      /* reporting never breaks the session */
+    }
   }
 
   // ── Own stream ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -375,6 +438,17 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
   }
 
   function onPresence(body: PresenceMessage): void {
+    if (body.type === "moved") {
+      // Spec 067: only one member's place changed; a new array, so the list re-renders.
+      if (!participants.some((p) => p.id === body.id)) return;
+      participants = participants.map((p) => {
+        if (p.id !== body.id) return p;
+        const { at: _old, ...rest } = p;
+        return body.at ? { ...rest, at: body.at } : rest;
+      });
+      update();
+      return;
+    }
     if (body.type !== "participants") return;
     participants = body.participants;
     participantsKnown = true;
@@ -383,7 +457,7 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
 
   function onMessage(raw: AnyEnvelope): void {
     if (ended) return;
-    const env = parseRoomEnvelope(raw);
+    const env = parseRoomEnvelope(raw, () => reportOnce("room_message_invalid"));
     if (!env) return;
     if (env.ch === "state") onStateMessage(env);
     else if (env.ch === "control") onControl(env.body);
@@ -397,6 +471,7 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
       wasOpen = true;
       roomKnown = false;
       lastPresence = null;
+      settledPlace = currentPlace(); // a (re)join says where this reader is at once
       join();
       // On reopen, the reader may have missed messages: ask for a fresh keyframe of whoever we follow.
       if (reopening && readerOf) sendState({ type: "resync", of: readerOf });
@@ -495,6 +570,7 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
   // reporting its first position after a join, a column restoring its anchor — and must not pause a follower (it did, 1 join in 15).
   // With `drifted` (spec 048), input only starts the comparison; the place decides.
   offs.push(api.onLocalInput(onInput));
+  if (opts.place) offs.push(api.subscribe(onOwnChange, { scope: "moment" }));
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", onVisibility);
     offs.push(() => document.removeEventListener("visibilitychange", onVisibility));
@@ -506,6 +582,8 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
     if (leave) sendControl({ type: "leave" });
     ended = true;
     cancelSettle();
+    if (placeTimer) clearTimeout(placeTimer);
+    placeTimer = null;
     if (passOnTimer) clearTimeout(passOnTimer);
     passOnTimer = null;
     writer?.stop();
@@ -555,7 +633,10 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
     end: () => sendControl({ type: "end" }),
     stop: () => finish(true),
     refresh: () => {
-      if (!ended) update();
+      if (ended) return;
+      settledPlace = currentPlace(); // canPublish may have changed: the place follows it at once
+      update();
     },
+    breakAway,
   };
 }

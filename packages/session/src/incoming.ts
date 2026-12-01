@@ -11,6 +11,7 @@
 import { parseStreamMessage } from "./core/schema";
 import {
   LIMITS,
+  isPlace,
   type AnyEnvelope,
   type ControlMessage,
   type Envelope,
@@ -32,8 +33,11 @@ const isId = (x: unknown): x is ParticipantId => typeof x === "string" && x.leng
 const isCount = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0;
 const clamp = (x: string, n: number) => (x.length > n ? x.slice(0, n) : x);
 
-/** A room-to-client envelope, or null when it is not one this client can act on. */
-export function parseRoomEnvelope(raw: unknown): AnyEnvelope | null {
+/**
+ * A room-to-client envelope, or null when it is not one this client can act on. `onInvalid` (spec 067 AC-005) is called when a
+ * presence message, or a place inside one, fails its checks.
+ */
+export function parseRoomEnvelope(raw: unknown, onInvalid?: () => void): AnyEnvelope | null {
   if (!isObj(raw) || !isObj(raw.body)) return null;
   switch (raw.ch) {
     case "control": {
@@ -41,7 +45,8 @@ export function parseRoomEnvelope(raw: unknown): AnyEnvelope | null {
       return body ? { ch: "control", body } : null;
     }
     case "presence": {
-      const body = parsePresence(raw.body);
+      const body = parsePresence(raw.body, onInvalid ?? (() => {}));
+      if (!body) onInvalid?.();
       return body ? { ch: "presence", body } : null;
     }
     case "state": {
@@ -78,20 +83,30 @@ function parseControl(b: Obj): ControlMessage | null {
   return null;
 }
 
-function parsePresentParticipant(x: unknown): PresentParticipant | null {
+function parsePresentParticipant(x: unknown, onInvalid: () => void): PresentParticipant | null {
   if (!isObj(x) || !isId(x.id) || typeof x.isHost !== "boolean" || typeof x.canLead !== "boolean") return null;
   if (!(x.following === null || isId(x.following)) || typeof x.away !== "boolean") return null;
   const p: PresentParticipant = { id: x.id, isHost: x.isHost, canLead: x.canLead, following: x.following, away: x.away };
   if (typeof x.name === "string") p.name = clamp(x.name, MAX_NAME_LENGTH);
+  // Spec 067: a place is kept only when it is one; a bad one costs only the place, and is reported.
+  if (x.at !== undefined) {
+    if (isPlace(x.at)) p.at = { ref: x.at.ref };
+    else onInvalid();
+  }
   return p;
 }
 
-function parsePresence(b: Obj): PresenceMessage | null {
+function parsePresence(b: Obj, onInvalid: () => void): PresenceMessage | null {
+  if (b.type === "moved") {
+    // Spec 067: one member's place. A bad one is dropped whole (and reported by the caller).
+    if (!isId(b.id) || !(b.at === null || isPlace(b.at))) return null;
+    return { type: "moved", id: b.id, at: b.at === null ? null : { ref: b.at.ref } };
+  }
   if (b.type !== "participants" || !Array.isArray(b.participants)) return null;
   const seen = new Set<ParticipantId>();
   const participants: PresentParticipant[] = [];
   for (const x of b.participants.slice(0, LIMITS.maxParticipants)) {
-    const p = parsePresentParticipant(x);
+    const p = parsePresentParticipant(x, onInvalid);
     if (!p || seen.has(p.id)) continue; // one bad entry does not cost the others their faces
     seen.add(p.id);
     participants.push(p);
