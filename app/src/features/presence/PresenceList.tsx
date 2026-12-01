@@ -1,13 +1,27 @@
+import type { MouseEvent } from "react";
 import type { PresentParticipant, SessionState } from "@sefaria-social/session";
+import { useHost } from "~/features/host/host-context";
+import { ReaderRefLink, refWorkspace } from "~/features/host/ReaderRefLink";
+import styles from "./presence.module.css";
 import { useRoomSession, useSessionState } from "~/features/session/use-room-session";
 import { useStrings } from "~/features/shell/use-strings";
 
 /**
  * Who is in the room, live (spec 012): each person's name, whether they lead (hold the spotlight), whom they follow, and
  * whether they stepped away. The viewer's own entry says "you". Names may be Hebrew: each carries dir="auto". With
- * `onFollow`, every other person gets a Follow button (spec 014).
+ * `onFollow`, every other person gets a Follow button (spec 014). Spec 067: under each other person, where they are reading, as
+ * a link to that ref; with `onGo` (the room window) a plain click goes there once without following, otherwise (the lobby) it
+ * is a reader link like any other.
  */
-export function PresenceList({ roomId, onFollow }: { roomId: string; onFollow?: (participantId: string) => void }) {
+export function PresenceList({
+  roomId,
+  onFollow,
+  onGo,
+}: {
+  roomId: string;
+  onFollow?: (participantId: string) => void;
+  onGo?: (ref: string) => void;
+}) {
   const t = useStrings();
   const session = useRoomSession(roomId);
   const state = useSessionState(session);
@@ -20,7 +34,7 @@ export function PresenceList({ roomId, onFollow }: { roomId: string; onFollow?: 
       {reconnecting && <p role="status">{t.reconnecting}</p>}
       <ul>
         {state.participants.map((p) => (
-          <Entry key={p.id} p={p} state={state} nameOf={nameOf} onFollow={onFollow} />
+          <Entry key={p.id} p={p} state={state} nameOf={nameOf} onFollow={onFollow} onGo={onGo} />
         ))}
       </ul>
     </section>
@@ -32,11 +46,13 @@ function Entry({
   state,
   nameOf,
   onFollow,
+  onGo,
 }: {
   p: PresentParticipant;
   state: SessionState;
   nameOf: (id: string | null) => string;
   onFollow?: (participantId: string) => void;
+  onGo?: (ref: string) => void;
 }) {
   const t = useStrings();
   const self = p.id === state.self.id;
@@ -55,11 +71,40 @@ function Entry({
         </span>
       )}
       {p.away && <span data-role="away"> · {t.away}</span>}
+      {!self && !p.following && p.at && <Place refText={p.at.ref} onGo={onGo} />}
       {!self && onFollow && (
         <button type="button" data-action="follow" onClick={() => onFollow(p.id)} aria-pressed={state.following === p.id}>
           {t.follow}
         </button>
       )}
     </li>
+  );
+}
+
+/** Spec 067: a person's place. Rendered as text only; the ref is the reader's own and travels to it unparsed. */
+function Place({ refText, onGo }: { refText: string; onGo?: (ref: string) => void }) {
+  const t = useStrings();
+  const host = useHost();
+  const label = <bdi dir="auto">{refText}</bdi>;
+  if (!onGo || !host) {
+    return (
+      <span data-place="" className={styles.place}>
+        <ReaderRefLink textRef={refText}>{label}</ReaderRefLink>
+      </span>
+    );
+  }
+  const ctx = host.reader.commands.current().ctx;
+  const href = host.reader.commands.href({ ...refWorkspace(refText), ...(ctx ? { ctx } : {}) });
+  const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    onGo(refText);
+  };
+  return (
+    <span data-place="" className={styles.place}>
+      <a href={href} onClick={onClick} title={t.goThere}>
+        {label}
+      </a>
+    </span>
   );
 }

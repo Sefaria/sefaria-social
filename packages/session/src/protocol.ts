@@ -36,11 +36,34 @@ export type ControlMessage =
   /** Room → client: a control message was refused. */
   | { type: "refused"; of: string; reason: string };
 
+/**
+ * Where a member is reading (spec 067, a local change in social's copy): the segment ref on their first panel's reading line, as
+ * the reader writes it. Only ever a ref — never a URL, a version or search words. At most {@link MAX_PLACE_LENGTH} characters, no
+ * control characters; the room and the client check it, and nobody parses it.
+ */
+export interface Place {
+  ref: string;
+}
+export const MAX_PLACE_LENGTH = 200;
+
 export type PresenceMessage =
-  /** Room → clients: who is here. */
-  | { type: "participants"; participants: (Participant & { following: ParticipantId | null; away: boolean })[] }
-  /** Client → room: whom I follow (null: nobody / wandered off) and whether my tab is hidden. */
-  | { type: "status"; following: ParticipantId | null; away: boolean };
+  /** Room → clients: who is here. `at` is present only while the member has a place. */
+  | { type: "participants"; participants: (Participant & { following: ParticipantId | null; away: boolean; at?: Place })[] }
+  /**
+   * Client → room: whom I follow (null: nobody / wandered off) and whether my tab is hidden. `at` (spec 067): my place, null for
+   * none; left out, the room keeps the place it holds.
+   */
+  | { type: "status"; following: ParticipantId | null; away: boolean; at?: Place | null }
+  /** Room → clients (spec 067): only a member's place changed. */
+  | { type: "moved"; id: ParticipantId; at: Place | null };
+
+/** Is this a place a member may send? (A string ref, 1–200 characters, no control characters.) */
+export function isPlace(x: unknown): x is Place {
+  if (typeof x !== "object" || x === null || Array.isArray(x)) return false;
+  const ref = (x as { ref?: unknown }).ref;
+  // eslint-disable-next-line no-control-regex
+  return typeof ref === "string" && ref.length > 0 && ref.length <= MAX_PLACE_LENGTH && !/[\u0000-\u001f\u007f]/.test(ref);
+}
 
 export interface ChannelBody {
   state: StateChannelMessage;

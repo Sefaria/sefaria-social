@@ -11,7 +11,7 @@ import {
 } from "@sefaria-social/session";
 import type { SurfaceHost } from "@sefaria-social/host-contract";
 import { pageTextSource } from "~/lib/sefaria-text";
-import { drifted } from "./place";
+import { anchorRef, drifted } from "./place";
 import { roomReader, type RoomReader } from "./room-reader";
 import { documentHostFor } from "~/features/host/document-host";
 import { roomsApiFor, type RoomTicket } from "~/features/api/rooms-api";
@@ -110,7 +110,9 @@ export function createRoomSessions(host: SurfaceHost, makeTransport: TransportFa
       canPublish: opts.canPublish ?? (() => policy.canPublish(roomId)),
       // Spec 048: in a room a follower breaks away only by a clear move, never by a click (features/session/place.ts). A
       // broadcast's viewer (relay room `b_<id>`) still breaks away on any input, with Back to live (spec 043).
-      ...(roomId.startsWith("b_") ? {} : { drifted }),
+      // Spec 067: in a room each member shares their reading place; a broadcast's viewers (relay room `b_<id>`) do not.
+      ...(roomId.startsWith("b_") ? {} : { drifted, place: anchorRef }),
+      report: (name) => host.report({ kind: "error", name }),
     });
     const s = { roomId, client, reader, holds: new Set<Hold>(), counts: new Map<Hold, number>() };
     sessions.set(roomId, s);
