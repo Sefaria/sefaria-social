@@ -1,7 +1,7 @@
 ---
 id: "066"
 title: A live room stays inside Social, its text beside Social's page, until the person leaves
-status: draft
+status: approved
 features: [SESS-076]
 owner: "@Sefaria/sefaria-social-owners"
 surfaces: [session, room-lobby, host-integration]
