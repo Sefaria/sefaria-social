@@ -94,8 +94,10 @@
   letter-spacing: -0.01em;
 }
 
+/* Hebrew interface: the Hebrew text face first, then the English text stack for Latin titles. Not --sefaria-font-text-he:
+   it starts with "Noto Color Emoji", whose wide space glyph pulls Latin words apart where that font is installed. */
 .labs:lang(he) {
-  --labs-font-serif: var(--sefaria-font-text-he, "Taamey Frank", serif);
+  --labs-font-serif: "Taamey Frank", var(--sefaria-font-text-en, Georgia, serif);
 }
 
 /* The mark and byline at the end of social's nav */

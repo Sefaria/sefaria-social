@@ -75,7 +75,9 @@ describe("social in the Sefaria Labs brand (spec 066)", () => {
     expect(rule(brand, ".labs :where(h1)")).toContain("font-family: var(--labs-font-serif");
     // the serif is the reader's text face for the interface language
     expect(rule(brand, ".labs")).toContain("--labs-font-serif: var(--sefaria-font-text-en");
-    expect(rule(brand, ".labs:lang(he)")).toContain("--labs-font-serif: var(--sefaria-font-text-he");
+    expect(rule(brand, ".labs:lang(he)")).toContain('--labs-font-serif: "Taamey Frank", var(--sefaria-font-text-en');
+    // not the reader's Hebrew stack: it leads with an emoji font whose space glyph spreads Latin titles apart
+    expect(rule(brand, ".labs:lang(he)")).not.toContain("--sefaria-font-text-he");
   });
 
   // @feature FEED-079 Social wears the Sefaria Labs brand — a visual preview
