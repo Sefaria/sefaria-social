@@ -5,6 +5,7 @@ import { useViewer } from "~/features/host/use-viewer";
 import { useUnread } from "~/features/notifications/use-unread";
 import { useMe } from "~/features/profile/use-me";
 import kit from "~/ui/kit.module.css";
+import { ReturnToRoom } from "./ReturnToRoom";
 import { langAttrs, stringsFor } from "./strings";
 import styles from "./shell.module.css";
 
@@ -27,6 +28,7 @@ export function SocialLayout({ children }: { children: ReactNode }) {
           {t.settings}
         </Link>
       </nav>
+      <ReturnToRoom />
       {children}
     </div>
   );
