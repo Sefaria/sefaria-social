@@ -3,7 +3,7 @@
 ## Approach
 
 - `features/profile/beside-text.ts`: `readerUrlRef(ref)` (the reader's URL form) and `besideTextHref(firstRef, assetId,
-  versionId)` (null without a ref or a version).
+versionId)` (null without a ref or a version).
 - `AssetItemData` gains `besideHref`; `AssetItem` renders "Open beside the text" after Open when it is set. `publicItem` uses
   the published `versionId`; the own-assets list uses the current version and the first ref of the asset's manifest; the shiur
   page uses the pinned version and `firstRef`.
