@@ -4,6 +4,7 @@ import type { InterfaceLang } from "~/features/host/host-context";
 const STRINGS = {
   english: {
     nav: "Social",
+    labsByline: "from Sefaria Labs",
     feed: "Feed",
     settings: "Settings",
     room: "Room",
@@ -108,6 +109,7 @@ const STRINGS = {
     timelineEveryoneEmpty: "Nobody has posted yet. Be the first.",
     timelineError: "Posts could not be loaded. Try again in a moment.",
     institution: "Community",
+    question: "Question",
     openInReader: (ref: string) => `Open ${ref} in the reader`,
     replies: (n: number) => (n === 1 ? "1 reply" : `${n} replies`),
     reply: "Reply",
@@ -382,6 +384,9 @@ const STRINGS = {
       `Delete “${title}”? Its recordings will be deleted too, and no one will be able to open it.`,
     deleteRoomFailed: "The room could not be deleted.",
     leaveRoom: "Leave room",
+    // spec 070
+    returnToRoom: "Return to room",
+    inThisRoom: "You're in this room",
     leaveRoomConfirm: (title: string) => `Leave “${title}”? You can come back with its link.`,
     leaveRoomFailed: "You could not leave the room. Try again in a moment.",
     roomDeleted: (title: string) => `“${title}” was deleted.`,
@@ -423,6 +428,7 @@ const STRINGS = {
   },
   hebrew: {
     nav: "חברתי",
+    labsByline: "מבית Sefaria Labs",
     feed: "עדכונים",
     settings: "הגדרות",
     room: "חדר",
@@ -526,6 +532,7 @@ const STRINGS = {
     timelineEveryoneEmpty: "עדיין אף אחד לא פרסם. אפשר להיות הראשון.",
     timelineError: "לא ניתן לטעון את הפוסטים. כדאי לנסות שוב בעוד רגע.",
     institution: "קהילה",
+    question: "שאלה",
     openInReader: (ref: string) => `פתיחת ${ref} בקורא`,
     replies: (n: number) => (n === 1 ? "תגובה אחת" : `${n} תגובות`),
     reply: "תגובה",
@@ -790,6 +797,9 @@ const STRINGS = {
     deleteRoomConfirm: (title: string) => `למחוק את „${title}”? גם ההקלטות שלו יימחקו, ואיש לא יוכל לפתוח אותו.`,
     deleteRoomFailed: "לא ניתן היה למחוק את החדר.",
     leaveRoom: "יציאה מהחדר",
+    // spec 070
+    returnToRoom: "חזרה לחדר",
+    inThisRoom: "את/ה בחדר הזה",
     leaveRoomConfirm: (title: string) => `לצאת מ„${title}”? אפשר לחזור עם הקישור שלו.`,
     leaveRoomFailed: "לא ניתן היה לצאת מהחדר. נסו שוב בעוד רגע.",
     roomDeleted: (title: string) => `„${title}” נמחק.`,

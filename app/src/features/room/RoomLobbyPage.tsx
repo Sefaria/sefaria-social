@@ -39,7 +39,9 @@ export function RoomLobbyPage({ roomId }: { roomId: string }) {
   const [onCall, setOnCall] = useState<number | null>(null);
   const [statusRecording, setStatusRecording] = useState(false);
   const recordingView = useRecordingView(useRecordingController());
-  const { controller } = useRoomController();
+  const { controller, view } = useRoomController();
+  // Spec 070 AC-003: the person is in this room now (its text beside Social): no Enter, they are in
+  const inThisRoom = (view.kind === "expanded" || view.kind === "detached") && view.context.id === roomId;
   const call = useCallController();
   /** Spec 049: into the room's context and its call, in one press. */
   const enter = useCallback(
@@ -156,14 +158,20 @@ export function RoomLobbyPage({ roomId }: { roomId: string }) {
       {state.kind === "member" && (
         <>
           <div className={styles.primary}>
-            <button
-              type="button"
-              data-action="enter"
-              className={`${kit.button} ${kit.primary}`}
-              onClick={() => void enter(state.room)}
-            >
-              {t.enter}
-            </button>
+            {inThisRoom ? (
+              <p className={styles.role} data-in-room="">
+                {t.inThisRoom}
+              </p>
+            ) : (
+              <button
+                type="button"
+                data-action="enter"
+                className={`${kit.button} ${kit.primary}`}
+                onClick={() => void enter(state.room)}
+              >
+                {t.enter}
+              </button>
+            )}
             <CallButton roomId={roomId} available={state.room.calls?.available ?? false} />
             {/* Spec 045 AC-006: say so when this server does not offer calls, rather than showing nothing. */}
             {!state.room.calls?.available && (

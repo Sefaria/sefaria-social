@@ -1,0 +1,27 @@
+- id: T-001
+  title: A live room stays inside Social until the person leaves
+  acs: [AC-001, AC-002, AC-003, AC-004, AC-005]
+  files:
+    - "app/src/features/session/controller.ts"
+    - "app/src/features/session/room-reader.ts"
+    - "app/src/features/session/room-beside.test.tsx"
+    - "app/src/features/host/open-beside.ts"
+    - "app/src/features/host/ReaderRefLink.tsx"
+    - "app/src/features/profile/ClaudeAssets.tsx"
+    - "app/src/features/shell/ReturnToRoom.tsx"
+    - "app/src/features/shell/SocialLayout.tsx"
+    - "app/src/features/shell/shell.module.css"
+    - "app/src/features/shell/strings.ts"
+    - "app/src/features/room/RoomLobbyPage.tsx"
+    - "docs/ROUTING.md"
+    - "docs/CONTRACT.md"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: []
+  parallel: false
+  completes: [SESS-079]
+  verify:
+    [
+      "npm test -- app/src/features/session app/src/features/host app/src/features/shell app/src/features/room",
+      "npm run typecheck",
+    ]

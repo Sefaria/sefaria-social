@@ -1,7 +1,7 @@
 // Claude assets in the interface (spec 063 AC-007): a person's public assets on their profile, the viewer's own assets with
 // upload, Publish and Unpublish on their own profile, and the list a shiur page shows. Open is a plain link to the asset's
 // sandboxed file on the content origin, in a new tab: the file never loads in this page (docs/runbooks/security.md).
-import { useEffect, useId, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useState, type ChangeEvent, type MouseEvent } from "react";
 import {
   SocialApiError,
   useSocialApi,
@@ -9,6 +9,7 @@ import {
   type MyClaudeAsset,
   type PublicClaudeAsset,
 } from "~/features/api/social-api";
+import { useOpenBeside } from "~/features/host/open-beside";
 import { ReaderRefLink } from "~/features/host/ReaderRefLink";
 import { useStrings } from "~/features/shell/use-strings";
 import kit from "~/ui/kit.module.css";
@@ -29,10 +30,18 @@ export interface AssetItemData {
 /** Opens the reader at the asset's first ref with the asset beside it, linked to the text, in the same tab (spec 065). */
 function OpenBeside({ href, title }: { href: string; title: string }) {
   const t = useStrings();
+  const open = useOpenBeside();
+  // spec 070: through the host, never a page load (in a live room the session goes on); a modified click is the browser's
+  const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (!open || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    open(href);
+  };
   return (
     <a
       className={`${kit.button} ${kit.secondary} ${kit.small}`}
       href={href}
+      onClick={onClick}
       aria-label={t.assetOpenBesideLabel(title)}
       data-action="open-beside"
     >

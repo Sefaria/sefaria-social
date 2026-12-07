@@ -109,6 +109,12 @@ export interface RoomReader {
   held(): ReaderSnapshot | null;
   /** Re-check the gate; when it is open and something is held that was not applied, apply it now (entering, R9 step 4). */
   release(): Promise<ApplyResult | null>;
+  /**
+   * The person moved the reader from Social (spec 070 AC-004: a text or an asset opened beside the text). Social's column is the
+   * reader's own UI (`data-reader-state-ui`), so its clicks are not the reader's input: this reports the move as the reader's input
+   * does, and the client decides (a follower who is away stops following, spec 048).
+   */
+  localMove(): void;
 }
 
 export interface RoomReaderOptions {
@@ -126,6 +132,7 @@ export interface RoomReaderOptions {
 export function roomReader(real: HostReaderStateApi, opts: RoomReaderOptions): RoomReader {
   let held: ReaderSnapshot | null = null;
   let heldApplied = true;
+  const localInput = new Set<Parameters<ReaderStateApi["onLocalInput"]>[0]>();
 
   const apply = async (s: ReaderSnapshot): Promise<ApplyResult> => {
     heldApplied = true;
@@ -166,7 +173,14 @@ export function roomReader(real: HostReaderStateApi, opts: RoomReaderOptions): R
         offTitles?.();
       };
     },
-    onLocalInput: (cb) => real.onLocalInput(cb),
+    onLocalInput(cb) {
+      localInput.add(cb);
+      const off = real.onLocalInput(cb);
+      return () => {
+        localInput.delete(cb);
+        off();
+      };
+    },
     get applying() {
       return real.applying;
     },
@@ -178,6 +192,9 @@ export function roomReader(real: HostReaderStateApi, opts: RoomReaderOptions): R
     async release() {
       if (!held || heldApplied || !opts.isOpen()) return null;
       return apply(held);
+    },
+    localMove() {
+      for (const cb of [...localInput]) cb();
     },
   };
 }
