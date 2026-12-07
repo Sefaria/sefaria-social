@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import type { Workspace } from "@sefaria-social/host-contract";
 import { useHost } from "./host-context";
+import { useOpenBeside } from "./open-beside";
 
 /** A one-panel workspace showing `ref`, for the reader's workspace commands. */
 export function refWorkspace(ref: string): Workspace {
@@ -29,12 +30,14 @@ export function ReaderRefLink({
   className?: string;
 }) {
   const host = useHost();
+  const openBeside = useOpenBeside();
   const ws = refWorkspace(textRef);
   const href = host ? host.reader.commands.href(ws) : `/${textRef.replace(/ /g, "_")}`;
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
     if (!host || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    if (beside && host.openBeside) host.openBeside(href);
+    // beside: through the host (spec 070: in a room it stays in the session and counts as the person's own move)
+    if (beside && host.openBeside && openBeside) openBeside(href);
     else void host.reader.commands.go(ws);
   };
   return (
