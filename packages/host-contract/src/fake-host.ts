@@ -495,7 +495,9 @@ function createFakeDecorations() {
     for (const layer of layers.values()) {
       for (const p of [...layer.placed]) if (!p.segment.isConnected || !layer.refs.has(p.ref)) remove(layer, p);
       for (const ref of layer.refs) {
-        for (const segment of document.querySelectorAll(`[role="group"][data-ref="${ref.replace(/["\\]/g, "\\$&")}"]`)) {
+        // compared, not built into a selector: any ref is safe here
+        for (const segment of document.querySelectorAll('[role="group"][data-ref]')) {
+          if (segment.getAttribute("data-ref") !== ref) continue;
           if (layer.placed.some((p) => p.segment === segment)) continue;
           const slot = [...segment.children].find((c) => c.hasAttribute("data-decorations"));
           if (!slot) continue;

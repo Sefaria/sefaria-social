@@ -90,8 +90,29 @@ test.describe("circles beside verses", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText("Genesis 12:7");
     await expect(location(other.page)).toHaveText(before ?? "");
+    // It is on the screen, whole.
+    const box = await dialog.boundingBox();
+    const view = other.page.viewportSize();
+    expect([box!.x >= 0, box!.y >= 0, box!.x + box!.width <= view!.width, box!.y + box!.height <= view!.height]).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
     await other.page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
+    // Escape returns focus to the circle.
+    await expect(verse(other.page, "Genesis 12:7").locator("[data-circle]")).toBeFocused();
+    // A click outside closes it too.
+    await verse(other.page, "Genesis 12:7").locator("[data-circle]").click();
+    await expect(dialog).toBeVisible();
+    await other.page.mouse.click(5, 5);
+    await expect(dialog).toHaveCount(0);
+    // Folding the room window to its pill keeps the circles.
+    await other.page.locator("[data-action=hide-room-window]").click();
+    await expect(other.page.locator("[data-room-window]")).toHaveAttribute("data-room-window", "collapsed");
+    await expect(verse(other.page, "Genesis 12:7").locator("[data-circle]")).toHaveCount(1);
+    await other.page.locator("[data-action=show-room-window]").click();
     await verse(other.page, "Genesis 12:7").locator("[data-circle]").click();
     await dialog.getByRole("button", { name: "Follow" }).click();
     await expect(other.page.locator("[data-follow-line]")).toHaveText("Following Circle Leader", { timeout: 15_000 });

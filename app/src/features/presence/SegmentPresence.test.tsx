@@ -4,6 +4,7 @@
 // modules load through import.meta.glob so that, on a base without them, the first assertion fails.
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SurfaceHost } from "@sefaria-social/host-contract";
 import { createFakeHost } from "@sefaria-social/host-contract/fake-host";
 import type * as ControllerModule from "~/features/session/controller";
 import type * as RelayModule from "~/features/session/test-relay";
@@ -29,14 +30,13 @@ const teardown: (() => void)[] = [];
 afterEach(() => {
   while (teardown.length) teardown.pop()!();
   document.body.replaceChildren();
-  try {
-    sessionStorage.clear();
-  } catch {
-    // ignore
-  }
+  sessionStorage.clear();
 });
 
-async function inRoom(opts: { segmentsSupported?: boolean } = {}) {
+type Layer = ReturnType<NonNullable<SurfaceHost["reader"]["segments"]>["layer"]>;
+type LayerOptions = Parameters<NonNullable<SurfaceHost["reader"]["segments"]>["layer"]>[1];
+
+async function inRoom(opts: { segmentsSupported?: boolean; brokenLayer?: (id: string, o: LayerOptions) => Layer } = {}) {
   const presence = await mods.presence["./SegmentPresence.tsx"]?.();
   expect(presence, "app/src/features/presence/SegmentPresence.tsx exists").toBeDefined();
   const controllerMod = (await mods.controller["../session/controller.ts"]!())!;
@@ -60,7 +60,11 @@ async function inRoom(opts: { segmentsSupported?: boolean } = {}) {
   const column = document.createElement("main");
   document.body.append(column);
   const [s3, s4, s7] = fake.renderSegments(["Genesis 12:3", "Genesis 12:4", "Genesis 12:7"], column);
-  const controller = controllerMod.roomControllerFor(fake.host);
+  // A reader that breaks the contract: its layer() is the test's.
+  const host: SurfaceHost = opts.brokenLayer
+    ? { ...fake.host, reader: { ...fake.host.reader, segments: { layer: opts.brokenLayer } } }
+    : fake.host;
+  const controller = controllerMod.roomControllerFor(host);
   teardown.push(() => controller.dispose());
   const api = {
     getRoom: vi.fn(async () => ({
@@ -80,7 +84,7 @@ async function inRoom(opts: { segmentsSupported?: boolean } = {}) {
   const view = await render(
     createElement(
       HostContext.Provider,
-      { value: fake.host },
+      { value: host },
       createElement(RoomsApiContext.Provider, { value: api }, createElement(FollowBar, { roomId: ID })),
     ),
   );
@@ -135,7 +139,16 @@ describe("circles beside verses (spec 068)", () => {
         "Reader E, reading Genesis 12:3",
       ]),
     );
-    expect(segs.s3.querySelector("[data-decorations] [data-more]")?.textContent).toBe("+1");
+    // "+1" to the eye; in words for a screen reader
+    expect(
+      [...segs.s3.querySelectorAll("[data-decorations] [data-more] > span")].map((x) => [
+        x.textContent,
+        x.getAttribute("aria-hidden"),
+      ]),
+    ).toEqual([
+      ["+1", "true"],
+      ["1 more reading here", null],
+    ]);
     expect(segs.s3.querySelector('[data-circle="6161"] [data-followers]')?.textContent).toBe("+1");
     b.send({ ch: "presence", body: { type: "status", following: null, away: true } });
     await vi.waitFor(() => expect(labels(segs.s3)[0]).toBe("Reader B, away, reading Genesis 12:3, 1 following"));
@@ -170,6 +183,80 @@ describe("circles beside verses (spec 068)", () => {
       ),
     );
     expect(dialog()).toBeNull();
+  });
+
+  // @ac 068/AC-002
+  it("keeps the circles while the room window is folded to its pill", async () => {
+    const { relay, segs, view, click } = await inRoom();
+    relay.peer(ID, "6161", "Reader B").send({ ch: "presence", body: place("Genesis 12:3") });
+    await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(1));
+    await click(view.el.querySelector("[data-action=hide-room-window]"));
+    expect(view.el.querySelector("[data-room-window]")?.getAttribute("data-room-window")).toBe("collapsed");
+    expect(labels(segs.s3)).toEqual(["Reader B, reading Genesis 12:3"]);
+    relay.peer(ID, "7171", "Reader C").send({ ch: "presence", body: place("Genesis 12:4") });
+    await vi.waitFor(() => expect(labels(segs.s4)).toEqual(["Reader C, reading Genesis 12:4"]));
+    // the fold is remembered for the browser session: open it again for the tests after this one
+    await click(view.el.querySelector("[data-action=show-room-window]"));
+    expect(view.el.querySelector("[data-room-window]")?.getAttribute("data-room-window")).toBe("open");
+  });
+
+  // @ac 068/AC-005
+  it("closes the popover for good when its person moves away: it does not open again when they come back", async () => {
+    const { relay, segs, click } = await inRoom();
+    const b = relay.peer(ID, "6161", "Reader B");
+    b.send({ ch: "presence", body: place("Genesis 12:3") });
+    await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(1));
+    await click(circles(segs.s3)[0]!);
+    const dialogs = () => document.querySelectorAll("[data-presence-popover]").length;
+    expect(dialogs()).toBe(1);
+    b.send({ ch: "presence", body: place("Genesis 12:4") });
+    await vi.waitFor(() => expect(circles(segs.s4)).toHaveLength(1));
+    expect(dialogs()).toBe(0);
+    b.send({ ch: "presence", body: place("Genesis 12:3") });
+    await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(1));
+    expect(dialogs()).toBe(0);
+    expect(circles(segs.s3)[0]?.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  // @ac 068/AC-002
+  it("does not redraw the circles of other verses when one verse's circle goes", async () => {
+    const { relay, segs } = await inRoom();
+    const b = relay.peer(ID, "6161", "Reader B");
+    b.send({ ch: "presence", body: place("Genesis 12:3") });
+    relay.peer(ID, "7171", "Reader C").send({ ch: "presence", body: place("Genesis 12:7") });
+    await vi.waitFor(() => expect([circles(segs.s3).length, circles(segs.s7).length]).toEqual([1, 1]));
+    const kept = circles(segs.s7)[0];
+    b.send({ ch: "presence", body: place(null) });
+    await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(0));
+    expect(circles(segs.s7)[0]).toBe(kept);
+  });
+
+  // @ac 068/AC-006
+  it.each([
+    [
+      "throws",
+      () => {
+        throw new Error("no layers today");
+      },
+    ],
+    ["returns something that is not a layer", () => ({}) as unknown as Layer],
+    [
+      "hands over something that is not an element",
+      (_id: string, o: LayerOptions) => {
+        (o.mount as unknown as (el: unknown, ref: unknown) => void)("a string", 7);
+        (o.mount as unknown as (el: unknown, ref: unknown) => void)({}, "Genesis 12:3");
+        return { set() {}, dispose() {} };
+      },
+    ],
+  ])("draws nothing, keeps the room window and reports once when the reader's layer %s", async (_, brokenLayer) => {
+    const { relay, segs, view, fake } = await inRoom({ brokenLayer });
+    relay.peer(ID, "6161", "Reader B").send({ ch: "presence", body: place("Genesis 12:3") });
+    await vi.waitFor(() =>
+      expect(view.el.querySelector('[data-participant="6161"] [data-place]')?.textContent).toBe("Genesis 12:3"),
+    );
+    expect(labels(segs.s3)).toEqual([]);
+    expect(fake.calls.report.filter((r) => r.name === "segment_layer_invalid")).toHaveLength(1);
+    expect(view.el.querySelector("[data-room-window]")?.getAttribute("data-room-window")).toBe("open");
   });
 
   // @ac 068/AC-006

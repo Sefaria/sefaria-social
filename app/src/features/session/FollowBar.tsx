@@ -59,89 +59,92 @@ export function FollowBar({ roomId }: { roomId: string }) {
   const ending = useEnding(roomId);
 
   return (
-    <Window
-      label={t.roomWindow(title ?? t.untitledRoom)}
-      collapsed={collapsed}
-      onToggle={() => setCollapsed(!collapsed)}
-      pill={
-        <>
-          <Dot tone={tone} />
-          <span className={styles.pillTitle}>
-            <bdi dir="auto">{title ?? t.untitledRoom}</bdi>
-          </span>
-          <span className={styles.pillStatus}>{line}</span>
-        </>
-      }
-      attrs={{ "data-social-persistent": "room", "data-follow-status": status ?? undefined, "data-session-view": view.kind }}
-    >
-      <header className={styles.header}>
-        <Dot tone={tone} />
-        <h2 className={styles.title}>
-          <bdi dir="auto">{title ?? t.untitledRoom}</bdi>
-        </h2>
-        {here > 0 && <span className={styles.count}>{t.hereCount(here)}</span>}
-      </header>
-      <p data-follow-line="" className={styles.line}>
-        {line}
-      </p>
-      <div className={styles.actions}>
-        {status === "paused" && (
-          <button
-            type="button"
-            className={`${kit.button} ${kit.primary} ${kit.small}`}
-            data-action="follow-again"
-            onClick={() => controller?.followAgain()}
-          >
-            {t.followAgain}
-          </button>
-        )}
-        {holdsSpotlight && state.chosen !== null && (
-          <button
-            type="button"
-            className={`${kit.button} ${kit.primary} ${kit.small}`}
-            data-action="lead-again"
-            onClick={() => controller?.follow(null)}
-          >
-            {t.leadAgain}
-          </button>
-        )}
-        <CallButton roomId={roomId} />
-        {/* Spec 050 AC-001: the room's owner, while leading, records from here. */}
-        {status === "leading" && state?.self && isOwner(state) && <RecordToggle roomId={roomId} />}
-      </div>
-      {/* Spec 068: circles beside the verses people in the room are reading, while the viewer is in the room's reader. */}
+    <>
+      {/* Spec 068: circles beside the verses people in the room are reading, while the viewer is in the room's reader. Beside the
+          window, not in it: folding the window to its pill keeps the circles. */}
       {inContext && <SegmentPresence roomId={roomId} />}
-      <div className={styles.people}>
-        <PresenceList roomId={roomId} onFollow={(id) => controller?.pick(id)} onGo={(ref) => controller?.goTo(roomId, ref)} />
-      </div>
-      <footer className={styles.footer}>
-        <HostLink to={`/social/r/${roomId}`} className={kit.link}>
-          {t.backToRoom}
-        </HostLink>
-        {/* Spec 050 AC-002, AC-003, AC-007: the owner ends the session for everyone; anyone else leaves it. */}
-        {state && inContext && owner && <EndSession roomId={roomId} label={ending} />}
-        {state && inContext && !owner && (
-          <button
-            type="button"
-            className={`${kit.button} ${kit.ghost} ${kit.small}`}
-            data-action="leave-session"
-            onClick={() => controller?.leave(roomId)}
-          >
-            {t.leave}
-          </button>
-        )}
-        {inContext && (
-          <button
-            type="button"
-            className={`${kit.button} ${kit.ghost} ${kit.small}`}
-            data-action="minimise"
-            onClick={() => controller?.minimise()}
-          >
-            {t.minimise}
-          </button>
-        )}
-      </footer>
-    </Window>
+      <Window
+        label={t.roomWindow(title ?? t.untitledRoom)}
+        collapsed={collapsed}
+        onToggle={() => setCollapsed(!collapsed)}
+        pill={
+          <>
+            <Dot tone={tone} />
+            <span className={styles.pillTitle}>
+              <bdi dir="auto">{title ?? t.untitledRoom}</bdi>
+            </span>
+            <span className={styles.pillStatus}>{line}</span>
+          </>
+        }
+        attrs={{ "data-social-persistent": "room", "data-follow-status": status ?? undefined, "data-session-view": view.kind }}
+      >
+        <header className={styles.header}>
+          <Dot tone={tone} />
+          <h2 className={styles.title}>
+            <bdi dir="auto">{title ?? t.untitledRoom}</bdi>
+          </h2>
+          {here > 0 && <span className={styles.count}>{t.hereCount(here)}</span>}
+        </header>
+        <p data-follow-line="" className={styles.line}>
+          {line}
+        </p>
+        <div className={styles.actions}>
+          {status === "paused" && (
+            <button
+              type="button"
+              className={`${kit.button} ${kit.primary} ${kit.small}`}
+              data-action="follow-again"
+              onClick={() => controller?.followAgain()}
+            >
+              {t.followAgain}
+            </button>
+          )}
+          {holdsSpotlight && state.chosen !== null && (
+            <button
+              type="button"
+              className={`${kit.button} ${kit.primary} ${kit.small}`}
+              data-action="lead-again"
+              onClick={() => controller?.follow(null)}
+            >
+              {t.leadAgain}
+            </button>
+          )}
+          <CallButton roomId={roomId} />
+          {/* Spec 050 AC-001: the room's owner, while leading, records from here. */}
+          {status === "leading" && state?.self && isOwner(state) && <RecordToggle roomId={roomId} />}
+        </div>
+        <div className={styles.people}>
+          <PresenceList roomId={roomId} onFollow={(id) => controller?.pick(id)} onGo={(ref) => controller?.goTo(roomId, ref)} />
+        </div>
+        <footer className={styles.footer}>
+          <HostLink to={`/social/r/${roomId}`} className={kit.link}>
+            {t.backToRoom}
+          </HostLink>
+          {/* Spec 050 AC-002, AC-003, AC-007: the owner ends the session for everyone; anyone else leaves it. */}
+          {state && inContext && owner && <EndSession roomId={roomId} label={ending} />}
+          {state && inContext && !owner && (
+            <button
+              type="button"
+              className={`${kit.button} ${kit.ghost} ${kit.small}`}
+              data-action="leave-session"
+              onClick={() => controller?.leave(roomId)}
+            >
+              {t.leave}
+            </button>
+          )}
+          {inContext && (
+            <button
+              type="button"
+              className={`${kit.button} ${kit.ghost} ${kit.small}`}
+              data-action="minimise"
+              onClick={() => controller?.minimise()}
+            >
+              {t.minimise}
+            </button>
+          )}
+        </footer>
+      </Window>
+    </>
   );
 }
 

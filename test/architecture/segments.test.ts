@@ -18,6 +18,11 @@ const VIOLATIONS: Record<string, string> = {
   "querySelectorAll role=group": "document.querySelectorAll('[role=\"group\"]');",
   "closest [data-ref]": 'el.closest("[data-ref]");',
   "the reader's slot": 'document.querySelector("[data-decorations]");',
+  "a selector kept in a constant": 'const SEL = "[data-ref]";',
+  "a selector built from parts": 'el.querySelector(`[data-ref="${String(el.id)}"] span`);',
+  "getAttribute data-ref": 'el.getAttribute("data-ref");',
+  "hasAttribute data-decorations": 'el.hasAttribute("data-decorations");',
+  "dataset.ref": "(el as HTMLElement).dataset.ref;",
 };
 
 describe("(e) social never reads the reader's segment markup: negative tests", () => {
@@ -33,7 +38,7 @@ describe("(e) social never reads the reader's segment markup: negative tests", (
   it("allows social's own data-ref-free selectors, and its own data attributes", () => {
     const root = makeTree({
       "app/src/features/presence/ok.ts":
-        'document.querySelector("[data-social-presence]");\nel.querySelector("[data-place] a");\n',
+        'document.querySelector("[data-social-presence]");\nel.querySelector("[data-place] a");\nel.getAttribute("data-circle");\n(el as HTMLElement).dataset.circle;\n',
     });
     expect(check()(root)).toEqual([]);
   });

@@ -245,11 +245,16 @@ export function checkHistory(repoRoot: string, roots: readonly string[] = HISTOR
 
 /** Selectors that reach into the reader's segment markup (spec 068 AC-008). */
 const READER_MARKUP = /\[\s*(?:data-ref|data-decorations)\b|\[\s*role\s*=\s*["']?group["']?\s*\]/;
-const SELECTOR_CALLS = new Set(["querySelector", "querySelectorAll", "closest", "matches"]);
+/** The reader's attributes, read by name. */
+const READER_ATTRIBUTES = new Set(["data-ref", "data-decorations"]);
+const ATTRIBUTE_CALLS = new Set(["getAttribute", "hasAttribute"]);
+const READER_DATASET = new Set(["ref", "decorations"]);
 
 /**
- * (e) Social reaches the reader's segments only through `host.reader.segments` (SurfaceHost 1.3), never by querying the
- * reader's markup: a selector naming `data-ref`, `data-decorations` or `role="group"` in a DOM query under app/src.
+ * (e) Social reaches the reader's segments only through `host.reader.segments` (SurfaceHost 1.3), never by reading the reader's
+ * markup. Under app/src (tests aside) it reports: any string or template that holds a selector naming `data-ref`,
+ * `data-decorations` or `role="group"`, wherever it is written (in the query, or in a constant the query uses); reading those
+ * attributes by name (`getAttribute("data-ref")`); and `dataset.ref` / `dataset.decorations`.
  */
 export function checkReaderMarkup(repoRoot: string): Violation[] {
   const out: Violation[] = [];
@@ -257,24 +262,38 @@ export function checkReaderMarkup(repoRoot: string): Violation[] {
     const rel = toPosix(path.relative(repoRoot, file));
     if (/\.test\.tsx?$/.test(rel)) continue; // tests may build and inspect a fake reader's segments
     const sf = parse(file);
+    const report = (node: ts.Node, what: string) => {
+      const line = lineOf(sf, node);
+      out.push({
+        rule: "reader-markup",
+        file: rel,
+        line,
+        message: `${rel}:${line} reads the reader's segment markup (${what}). Social talks to the reader only through the SurfaceHost contract. Fix: draw beside a segment with host.reader.segments.layer(...) (SurfaceHost 1.3, docs/CONTRACT.md); the reader owns its markup.`,
+      });
+    };
     const visit = (node: ts.Node) => {
-      if (
+      if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) {
+        const text = node.getText(sf);
+        if (READER_MARKUP.test(text)) {
+          report(node, text);
+          return; // one report for a template, not one more per part
+        }
+      } else if (
         ts.isCallExpression(node) &&
         ts.isPropertyAccessExpression(node.expression) &&
-        SELECTOR_CALLS.has(node.expression.name.text) &&
-        node.arguments[0]
+        ATTRIBUTE_CALLS.has(node.expression.name.text) &&
+        node.arguments[0] &&
+        ts.isStringLiteralLike(node.arguments[0]) &&
+        READER_ATTRIBUTES.has(node.arguments[0].text)
       ) {
-        const arg = node.arguments[0];
-        const text = ts.isStringLiteralLike(arg) || ts.isTemplateExpression(arg) ? arg.getText(sf) : "";
-        if (READER_MARKUP.test(text)) {
-          const line = lineOf(sf, node);
-          out.push({
-            rule: "reader-markup",
-            file: rel,
-            line,
-            message: `${rel}:${line} queries the reader's segment markup (${text}). Social talks to the reader only through the SurfaceHost contract. Fix: draw beside a segment with host.reader.segments.layer(...) (SurfaceHost 1.3, docs/CONTRACT.md); the reader owns its markup.`,
-          });
-        }
+        report(node, node.getText(sf));
+      } else if (
+        ts.isPropertyAccessExpression(node) &&
+        READER_DATASET.has(node.name.text) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === "dataset"
+      ) {
+        report(node, node.getText(sf));
       }
       ts.forEachChild(node, visit);
     };

@@ -59,6 +59,27 @@ describe("circles by segment (spec 068)", () => {
     expect(seg.more).toBe(2);
   });
 
+  // @ac 068/AC-003
+  it("counts those who follow a follower on the circle of the one they all read with (spec 048)", async () => {
+    const { circlesBySegment } = await load();
+    const map = circlesBySegment(
+      state(
+        [
+          person("x", at("Genesis 12:3")),
+          person("leader", { following: "x" }),
+          person("f1", { following: "leader" }),
+          person("f2", { following: "leader" }),
+          // two who follow each other read with nobody
+          person("p", { following: "q" }),
+          person("q", { following: "p" }),
+        ],
+        "leader",
+      ),
+    );
+    expect([...map.keys()]).toEqual(["Genesis 12:3"]);
+    expect(map.get("Genesis 12:3")!.circles.map((c) => [c.id, c.followers])).toEqual([["x", 3]]);
+  });
+
   // @ac 068/AC-004
   it("carries what the circle is named by: name, place, followers, away", async () => {
     const { circlesBySegment } = await load();

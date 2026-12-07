@@ -29,9 +29,10 @@
   opacity: 1;
 }
 
+/* The slot is 16px wide and clips what is wider: the focus ring and the leader's ring are drawn inside the circle. */
 .circle:focus-visible {
   outline: 2px solid var(--sefaria-color-focus);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 /* Away: hollow (and named so; colour is not the only difference). */
@@ -42,9 +43,12 @@
 
 /* The room's leader: a ring. */
 .circle[data-leads] {
-  box-shadow:
-    0 0 0 2px var(--sefaria-color-surface),
-    0 0 0 3px var(--sefaria-color-brand);
+  box-shadow: inset 0 0 0 2px var(--sefaria-color-surface);
+}
+
+/* Room under a circle for its "+N", so it never sits on the next circle. */
+.circle:has([data-followers]) {
+  margin-block-end: 10px;
 }
 
 .followers,
