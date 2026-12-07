@@ -66,6 +66,11 @@ export interface RoomController {
    * who was following is first set on their own, so the followed stream does not take them back.
    */
   goTo(roomId: string, ref: string): void;
+  /**
+   * The person moved the reader from Social while in a room (spec 070 AC-004: a text or an asset opened beside the text): reported
+   * as the reader's own input, so a follower who is away stops following.
+   */
+  localMove(): void;
   dispose(): void;
 }
 
@@ -86,6 +91,8 @@ export function createRoomController(host: SurfaceHost, sessions: RoomSessions =
   let offClient: (() => void) | null = null;
   let enterTimer: ReturnType<typeof setTimeout> | null = null;
   let restoreAfterLeave: ReaderSnapshot | null = null;
+  /** Spec 070 AC-001: the room's page to move to once the room's context is off the reader's address. */
+  let pageAfterLeave: string | null = null;
   let closed: string | null = null;
   /** Spec 050 AC-002: a watch on each live room's session, so a minimised room that closes is left and reported too. */
   const endWatch = new Map<string, () => void>();
@@ -192,6 +199,13 @@ export function createRoomController(host: SurfaceHost, sessions: RoomSessions =
       if (inRoom !== view.context.id) {
         step({ type: "left" });
         dropContext();
+        if (pageAfterLeave) {
+          // spec 070 AC-001: the context is off; now the room's page is a page of its own again (a replace: Back does not return
+          // to a room the person left)
+          const page = pageAfterLeave;
+          pageAfterLeave = null;
+          host.navigate(page, { replace: true });
+        }
         if (restoreAfterLeave) {
           // R12: back to the viewer's own place, as they left it (scroll and slices), without any ctx.
           const own = { ...restoreAfterLeave, url: withoutCtx(restoreAfterLeave.url) };
@@ -330,7 +344,15 @@ export function createRoomController(host: SurfaceHost, sessions: RoomSessions =
       const returnTo = own ? withoutCtx(own.url) : `/social/r/${view.context.id}`;
       restoreAfterLeave = own;
       if (!step({ type: "minimise", returnTo })) return;
-      host.navigate(returnTo);
+      if (own) {
+        host.navigate(returnTo);
+        return;
+      }
+      // Spec 070 AC-001: beside a room's text, a reader keeps Social's pages in the column for as long as the address carries the
+      // room's context. Take it off first (a replace with the reader's own address: the snapshot's url never carries ctx, R14), and
+      // move to the room's page in onContext once the reader says the context is gone.
+      pageAfterLeave = returnTo;
+      host.navigate(host.reader.state.getSnapshot().url, { replace: true });
     },
 
     leave(roomId) {
@@ -368,6 +390,10 @@ export function createRoomController(host: SurfaceHost, sessions: RoomSessions =
       sessions.get(roomId)?.client.breakAway();
       const ctx = host.reader.commands.current().ctx;
       void host.reader.commands.go({ ...refWorkspace(ref), ...(ctx ? { ctx } : {}) });
+    },
+    localMove() {
+      if (view.kind !== "expanded" && view.kind !== "detached") return;
+      sessions.get(view.context.id)?.reader.localMove();
     },
 
     dispose() {

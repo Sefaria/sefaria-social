@@ -29,8 +29,11 @@
   gap: 6px;
   min-block-size: 40px;
   color: var(--sefaria-color-text-muted, #6f6f6f);
-  font-size: 15px;
+  font-family: var(--labs-font-mono, inherit);
+  font-size: 12.5px;
   font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   text-decoration: none;
   border-radius: var(--sefaria-radius-xs, 2px);
 }
@@ -45,7 +48,26 @@
 }
 
 .navLink[data-status="active"] {
-  color: var(--sefaria-color-brand, #18345d);
+  color: var(--sefaria-color-text, #121212);
+  box-shadow: inset 0 -3px 0 var(--labs-sun, var(--sefaria-color-brand, #18345d));
+}
+
+/* Spec 070 AC-002: back to the live room from another of Social's pages. Two cues at once (the brand colour and a filled bar), so
+   it reads as "you are still in a room" at a glance. */
+.returnToRoom {
+  display: block;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--sefaria-color-brand, #18345d);
+  color: #fff;
   font-weight: 700;
-  box-shadow: inset 0 -2px 0 var(--sefaria-color-brand, #18345d);
+  text-decoration: none;
+}
+.returnToRoom:hover {
+  text-decoration: underline;
+}
+.returnToRoom:focus-visible {
+  outline: 2px solid var(--sefaria-color-focus, #18345d);
+  outline-offset: 2px;
 }

@@ -6,7 +6,10 @@ Newest first. Corrections made by a script in `docs/features/tools/` name the sc
 - 2026-12-02 — SESS-078 "A circle beside the verse each person in the room is reading": built (spec 068 T-002). Circles show an initial: presence carries no pictures yet.
 - 2026-12-02 — HOST-010 "SurfaceHost 1.3: decorations beside the reader's segments": built (spec 068 T-001), pinned from the reader's draft Sefaria/Sefaria-Project#4220.
 - 2026-12-01 — SESS-076 "A room carries where each member is reading" and SESS-077 "The presence list shows each place and goes there once": built (spec 067; named by `tools/2026-12-01-name-067-entries.mjs`).
+- 2026-12-01 — SESS-079 "A live room stays inside Social, its text beside Social's page, until the person leaves": built (spec 070). Needs reader-next SHL-079 for the layout; deploy Social first.
 - 2026-12-01 — SHIUR-013 "Open a Claude asset beside the text it covers, from the profile and shiur pages": built (spec 065).
+- 2026-11-26 — FEED-079 "Social wears the Sefaria Labs brand — a visual preview": changed — one Labs voice across social (mono for the system, serif for people, gold primary buttons, ringed avatars, live and quiet room cards) (spec 066).
+- 2026-11-26 — FEED-079 "Social wears the Sefaria Labs brand — a visual preview": built (spec 066); Daylight version.
 - 2026-11-26 — ROOM-056 "Inviting by email": built (spec 059; named by `tools/2026-11-26-name-057-059-entries.mjs`). Needs a Resend key and Sefaria's account lookup to be fully on.
 - 2026-11-26 — ROOM-055 "The invite bar in a room, and invitations in activity" and API-052 "Room invitations and people search": built (spec 058; named by `tools/2026-11-26-name-057-059-entries.mjs`).
 - 2026-11-26 — IDENT-104 "Profile @handles, unique and made from the name" and IDENT-105 "The @handle in settings and beside the name": built (spec 057; named by `tools/2026-11-26-name-057-059-entries.mjs`).

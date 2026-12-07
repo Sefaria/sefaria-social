@@ -45,8 +45,9 @@ export function parseRoomEnvelope(raw: unknown, onInvalid?: () => void): AnyEnve
       return body ? { ch: "control", body } : null;
     }
     case "presence": {
-      const body = parsePresence(raw.body, onInvalid ?? (() => {}));
-      if (!body) onInvalid?.();
+      const body = parsePresence(raw.body);
+      // Reported only for the messages this client knows: a type from a later room is ignored quietly (the protocol grows by adding).
+      if (!body && (raw.body.type === "participants" || raw.body.type === "moved")) onInvalid?.();
       return body ? { ch: "presence", body } : null;
     }
     case "state": {
@@ -83,20 +84,20 @@ function parseControl(b: Obj): ControlMessage | null {
   return null;
 }
 
-function parsePresentParticipant(x: unknown, onInvalid: () => void): PresentParticipant | null {
+/** One entry of the list; null for one that is not an entry at all, "bad-place" for one whose place fails its checks. */
+function parsePresentParticipant(x: unknown): PresentParticipant | "bad-place" | null {
   if (!isObj(x) || !isId(x.id) || typeof x.isHost !== "boolean" || typeof x.canLead !== "boolean") return null;
   if (!(x.following === null || isId(x.following)) || typeof x.away !== "boolean") return null;
   const p: PresentParticipant = { id: x.id, isHost: x.isHost, canLead: x.canLead, following: x.following, away: x.away };
   if (typeof x.name === "string") p.name = clamp(x.name, MAX_NAME_LENGTH);
-  // Spec 067: a place is kept only when it is one; a bad one costs only the place, and is reported.
   if (x.at !== undefined) {
-    if (isPlace(x.at)) p.at = { ref: x.at.ref };
-    else onInvalid();
+    if (!isPlace(x.at)) return "bad-place";
+    p.at = { ref: x.at.ref };
   }
   return p;
 }
 
-function parsePresence(b: Obj, onInvalid: () => void): PresenceMessage | null {
+function parsePresence(b: Obj): PresenceMessage | null {
   if (b.type === "moved") {
     // Spec 067: one member's place. A bad one is dropped whole (and reported by the caller).
     if (!isId(b.id) || !(b.at === null || isPlace(b.at))) return null;
@@ -106,7 +107,10 @@ function parsePresence(b: Obj, onInvalid: () => void): PresenceMessage | null {
   const seen = new Set<ParticipantId>();
   const participants: PresentParticipant[] = [];
   for (const x of b.participants.slice(0, LIMITS.maxParticipants)) {
-    const p = parsePresentParticipant(x, onInvalid);
+    const p = parsePresentParticipant(x);
+    // Spec 067 AC-005: a list with a bad place is ignored whole and the list stays as it was (the room checks every place it
+    // relays, so this is a room that cannot be trusted with the rest either).
+    if (p === "bad-place") return null;
     if (!p || seen.has(p.id)) continue; // one bad entry does not cost the others their faces
     seen.add(p.id);
     participants.push(p);

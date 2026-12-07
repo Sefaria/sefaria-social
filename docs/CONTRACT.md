@@ -85,6 +85,16 @@ persistent mount's is the reader's. Back, Escape or the text's close button retu
 own width (`container: social / inline-size` on the frame), since the column is narrower than the window. A 1.0 reader has no
 `openBeside`; the surface falls back to `commands.go`.
 
+## A live room's context on a 1.1 reader (spec 070, reader-next SHL-079)
+
+No type changes. A reader address carrying `ctx=social.room.<id>` is beside Social's page, like `openBeside`'s `social.beside`:
+the page mount's `location` is the page in the column (the room's own page on a cold load). While in that context:
+
+- `navigate` to a `/social/...` path changes only the column: a new entry with the same reader address (or a replace), so Back
+  steps through Social's pages and the session goes on. To leave, Social takes the context off the reader's address first (R12).
+- `openBeside(to)` keeps the room's context (and the column's page) instead of `social.beside`.
+- The reader's own links keep a `social.*` context, and a page Django serves opens in a new tab inside one.
+
 ## Planned later
 
 Segment actions out ("discuss this"), `prefetch(ref)`, `renderSegment(el, ref)`, and a panel slot in the reader's workspace
