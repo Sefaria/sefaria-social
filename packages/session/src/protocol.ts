@@ -57,12 +57,22 @@ export type PresenceMessage =
   /** Room → clients (spec 067): only a member's place changed. */
   | { type: "moved"; id: ParticipantId; at: Place | null };
 
-/** Is this a place a member may send? (A string ref, 1–200 characters, no control characters.) */
+/**
+ * Characters a place may not hold: controls (C0, DEL, C1), line and paragraph separators, the bidi embedding, override and
+ * isolate marks (the text shown must be the ref followed), and what would turn the ref into another address (`\\`, `?`, `#`).
+ */
+// eslint-disable-next-line no-control-regex
+const PLACE_FORBIDDEN = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\\?#]/;
+
+/**
+ * Is this a place a member may send? A string ref, 1–200 characters, none of the forbidden characters, and not the start of a
+ * path or of another site's address (a leading `/`, or `//` anywhere): a place becomes a link in every member's list.
+ */
 export function isPlace(x: unknown): x is Place {
   if (typeof x !== "object" || x === null || Array.isArray(x)) return false;
   const ref = (x as { ref?: unknown }).ref;
-  // eslint-disable-next-line no-control-regex
-  return typeof ref === "string" && ref.length > 0 && ref.length <= MAX_PLACE_LENGTH && !/[\u0000-\u001f\u007f]/.test(ref);
+  if (typeof ref !== "string" || ref.length === 0 || ref.length > MAX_PLACE_LENGTH) return false;
+  return !PLACE_FORBIDDEN.test(ref) && !ref.startsWith("/") && !ref.includes("//");
 }
 
 export interface ChannelBody {

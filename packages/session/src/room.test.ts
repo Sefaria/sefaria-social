@@ -598,6 +598,14 @@ describe("places (spec 067)", () => {
     ["a ref over 200 characters", { ref: "x".repeat(201) }],
     ["a ref with a control character", { ref: "Genesis 12:3\u0000" }],
     ["an empty ref", { ref: "" }],
+    ["a ref that is a path", { ref: "/search" }],
+    ["a ref that is another site's address", { ref: "//elsewhere.example/sign-in" }],
+    ["a ref with a query", { ref: "Genesis 12?ctx=social.room.other" }],
+    ["a ref with a fragment", { ref: "Genesis 12#x" }],
+    ["a ref with a backslash", { ref: "\\elsewhere.example" }],
+    ["a ref with a text-direction override", { ref: "Genesis 12:3\u202e" }],
+    ["a ref with a C1 control character", { ref: "Genesis 12:3\u0085" }],
+    ["a ref with a line separator", { ref: "Genesis 12:3\u2028" }],
   ])("drops %s and keeps the last good place, counting the message", (_, bad) => {
     const s = setup({ limits: { controlMessagesPerSecond: 3 } });
     enter(s.room, "h", host);

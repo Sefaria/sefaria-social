@@ -280,7 +280,13 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
     if (ended || transport.status !== "open" || !roomKnown) return;
     const following = state.status === "live" || state.status === "leader-away" ? target() : null;
     // Spec 067: no place of my own while I follow someone, nor whenever the place itself says none (checked now, not after the quiet).
-    const at = !opts.place ? undefined : following !== null || currentPlace() === null ? null : settledPlace;
+    const now = currentPlace();
+    // The settled place is only as good as the last move of this reader's own. Having none now forgets it (coming back from a
+    // private page waits for the quiet again), and with no move pending it is where the reader is: a follower who was taken
+    // somewhere and then stops following says where they are, not where they were before they followed.
+    if (now === null) settledPlace = null;
+    else if (following === null && !placeTimer) settledPlace = now;
+    const at = !opts.place ? undefined : following !== null || now === null ? null : settledPlace;
     const key = JSON.stringify([following, away, at]);
     if (key === lastPresence) return;
     lastPresence = key;

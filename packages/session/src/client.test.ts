@@ -677,7 +677,9 @@ describe("createSessionClient", () => {
 });
 
 describe("places (spec 067)", () => {
-  afterEach(() => {});
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   /** The test's place: the URL's path as a ref, none on "/". */
   const place = (s: ReaderSnapshot) => (s.url === "/" ? null : s.url.slice(1).split("?")[0]!);
   const statuses = (sent: AnyEnvelope[]) =>
@@ -729,6 +731,27 @@ describe("places (spec 067)", () => {
     expect(statuses(t.sent).at(-1)).toEqual({ type: "status", following: null, away: false, at: { ref: "Ruth.1.4" } });
   });
 
+  // @ac 067/AC-001
+  it("says where it is, not where it was before following, when the one it followed stops leading", async () => {
+    const { t } = inRoom();
+    t.deliver(roomMsg("reader1", 2));
+    t.deliver(keyframe("reader1", "/Exodus.20", 0, 2));
+    await vi.advanceTimersByTimeAsync(0); // the followed place is applied: not a move of this reader's own
+    t.deliver(roomMsg(null, 3)); // the leader is gone: nobody to follow
+    expect(statuses(t.sent).at(-1)).toEqual({ type: "status", following: null, away: false, at: { ref: "Exodus.20" } });
+  });
+
+  // @ac 067/AC-002
+  it("does not send the place from before a private page on the way back, until the reader has settled", () => {
+    const { a, t } = inRoom();
+    a.localChange("/search?q=Babel");
+    vi.advanceTimersByTime(100);
+    a.localChange("/Ruth.1.4");
+    expect(ats(t.sent).at(-1)).toBeNull();
+    vi.advanceTimersByTime(600);
+    expect(ats(t.sent).at(-1)).toEqual({ ref: "Ruth.1.4" });
+  });
+
   // @ac 067/AC-002
   it("sends no place while social says this reader is not in the room's reader", () => {
     const { t } = inRoom({ canPublish: () => false });
@@ -761,5 +784,25 @@ describe("places (spec 067)", () => {
     t.deliver({ ch: "presence", body: { type: "moved", id: "reader1", at: { ref: "x".repeat(201) } } } as unknown as AnyEnvelope);
     expect(client.getState()).toBe(before);
     expect(report.mock.calls).toEqual([["room_message_invalid"]]);
+  });
+
+  // @ac 067/AC-005
+  it("ignores a participants list that carries a malformed place, keeps the list as it was, and reports it", () => {
+    const report = vi.fn();
+    const { t, client } = inRoom({ report });
+    const before = client.getState();
+    const bad = { ...reader1, following: null, away: false, at: { ref: "//elsewhere.example/sign-in" } };
+    t.deliver({ ch: "presence", body: { type: "participants", participants: [bad] } } as unknown as AnyEnvelope);
+    expect(client.getState()).toBe(before);
+    expect(report.mock.calls).toEqual([["room_message_invalid"]]);
+  });
+
+  it("ignores a presence message of a type it does not know, without reporting it", () => {
+    const report = vi.fn();
+    const { t, client } = inRoom({ report });
+    const before = client.getState();
+    t.deliver({ ch: "presence", body: { type: "typing", id: "reader1" } } as unknown as AnyEnvelope);
+    expect(client.getState()).toBe(before);
+    expect(report.mock.calls).toEqual([]);
   });
 });
