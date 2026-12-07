@@ -7,6 +7,7 @@ import { useMe } from "~/features/profile/use-me";
 import { BrandMark } from "~/ui/BrandMark";
 import brand from "~/ui/brand.module.css";
 import kit from "~/ui/kit.module.css";
+import { ReturnToRoom } from "./ReturnToRoom";
 import { langAttrs, stringsFor } from "./strings";
 import styles from "./shell.module.css";
 
@@ -30,6 +31,7 @@ export function SocialLayout({ children }: { children: ReactNode }) {
         </Link>
         <BrandMark byline={t.labsByline} {...langAttrs(lang)} />
       </nav>
+      <ReturnToRoom />
       {children}
     </div>
   );
