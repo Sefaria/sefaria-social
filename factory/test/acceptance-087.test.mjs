@@ -2,7 +2,7 @@
 // the merge base and fail there on an assertion. Logins, ids and URLs are invented fixtures.
 // @feature OPS-096 A code owner approves a spec with a comment on its pull request
 import { describe, expect, it } from "vitest";
-import { cli, commit, exists, makeRepo, read, specFiles, write } from "./helpers.mjs";
+import { cli, commit, exists, humanEnv, makeRepo, read, specFiles, write } from "./helpers.mjs";
 import { contentHash } from "../lib/spec.mjs";
 
 const OWNERS = { "factory/owners.json": { owners: ["owner-one", "owner-two"] } };
@@ -180,5 +180,93 @@ describe("spec 087: approval on the pull request", () => {
     const rec = record(root, { ...signal, commit_id: head }, { author, head });
     expect(rec.code).toBe(1);
     expect(rec.out).toContain(reason);
+  });
+});
+
+/** A full-lane PR for spec 001: the spec, a work order compiled before any approval, and the code of its one task. */
+function buildPr() {
+  const root = makeRepo(OWNERS);
+  write(root, specFiles("001"));
+  expect(cli(root, ["compile", "001", "--draft"]).code).toBe(0);
+  commit(
+    root,
+    { "app/src/hello.ts": "export const hello = 'hello';\n", "app/src/hello.test.ts": "// @feature HOST-001 Hello feature\n" },
+    "feat: hello\n\nSpec: 001\nTask: T-001",
+  );
+  return root;
+}
+const approve001 = (root) => {
+  const signal = comment({ body: "approve spec 001" });
+  write(root, { ".factory/signal.json": signal });
+  const rec = cli(root, [
+    "approval",
+    "record",
+    "--signal",
+    ".factory/signal.json",
+    "--pull-author",
+    "owner-one",
+    "--head",
+    "HEAD",
+    "--base",
+    "main",
+  ]);
+  return [signal, botComment(rec.stdout)];
+};
+/** The gate as CI runs it (it must check approval), with the evidence the workflow hands it. */
+function gateInCi(root, signals) {
+  const args = ["gate", "--base", "main", "--pull-url", PULL_URL];
+  if (signals) {
+    write(root, { ".factory/evidence.json": evidence(signals) });
+    args.push("--approval-evidence", ".factory/evidence.json");
+  }
+  return cli(root, args, humanEnv({ CI: "true" }));
+}
+
+describe("spec 087: the gate reads the approval", () => {
+  // @ac 087/AC-004
+  it("AC-004 passes a build approved by comment, with a draft work order and no approvals file", () => {
+    const root = buildPr();
+    const r = gateInCi(root, approve001(root));
+    expect([r.code, r.stdout.split("\n")[0]]).toEqual([0, "spec-gate: PASS (lane: full, 7 changed file(s))"]);
+    expect(JSON.parse(read(root, "specs/001-hello/workorder.json")).approved).toBe(false);
+    expect(exists(root, "specs/approvals.json")).toBe(false);
+  });
+
+  // @ac 087/AC-006
+  it("AC-006 a build that is not approved fails with the pull request's URL and the exact comment to post", () => {
+    const root = buildPr();
+    const r = gateInCi(root, []);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("x spec 001 not approved");
+    expect(r.stderr).toContain(`fix: A code owner comments 'approve spec 001' on ${PULL_URL}`);
+  });
+
+  // @ac 087/AC-007
+  it("AC-007 a pass on an approval by comment names the approver and the comment", () => {
+    const root = buildPr();
+    const r = gateInCi(root, approve001(root));
+    expect(r.stdout).toContain(`notice: spec 001 approved on its pull request by @owner-one (${PULL_URL}#issuecomment-4101)`);
+  });
+
+  // @ac 087/AC-008
+  it("AC-008 a local run that cannot ask GitHub reports the approval as not checked, in a notice", () => {
+    const root = buildPr();
+    const r = cli(root, ["gate", "--base", "main"]);
+    expect([r.code, r.stdout.split("\n")[0]]).toEqual([0, "spec-gate: PASS (lane: full, 7 changed file(s))"]);
+    expect(r.stdout).toContain(
+      `notice: spec 001: approval not checked here (no access to GitHub); CI checks it. To approve: a code owner comments 'approve spec 001' on the spec's pull request`,
+    );
+  });
+
+  // @ac 087/AC-009
+  it("AC-009 an approval recorded by the command still counts where the pull request has none", () => {
+    const root = makeRepo(OWNERS);
+    write(root, specFiles("001"));
+    expect(cli(root, ["approve", "001", "--by", "owner@example.org"]).code).toBe(0);
+    expect(cli(root, ["compile", "001"]).code).toBe(0);
+    commit(root, { "app/src/hello.ts": "export const hello = 'hello';\n" }, "feat: hello\n\nSpec: 001\nTask: T-001");
+    const r = gateInCi(root, []);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("notice: spec 001 approved by owner@example.org (specs/approvals.json)");
   });
 });

@@ -11,6 +11,7 @@ const USAGE = `usage: npm run factory -- <command> [args]   (global: --root <dir
   approve NNN --by <email>     a human code owner records agreement to the spec (never run by an agent or CI)
   approval record|check …      approval on the pull request: record an owner's comment or review; check a spec against evidence
   gate --base <ref> [--head <ref>]   the CI spec gate: trailers, lanes, approval, task globs, atlas
+       [--approval-evidence <file>] [--pull-url <url>]   approval on the pull request, and where an owner gives it
   doctor [--skip-tests]        factory health: hooks, guard tests, CI checks, skills, CODEOWNERS, links
   prove-red --base <ref>       new/changed @ac tests must fail on the merge base, on an assertion
   atlas [--base <ref>]         feature atlas checks (tags, names, built => tested; with --base: PR checks)

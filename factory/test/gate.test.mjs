@@ -1,9 +1,52 @@
 // The CI spec gate (plan 5.4): for each rule, a fixture repo that breaks it and an assertion that the gate goes red.
 // Tagged @guard gate/<rule>; `factory doctor` fails if a gate rule has no such test.
 import { describe, expect, it } from "vitest";
-import { BUILT_FEATURE, cli, commit, git, makeRepo, read, specFiles, write } from "./helpers.mjs";
+import { BUILT_FEATURE, cli, commit, git, humanEnv, makeRepo, read, specFiles, write } from "./helpers.mjs";
+import { RECORDER, formatRecord } from "../approval.mjs";
+import { contentHash } from "../lib/spec.mjs";
 
 const gate = (root) => cli(root, ["gate", "--base", "main"]);
+/** The gate as CI runs it: approval must be checked. `signals` (comments and reviews of the pull request) is the evidence. */
+function gateCi(root, signals) {
+  const args = ["gate", "--base", "main"];
+  if (signals) {
+    write(root, {
+      ".factory/evidence.json": {
+        pulls: [{ number: 7, url: PULL, author: "owner-one", comments: signals, reviews: [] }],
+      },
+    });
+    args.push("--approval-evidence", ".factory/evidence.json");
+  }
+  return cli(root, args, humanEnv({ CI: "true" }));
+}
+const PULL = "https://example.test/fixture/pull/7";
+const OWNERS = { "factory/owners.json": { owners: ["owner-one"] } };
+const hash001 = (root) => contentHash(read(root, "specs/001-hello/spec.md"), read(root, "specs/001-hello/acceptance.feature"));
+/** An owner's approval comment for spec 001 and the workflow's record of it at `hash`. */
+const approved = (hash, id = 11) => [
+  {
+    kind: "comment",
+    id,
+    url: `${PULL}#issuecomment-${id}`,
+    login: "owner-one",
+    type: "User",
+    via_app: null,
+    body: "approve spec 001",
+    created_at: "2026-01-02T10:00:00Z",
+    updated_at: "2026-01-02T10:00:00Z",
+  },
+  {
+    kind: "comment",
+    id: id + 1000,
+    url: `${PULL}#issuecomment-${id + 1000}`,
+    login: RECORDER.login,
+    type: RECORDER.type,
+    via_app: "github-actions",
+    body: formatRecord({ spec: "001", hash, by: "owner-one", source: "comment", source_id: id, commit: "c".repeat(40) }),
+    created_at: "2026-01-02T10:00:05Z",
+    updated_at: "2026-01-02T10:00:05Z",
+  },
+];
 const TRAILERS = "\n\nSpec: 001\nTask: T-001";
 const HELLO = {
   "app/src/hello.ts": "export const hello = 'hello';\n",
@@ -76,7 +119,7 @@ describe("gate: lanes that need no spec", () => {
     const r = gate(root);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain("lane: spec");
-    expect(r.stdout).toContain("a human code owner must approve it in review");
+    expect(r.stdout).toContain("a human code owner approves it by commenting 'approve spec NNN' on the pull request");
   });
 
   // @guard gate/spec-pr
@@ -159,12 +202,41 @@ describe("gate: the full lane", () => {
   it("reports exactly 'spec 001 not approved' for a draft work order, and nothing else", () => {
     const root = withSpec(makeRepo(), { draft: true, specOpts: { completes: ["HOST-001"] } });
     commit(root, { ...HELLO, ...ATLAS_BUILT }, `feat: hello${TRAILERS}`);
-    const r = gate(root);
+    const r = gateCi(root);
     expect(r.code).toBe(1);
     const failures = r.stderr.split("\n").filter((l) => l.startsWith("  x "));
     expect(failures).toEqual(["  x spec 001 not approved"]);
-    expect(r.stderr).toContain("why: specs/approvals.json has no entry for 001; the work order was compiled with --draft.");
+    expect(r.stderr).toContain(
+      "why: specs/approvals.json has no entry for 001; the work order was compiled with --draft. Approval on the pull request was not checked: the gate was given no evidence.",
+    );
     expect(r.stderr).toContain("runs 'npm run factory -- approve 001 --by <their email>'");
+  });
+
+  // @guard gate/approved
+  it("in CI, refuses a build whose approval on the pull request is for other content, is missing, or has no owners list", () => {
+    const root = withSpec(makeRepo(OWNERS), { draft: true });
+    commit(root, HELLO, `feat: hello${TRAILERS}`);
+    expect(gateCi(root, approved(hash001(root))).code).toBe(0);
+    const stale = gateCi(root, approved(`sha256:${"1".repeat(64)}`));
+    expect(stale.code).toBe(1);
+    expect(stale.stderr).toContain("On the pull request: its content changed since the approval by owner-one");
+    const none = gateCi(root, []);
+    expect(none.stderr).toContain("On the pull request: no code owner has commented 'approve spec 001' on its pull request.");
+    const noOwners = withSpec(makeRepo(), { draft: true });
+    commit(noOwners, { ...HELLO, ...OWNERS }, `feat: hello${TRAILERS}`);
+    const r = gateCi(noOwners, approved(hash001(noOwners)));
+    expect(r.code).toBe(1);
+    expect(r.stderr).toMatch(/On the pull request: factory\/owners\.json at [0-9a-f]{40} is missing\./);
+  });
+
+  it("refuses evidence that is missing, not JSON, or has no pulls", () => {
+    const root = withSpec(makeRepo(OWNERS), { draft: true });
+    commit(root, HELLO, `feat: hello${TRAILERS}`);
+    const run = (file) => cli(root, ["gate", "--base", "main", "--approval-evidence", file], humanEnv({ CI: "true" }));
+    write(root, { ".factory/bad.json": "{ not json", ".factory/empty.json": {} });
+    expect(run(".factory/none.json").stderr).toContain("approval evidence .factory/none.json does not exist");
+    expect(run(".factory/bad.json").stderr).toContain("approval evidence .factory/bad.json is not valid JSON");
+    expect(run(".factory/empty.json").stderr).toContain("approval evidence .factory/empty.json has no 'pulls' list");
   });
 
   // @guard gate/approved
@@ -177,7 +249,7 @@ describe("gate: the full lane", () => {
     approvals["001"].by = "owner@example.org";
     approvals["001"].sha = `sha256:${"1".repeat(64)}`;
     commit(root, { "specs/approvals.json": approvals }, `chore: tamper${TRAILERS}`);
-    const r = gate(root);
+    const r = gateCi(root);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain("x spec 001 not approved");
     expect(r.stderr).toContain("its approval (by owner@example.org) is for different content");
@@ -242,6 +314,30 @@ describe("gate: the full lane", () => {
     const r = gate(root);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain("this PR changes the agreed spec 001 (specs/001-hello) and product code together");
+  });
+
+  // @guard gate/spec-and-code
+  it("refuses a PR that changes a spec agreed by comment and product code together", () => {
+    const root = withSpec(makeRepo(OWNERS), { draft: true });
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "-m", "spec 001, agreed on its pull request");
+    const agreed = hash001(root);
+    git(root, "checkout", "-q", "main");
+    git(root, "merge", "-q", "--ff-only", "pr");
+    git(root, "checkout", "-q", "-b", "pr2");
+    write(root, {
+      "specs/001-hello/acceptance.feature": read(root, "specs/001-hello/acceptance.feature").replace(
+        "Then it says hello",
+        "Then it says hello twice",
+      ),
+    });
+    expect(cli(root, ["compile", "001", "--draft"]).code).toBe(0);
+    commit(root, HELLO, `feat: hello twice${TRAILERS}`);
+    const r = gateCi(root, [...approved(agreed), ...approved(hash001(root), 12)]);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("this PR changes the agreed spec 001 (specs/001-hello) and product code together");
+    const fresh = gateCi(root, approved(hash001(root), 12));
+    expect(fresh.stderr).not.toContain("and product code together");
   });
 
   // @guard gate/atlas

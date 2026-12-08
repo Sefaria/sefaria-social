@@ -1,7 +1,12 @@
 // `npm run factory -- gate --base <ref> [--head <ref>]`: the CI spec gate (plan 5.4). "No spec, no code."
 // Reads the PR's changed files (merge-base...head) and commit trailers (base..head) from git, so it runs the same in CI, in a
 // terminal and in fixture repos. Every failure names the missing piece and the command that fixes it.
-import { appendFileSync } from "node:fs";
+// Approval (spec 087): a matching entry in specs/approvals.json, or an owner's approval on the pull request, read from the
+// evidence file CI hands over (`--approval-evidence`). Without evidence, CI fails the approval and a local run reports it as
+// not checked.
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { approvalFromEvidence, loadOwners } from "./approval.mjs";
 import { FactoryError, changedFiles, mergeBase, readAtRef, readJson, readText, resolveRef, trailers } from "./lib/repo.mjs";
 import { matchAny } from "./lib/glob.mjs";
 import { isDependencyFile, isHousekeeping, isProduct, isProtected, isSpec } from "./lib/paths.mjs";
@@ -42,7 +47,10 @@ const SPEC_ASSETS = /^specs\/(\d{3})-[^/]+\/(spec\.md|acceptance\.feature)$/;
 
 /**
  * Evaluate the gate. Returns { lane, failures: [{rule, message, why?, fix}], notices: [string], files }.
- * @param {string} root @param {{ base: string, head?: string }} opts
+ * @param {string} root
+ * @param {{ base: string, head?: string, evidence?: object|null, mustCheck?: boolean, pullUrl?: string }} opts
+ *   evidence: comments and reviews of the candidate pull requests (factory/approval.mjs); mustCheck: fail an approval that
+ *   cannot be checked (CI) instead of reporting it as not checked (a local run); pullUrl: where an owner approves.
  */
 export function evaluateGate(root, opts) {
   const failures = [];
@@ -90,7 +98,7 @@ export function evaluateGate(root, opts) {
           );
     }
     notices.push(
-      `spec PR (${[...ids].join(", ") || "specs/"}): a human code owner must approve it in review (CODEOWNERS), then run 'npm run factory -- approve NNN --by <email>'`,
+      `spec PR (${[...ids].join(", ") || "specs/"}): a human code owner approves it by commenting 'approve spec NNN' on the pull request (or by running 'npm run factory -- approve NNN --by <email>')`,
     );
     return result("spec");
   }
@@ -150,6 +158,15 @@ export function evaluateGate(root, opts) {
     );
 
   const approvals = loadApprovals(root);
+  // Owners come from the merge base, so a pull request cannot add its own author to the list.
+  const owners = opts.evidence ? loadOwners(root, mb) : null;
+  const where = opts.pullUrl ?? opts.evidence?.pulls?.[0]?.url ?? "the spec's pull request";
+  /** Approval on the pull request for content `hash`: { ok, by, url } | { ok: false, reasons } | null (no evidence). */
+  const onPull = (id, hash) => {
+    if (!opts.evidence) return null;
+    if (owners.problems.length) return { ok: false, reasons: owners.problems };
+    return approvalFromEvidence(opts.evidence, { id, hash, owners: owners.owners });
+  };
   const specs = new Map();
   for (const raw of specIds) {
     let id;
@@ -184,12 +201,24 @@ export function evaluateGate(root, opts) {
       fail("workorder", `${woRel} is not valid: ${woProblems.join("; ")}`, `Recompile: npm run factory -- compile ${id}`);
     spec.workorder = wo;
     const approval = approvalState(approvals.data, spec);
-    if (!approval.ok) {
+    const remote = approval.ok ? null : onPull(id, spec.sha);
+    if (remote?.ok) {
+      // Approved on the pull request: nothing is committed for it, so a work order compiled before approval is accepted.
+      notices.push(`spec ${id} approved on its pull request by @${remote.by} (${remote.url})`);
+    } else if (!approval.ok && remote === null && !opts.mustCheck) {
+      notices.push(
+        `spec ${id}: approval not checked here (no access to GitHub); CI checks it. To approve: a code owner comments 'approve spec ${id}' on ${where}`,
+      );
+    } else if (!approval.ok) {
+      const file = `${approval.reason}${wo.approved === false ? "; the work order was compiled with --draft" : ""}.`;
+      const pull = remote
+        ? ` On the pull request: ${remote.reasons.join("; ")}.`
+        : " Approval on the pull request was not checked: the gate was given no evidence.";
       fail(
         "approved",
         `spec ${id} not approved`,
-        `A human code owner reviews ${spec.dir}/ in this PR, then runs 'npm run factory -- approve ${id} --by <their email>' and 'npm run factory -- compile ${id}', and commits ${APPROVALS} and ${woRel}.`,
-        `${approval.reason}${wo.approved === false ? "; the work order was compiled with --draft" : ""}.`,
+        `A code owner comments 'approve spec ${id}' on ${where} (or runs 'npm run factory -- approve ${id} --by <their email>' and 'npm run factory -- compile ${id}', and commits ${APPROVALS} and ${woRel}).`,
+        `${file}${pull}`,
       );
     } else if (NON_HUMAN_EMAIL.test(approval.entry.by)) {
       fail(
@@ -203,7 +232,7 @@ export function evaluateGate(root, opts) {
         `spec ${id} is approved but ${woRel} is still a draft`,
         `Recompile without --draft: npm run factory -- compile ${id}`,
       );
-    }
+    } else notices.push(`spec ${id} approved by ${approval.entry.by} (${APPROVALS})`);
     if (wo.spec_sha !== spec.sha || wo.feature_sha !== spec.featureSha)
       fail(
         "workorder",
@@ -282,7 +311,8 @@ export function evaluateGate(root, opts) {
       const baseSpec = readAtRef(root, mb, `${dir}/spec.md`);
       const baseFeature = readAtRef(root, mb, `${dir}/acceptance.feature`);
       if (baseSpec === null || baseFeature === null) continue; // a new spec arriving with its first build
-      const agreedOnBase = baseApprovals[id]?.sha === contentHash(baseSpec, baseFeature);
+      const baseHash = contentHash(baseSpec, baseFeature);
+      const agreedOnBase = baseApprovals[id]?.sha === baseHash || onPull(id, baseHash)?.ok === true;
       if (agreedOnBase)
         fail(
           "spec-and-code",
@@ -354,7 +384,25 @@ export function runGate(root, args, out, env = process.env) {
   };
   const base = get("--base") ?? env.FACTORY_BASE ?? "origin/main";
   const head = get("--head") ?? "HEAD";
-  const res = evaluateGate(root, { base, head });
+  const evidenceFile = get("--approval-evidence") ?? env.FACTORY_APPROVAL_EVIDENCE;
+  let evidence = null;
+  if (evidenceFile) {
+    const full = path.resolve(root, evidenceFile);
+    if (!existsSync(full))
+      throw new FactoryError(`approval evidence ${evidenceFile} does not exist`, "Pass --approval-evidence <file>, or omit it.");
+    try {
+      evidence = JSON.parse(readFileSync(full, "utf8"));
+    } catch (e) {
+      throw new FactoryError(`approval evidence ${evidenceFile} is not valid JSON: ${e.message}`, "Regenerate the evidence.");
+    }
+    if (evidence === null || typeof evidence !== "object" || !Array.isArray(evidence.pulls))
+      throw new FactoryError(`approval evidence ${evidenceFile} has no 'pulls' list`, "Regenerate the evidence.");
+  }
+  // CI must check approval; a person's terminal, or a session without access to GitHub, reports it as not checked.
+  const on = (v) => Boolean(v) && v !== "false" && v !== "0";
+  const mustCheck = on(env.GITHUB_ACTIONS) || on(env.CI);
+  const pullUrl = get("--pull-url") ?? env.FACTORY_PULL_URL;
+  const res = evaluateGate(root, { base, head, evidence, mustCheck, pullUrl });
   const text = formatGate(res);
   (res.failures.length ? out.err : out.log)(text);
   if (env.GITHUB_ACTIONS === "true") {
