@@ -1,5 +1,6 @@
 // A post (spec 023 AC-005, spec 024): who wrote it and when, what they wrote in the text face, the source it is anchored to with
-// the source's opening words, and its actions — replies, Yasher koach, Share, and Delete for its author. One <article>; no card
+// the source's opening words, and its actions — Yasher koach, Share, Delete for its author, and on its own page the reply count
+// (spec 071: a card in a list draws no reply action). One <article>; no card
 // inside a card: the source is a quotation set off by a rule, not a box. URLs in the text are links, and a room, broadcast or
 // recording the post embeds is its one boxed card (spec 055).
 import { Link } from "@tanstack/react-router";
@@ -134,17 +135,13 @@ export function PostCard({
           </figure>
         ) : null}
         <footer className={styles.actions}>
+          {/* The reply count is drawn on the post's own page only; a card in a list has no reply action (spec 071). */}
           {standalone ? (
             <span className={kit.iconButton} data-reply-count="">
               <Icon name="reply" size={18} />
               <span className={styles.number}>{t.replies(replies)}</span>
             </span>
-          ) : (
-            <Link to="/social/p/$postId" params={{ postId: post.id }} className={kit.iconButton} data-reply-count="">
-              <Icon name="reply" size={18} />
-              <span className={styles.number}>{t.replies(replies)}</span>
-            </Link>
-          )}
+          ) : null}
           <RepostButton postId={post.id} reposted={post.reposted} count={post.repostCount} />
           <button
             type="button"

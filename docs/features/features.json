@@ -512,7 +512,7 @@
       "id": "FEED-064",
       "area": "feed",
       "name": "Replies under a post",
-      "description": "POST /api/v1/posts/{postId}/replies and DELETE /api/v1/replies/{replyId} (author only); the post page lists replies oldest first with a reply box, and the timeline shows reply counts.",
+      "description": "POST /api/v1/posts/{postId}/replies and DELETE /api/v1/replies/{replyId} (author only); the post page lists replies oldest first with a reply box and the reply count (not shown on cards in lists since spec 071).",
       "status": "built",
       "spec": "024",
       "acs": [
@@ -529,7 +529,12 @@
         "e2e/social.spec.ts"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "071",
+          "date": "2026-12-08"
+        }
+      ]
     },
     {
       "id": "FEED-065",
@@ -895,8 +900,8 @@
       "id": "FEED-080",
       "area": "feed",
       "name": "Post cards in the feed no longer show the reply action",
-      "description": "",
-      "status": "planned",
+      "description": "A post card in a list (the feed's timeline in both tabs, a profile's posts) draws no reply icon, count or link; the post's own page keeps its reply count, replies and reply box, and the time on a list card is the link to it.",
+      "status": "built",
       "spec": "071",
       "acs": [
         "071/AC-001",
@@ -909,8 +914,11 @@
         "profile"
       ],
       "depends_on": {},
-      "tests": [],
-      "since": null,
+      "tests": [
+        "app/src/features/post/reply-action.test.tsx",
+        "e2e/social.spec.ts"
+      ],
+      "since": "2026-12-08",
       "changed": []
     },
     {
