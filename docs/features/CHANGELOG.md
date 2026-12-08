@@ -3,6 +3,7 @@
 One line per change to the feature atlas (`docs/features/features.json`): a feature built, verified, retired, or corrected.
 Newest first. Corrections made by a script in `docs/features/tools/` name the script.
 
+- 2026-12-01 — SESS-076 "A room carries where each member is reading" and SESS-077 "The presence list shows each place and goes there once": built (spec 067; named by `tools/2026-12-01-name-067-entries.mjs`).
 - 2026-12-01 — SESS-079 "A live room stays inside Social, its text beside Social's page, until the person leaves": built (spec 070). Needs reader-next SHL-079 for the layout; deploy Social first.
 - 2026-12-01 — SHIUR-013 "Open a Claude asset beside the text it covers, from the profile and shiur pages": built (spec 065).
 - 2026-11-26 — FEED-079 "Social wears the Sefaria Labs brand — a visual preview": changed — one Labs voice across social (mono for the system, serif for people, gold primary buttons, ringed avatars, live and quiet room cards) (spec 066).

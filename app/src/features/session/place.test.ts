@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ReaderSnapshot } from "@sefaria-social/session";
-import { drifted, placeOfRef } from "./place";
+import { anchorRef, drifted, placeOfRef } from "./place";
 
 const at = (ref: string | null, url = "/Genesis.1", summary?: string): ReaderSnapshot => ({
   v: 1,
@@ -38,5 +38,12 @@ describe("place", () => {
     expect(drifted(at(null, "/Genesis.1"), at(null, "/Exodus.1"))).toBe(true);
     // A section-level ref on one side: same section is not away.
     expect(drifted(at("Genesis 1"), at("Genesis 1:9"))).toBe(false);
+  });
+});
+
+describe("anchorRef (spec 067)", () => {
+  it("is the first panel's reading-line segment ref, and never the summary's section", () => {
+    expect(anchorRef(at("Genesis 12:3"))).toBe("Genesis 12:3");
+    expect(anchorRef(at(null, "/Genesis.12", "Genesis 12"))).toBeNull();
   });
 });

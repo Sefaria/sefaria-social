@@ -36,11 +36,44 @@ export type ControlMessage =
   /** Room → client: a control message was refused. */
   | { type: "refused"; of: string; reason: string };
 
+/**
+ * Where a member is reading (spec 067, a local change in social's copy): the segment ref on their first panel's reading line, as
+ * the reader writes it. Only ever a ref — never a URL, a version or search words. At most {@link MAX_PLACE_LENGTH} characters, no
+ * control characters; the room and the client check it, and nobody parses it.
+ */
+export interface Place {
+  ref: string;
+}
+export const MAX_PLACE_LENGTH = 200;
+
 export type PresenceMessage =
-  /** Room → clients: who is here. */
-  | { type: "participants"; participants: (Participant & { following: ParticipantId | null; away: boolean })[] }
-  /** Client → room: whom I follow (null: nobody / wandered off) and whether my tab is hidden. */
-  | { type: "status"; following: ParticipantId | null; away: boolean };
+  /** Room → clients: who is here. `at` is present only while the member has a place. */
+  | { type: "participants"; participants: (Participant & { following: ParticipantId | null; away: boolean; at?: Place })[] }
+  /**
+   * Client → room: whom I follow (null: nobody / wandered off) and whether my tab is hidden. `at` (spec 067): my place, null for
+   * none; left out, the room keeps the place it holds.
+   */
+  | { type: "status"; following: ParticipantId | null; away: boolean; at?: Place | null }
+  /** Room → clients (spec 067): only a member's place changed. */
+  | { type: "moved"; id: ParticipantId; at: Place | null };
+
+/**
+ * Characters a place may not hold: controls (C0, DEL, C1), line and paragraph separators, the bidi embedding, override and
+ * isolate marks (the text shown must be the ref followed), and what would turn the ref into another address (`\\`, `?`, `#`).
+ */
+// eslint-disable-next-line no-control-regex
+const PLACE_FORBIDDEN = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\\?#]/;
+
+/**
+ * Is this a place a member may send? A string ref, 1–200 characters, none of the forbidden characters, and not the start of a
+ * path or of another site's address (a leading `/`, or `//` anywhere): a place becomes a link in every member's list.
+ */
+export function isPlace(x: unknown): x is Place {
+  if (typeof x !== "object" || x === null || Array.isArray(x)) return false;
+  const ref = (x as { ref?: unknown }).ref;
+  if (typeof ref !== "string" || ref.length === 0 || ref.length > MAX_PLACE_LENGTH) return false;
+  return !PLACE_FORBIDDEN.test(ref) && !ref.startsWith("/") && !ref.includes("//");
+}
 
 export interface ChannelBody {
   state: StateChannelMessage;

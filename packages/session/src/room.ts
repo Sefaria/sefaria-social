@@ -22,10 +22,11 @@ import type {
   LeadershipMode,
   Participant,
   ParticipantId,
+  Place,
   PresenceMessage,
   StateChannelMessage,
 } from "./protocol";
-import { LIMITS } from "./protocol";
+import { LIMITS, isPlace } from "./protocol";
 
 export type ConnId = string;
 
@@ -70,7 +71,7 @@ export interface RoomSnapshot {
   ended: boolean;
   /** When the spotlight moves if its holder has not come back (ms, the room's clock); null when no holder is away. */
   graceUntil: number | null;
-  participants: (Participant & { following: ParticipantId | null; away: boolean; conn: ConnId })[];
+  participants: (Participant & { following: ParticipantId | null; away: boolean; at?: Place; conn: ConnId })[];
   streams: Record<ParticipantId, { seq: number; t: number; snapshot: ReaderSnapshot | null }>;
 }
 
@@ -93,6 +94,8 @@ interface Member {
   conn: ConnId;
   following: ParticipantId | null;
   away: boolean;
+  /** Spec 067: where they are reading; null for none. */
+  at: Place | null;
 }
 
 interface Stream {
@@ -148,10 +151,15 @@ export function createRoom({ now, graceMs = 30_000, endAfterMs = 120_000, limits
   function participantsMessage(to: Outgoing["to"] = "all"): Outgoing {
     const body: PresenceMessage = {
       type: "participants",
-      participants: [...members.values()].map((m) => ({ ...m.participant, following: m.following, away: m.away })),
+      participants: [...members.values()].map(present),
     };
     const envelope: Envelope<"presence"> = { ch: "presence", t: now(), body };
     return { to, envelope };
+  }
+
+  /** A member as the list shows them: `at` only while they have a place (spec 067), so the list is unchanged without one. */
+  function present(m: Member): Participant & { following: ParticipantId | null; away: boolean; at?: Place } {
+    return { ...m.participant, following: m.following, away: m.away, ...(m.at ? { at: m.at } : {}) };
   }
 
   // ── Spotlight ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -251,6 +259,7 @@ export function createRoom({ now, graceMs = 30_000, endAfterMs = 120_000, limits
       conn: connId,
       following: existing?.following ?? null,
       away: existing?.away ?? false,
+      at: existing?.at ?? null,
     });
     conn.participant = participant.id;
     // The holder came back within the grace period: nothing moves.
@@ -390,11 +399,19 @@ export function createRoom({ now, graceMs = 30_000, endAfterMs = 120_000, limits
   function handlePresence(conn: Conn, body: PresenceMessage): Outgoing[] {
     if (ended || conn.participant === null || body.type !== "status") return [];
     const member = members.get(conn.participant)!;
-    // Nothing changed: nothing to tell 200 people.
-    if (member.following === body.following && member.away === body.away) return [];
-    member.following = body.following;
-    member.away = body.away;
-    return [participantsMessage()];
+    // Spec 067: a status without `at` keeps the place the room holds.
+    const at = body.at === undefined ? member.at : body.at;
+    const moved = (at?.ref ?? null) !== (member.at?.ref ?? null);
+    member.at = at;
+    if (member.following !== body.following || member.away !== body.away) {
+      member.following = body.following;
+      member.away = body.away;
+      return [participantsMessage()];
+    }
+    // Nothing changed: nothing to tell 200 people. Only the place changed: tell them only that.
+    if (!moved) return [];
+    const envelope: Envelope<"presence"> = { ch: "presence", t: now(), body: { type: "moved", id: member.participant.id, at } };
+    return [{ to: "all", envelope }];
   }
 
   // ── The room ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -461,6 +478,7 @@ export function createRoom({ now, graceMs = 30_000, endAfterMs = 120_000, limits
           ...m.participant,
           following: m.following,
           away: m.away,
+          ...(m.at ? { at: m.at } : {}),
           conn: m.conn,
         })),
         streams: Object.fromEntries([...streams.entries()].map(([id, s]) => [id, { ...s }])),
@@ -554,7 +572,11 @@ function parseControl(b: Obj): ControlMessage | null {
 function parsePresence(b: Obj): PresenceMessage | null {
   if (b.type !== "status") return null;
   if (!(b.following === null || isId(b.following)) || typeof b.away !== "boolean") return null;
-  return { type: "status", following: b.following, away: b.away };
+  const status: PresenceMessage = { type: "status", following: b.following, away: b.away };
+  // Spec 067 AC-004: a bad place is left out (the room keeps the last good one); the status itself still counts and applies.
+  if (b.at === null) status.at = null;
+  else if (isPlace(b.at)) status.at = { ref: b.at.ref };
+  return status;
 }
 
 function parseState(b: Obj): StateChannelMessage | null {

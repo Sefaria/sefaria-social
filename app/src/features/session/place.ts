@@ -31,6 +31,14 @@ export function placeOfRef(ref: string): Place | null {
   return { section: start.slice(0, colon), segment };
 }
 
+/**
+ * Spec 067: the place a reader shares with its room — the segment ref on its first text panel's reading line, as the reader
+ * writes it (the same ref it puts in a segment's `data-ref`); null when no panel reports one. Never the summary's section ref.
+ */
+export function anchorRef(snapshot: ReaderSnapshot): string | null {
+  return firstAnchorRef(snapshot);
+}
+
 function firstAnchorRef(snapshot: ReaderSnapshot): string | null {
   const value = snapshot.slices[SCROLL_SLICE]?.value;
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;

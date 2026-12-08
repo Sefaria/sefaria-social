@@ -74,7 +74,7 @@ async function windowFor(url: string, node: (m: typeof FollowBarModule) => React
     ),
   );
   teardown.push(view.unmount);
-  return { fake, controller, view, click };
+  return { fake, controller, view, click, relay };
 }
 
 describe("the room window (spec 045)", () => {
@@ -133,5 +133,40 @@ describe("the room window (spec 045)", () => {
     await vi.waitFor(() => expect(view.el.querySelector(`[data-mini-room="${ID}"] h2`)?.textContent).toBe("Daf Yomi"));
     expect(view.el.querySelector("[data-room-window]")?.getAttribute("role")).toBe("region");
     expect([...view.el.querySelectorAll("[data-mini-room] button")].map((b) => b.textContent)).toEqual(["Enlarge", "Leave"]);
+  });
+});
+
+// @ac 067/AC-006
+describe("places in the room window (spec 067)", () => {
+  // @feature SESS-077 The presence list shows each place and goes there once
+  // @ac 067/AC-006
+  // @ac 067/AC-007
+  it("shows where another person is reading, and goes there once without following them (spec 067)", async () => {
+    const { view, fake, relay, click } = await windowFor(`/Genesis.1?${CTX}`, (m) => createElement(m.FollowBar, { roomId: ID }));
+    const readerB = relay.peer(ID, "6161", "Reader B");
+    readerB.send({ ch: "presence", body: { type: "status", following: null, away: false, at: { ref: "Genesis 12:3" } } });
+    await vi.waitFor(() =>
+      expect(view.el.querySelector("[data-follow-status]")?.getAttribute("data-follow-status")).toBe("live"),
+    );
+    const place = () => view.el.querySelector<HTMLAnchorElement>('[data-participant="6161"] [data-place] a');
+    await vi.waitFor(() => expect(place()?.textContent).toBe("Genesis 12:3"));
+    expect(place()?.querySelector("bdi")?.getAttribute("dir")).toBe("auto");
+    expect(place()?.getAttribute("href")).toBe(`/Genesis_12:3?${CTX}`);
+    // The leader has no place of their own to show; the viewer's own entry never shows one.
+    expect(view.el.querySelector('[data-participant="5151"] [data-place]')).toBeNull();
+
+    // A later move shows within the room's update.
+    readerB.send({ ch: "presence", body: { type: "status", following: null, away: false, at: { ref: "Genesis 12:7" } } });
+    await vi.waitFor(() => expect(place()?.textContent).toBe("Genesis 12:7"));
+
+    await click(place());
+    expect(fake.calls.go.at(-1)?.ws.panels.p0?.ref).toBe("Genesis 12:7");
+    expect(fake.calls.go.at(-1)?.ws.ctx).toBe(`social.room.${ID}`);
+    await vi.waitFor(() =>
+      expect(view.el.querySelector("[data-follow-status]")?.getAttribute("data-follow-status")).toBe("paused"),
+    );
+    const followB = view.el.querySelector('[data-participant="6161"] button[data-action=follow]');
+    expect(followB?.getAttribute("aria-pressed")).toBe("false");
+    expect(followB?.textContent).toBe("Follow");
   });
 });

@@ -14,6 +14,7 @@ import { decodeCtx, withCtx, withoutCtx } from "~/lib/ctx";
 import { INITIAL_SESSION, transition, type SessionEvent, type SessionView } from "./machine";
 import { roomSessionsFor, type RoomSessions } from "./sessions";
 import { documentHostFor } from "~/features/host/document-host";
+import { refWorkspace } from "~/features/host/ReaderRefLink";
 
 /** How long Enlarge waits for the followed person's state before entering without it (they may be idle in their lobby). */
 export const TARGET_WAIT_MS = 1_500;
@@ -60,6 +61,11 @@ export interface RoomController {
    */
   pick(participantId: string): void;
   followAgain(): void;
+  /**
+   * Spec 067 AC-007: take the viewer's reader to `ref` once, in the room's context, without following anyone there. A viewer
+   * who was following is first set on their own, so the followed stream does not take them back.
+   */
+  goTo(roomId: string, ref: string): void;
   /**
    * The person moved the reader from Social while in a room (spec 070 AC-004: a text or an asset opened beside the text): reported
    * as the reader's own input, so a follower who is away stops following.
@@ -379,6 +385,11 @@ export function createRoomController(host: SurfaceHost, sessions: RoomSessions =
     followAgain() {
       const roomId = roomOf(view);
       if (roomId) sessions.get(roomId)?.client.followAgain();
+    },
+    goTo(roomId, ref) {
+      sessions.get(roomId)?.client.breakAway();
+      const ctx = host.reader.commands.current().ctx;
+      void host.reader.commands.go({ ...refWorkspace(ref), ...(ctx ? { ctx } : {}) });
     },
     localMove() {
       if (view.kind !== "expanded" && view.kind !== "detached") return;
