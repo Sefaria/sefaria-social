@@ -16,6 +16,7 @@ import { matchGlob } from "./lib/glob.mjs";
 import { APPROVALS_FILE, PROTECTED, SPECS } from "./lib/paths.mjs";
 import { RULES as COMPILE } from "./compile.mjs";
 import { RULES as APPROVE } from "./approve.mjs";
+import { RULES as APPROVAL, loadOwners } from "./approval.mjs";
 import { RULES as GATE } from "./gate.mjs";
 import { RULES as ATLAS } from "./atlas.mjs";
 import { RULES as PROVE_RED } from "./prove-red.mjs";
@@ -45,6 +46,7 @@ export const RULES = [
   "agent-jobs",
   "workflows",
   "surface-map",
+  "owners",
 ];
 
 export const CLAUDE_MD_MAX = 150;
@@ -56,6 +58,7 @@ export function allGuards() {
   return [
     ...ns("compile", COMPILE),
     ...ns("approve", APPROVE),
+    ...ns("approval", APPROVAL),
     ...ns("gate", GATE),
     ...ns("atlas", ATLAS),
     ...ns("prove-red", PROVE_RED),
@@ -452,6 +455,11 @@ export function checkSurfaceMap(root) {
   return problems;
 }
 
+/** factory/owners.json names at least one person who may approve a spec on its pull request (spec 087). */
+export function checkOwners(root) {
+  return loadOwners(root).problems;
+}
+
 export function runChecks(root) {
   return [
     ["hooks-registered", checkHooks(root)],
@@ -467,6 +475,7 @@ export function runChecks(root) {
     ["agent-jobs", checkAgentJobs(root)],
     ["workflows", checkWorkflows(root)],
     ["surface-map", checkSurfaceMap(root)],
+    ["owners", checkOwners(root)],
   ];
 }
 
