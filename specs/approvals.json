@@ -329,10 +329,20 @@
     "sha": "sha256:4e7f470e295df94aaeb7ef3258fb5d8e4fcb552bebc42dc05ec0e3d35a8fe1ea",
     "at": "2026-12-08T09:37:49Z"
   },
+  "068": {
+    "by": "akiva@sefaria.org",
+    "sha": "sha256:56b919387f9c728a4da74b507235eecf71c5da7a6a16ea4792db2b8fe2718af5",
+    "at": "2026-12-08T09:38:54Z"
+  },
   "070": {
     "by": "akiva@sefaria.org",
     "sha": "sha256:004ca9a883e20b4a9ec68bd124e754fb649bb9e6830f6348e05937e419740042",
     "at": "2026-12-07T09:35:44Z"
+  },
+  "071": {
+    "by": "akiva@sefaria.org",
+    "sha": "sha256:cff313a0af458c56cfa1e7bdccd7ae78dc2b6b9dab30e2c51632546e14baeae9",
+    "at": "2026-12-08T13:04:51Z"
   },
   "080": {
     "by": "akiva@sefaria.org",

@@ -512,7 +512,7 @@
       "id": "FEED-064",
       "area": "feed",
       "name": "Replies under a post",
-      "description": "POST /api/v1/posts/{postId}/replies and DELETE /api/v1/replies/{replyId} (author only); the post page lists replies oldest first with a reply box, and the timeline shows reply counts.",
+      "description": "POST /api/v1/posts/{postId}/replies and DELETE /api/v1/replies/{replyId} (author only); the post page lists replies oldest first with a reply box and the reply count (not shown on cards in lists since spec 071).",
       "status": "built",
       "spec": "024",
       "acs": [
@@ -529,7 +529,12 @@
         "e2e/social.spec.ts"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "071",
+          "date": "2026-12-08"
+        }
+      ]
     },
     {
       "id": "FEED-065",
@@ -892,6 +897,31 @@
       "changed": []
     },
     {
+      "id": "FEED-080",
+      "area": "feed",
+      "name": "Post cards in the feed no longer show the reply action",
+      "description": "A post card in a list (the feed's timeline in both tabs, a profile's posts) draws no reply icon, count or link; the post's own page keeps its reply count, replies and reply box, and the time on a list card is the link to it.",
+      "status": "built",
+      "spec": "071",
+      "acs": [
+        "071/AC-001",
+        "071/AC-002",
+        "071/AC-003"
+      ],
+      "surfaces": [
+        "feed",
+        "post",
+        "profile"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/features/post/reply-action.test.tsx",
+        "e2e/social.spec.ts"
+      ],
+      "since": "2026-12-08",
+      "changed": []
+    },
+    {
       "id": "HOST-000",
       "area": "host",
       "name": "Social page shows the surface name and contract version",
@@ -1135,6 +1165,28 @@
       "tests": [
         "app/src/surface/two-hosts.test.tsx"
       ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "HOST-010",
+      "area": "host",
+      "name": "SurfaceHost 1.3: decorations beside the reader's segments",
+      "description": "The pinned contract is SurfaceHost 1.3 with the optional reader.segments (a decoration layer: a slot beside each segment whose ref is in its set); what social sends it is checked; the fake host decorates its segments as the reader does; social never queries the reader's markup.",
+      "status": "planned",
+      "spec": "068",
+      "acs": [
+        "068/AC-001",
+        "068/AC-007",
+        "068/AC-008"
+      ],
+      "surfaces": [
+        "presence",
+        "host-integration",
+        "session"
+      ],
+      "depends_on": {},
+      "tests": [],
       "since": null,
       "changed": []
     },
@@ -3158,6 +3210,30 @@
         "app/src/features/session/room-window.test.tsx",
         "e2e/room-places.spec.ts"
       ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-078",
+      "area": "sess",
+      "name": "A circle beside the verse each person in the room is reading",
+      "description": "In a room's reader, a 16px circle per member beside the segment they are reading (followers folded into whom they follow as +N, never one's own, three per verse then +N), named for the person, place and followers, hollow when away, ringed for the leader; a click opens a popover with Follow. Nothing on a reader older than 1.3.",
+      "status": "planned",
+      "spec": "068",
+      "acs": [
+        "068/AC-002",
+        "068/AC-003",
+        "068/AC-004",
+        "068/AC-005",
+        "068/AC-006"
+      ],
+      "surfaces": [
+        "presence",
+        "host-integration",
+        "session"
+      ],
+      "depends_on": {},
+      "tests": [],
       "since": null,
       "changed": []
     },
