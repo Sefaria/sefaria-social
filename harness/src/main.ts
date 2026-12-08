@@ -121,10 +121,15 @@ const HARNESS_SEGMENTS = [
   ...Array.from({ length: 9 }, (_, i) => `Genesis 11:${i + 1}`),
   ...Array.from({ length: 9 }, (_, i) => `Genesis 12:${i + 1}`),
 ];
+const HARNESS_SEGMENTS_RTL = Array.from({ length: 5 }, (_, i) => `Exodus 1:${i + 1}`);
 function renderSegments(show: boolean) {
   const column = $<HTMLElement>("[data-harness=segments]");
   column.hidden = !show;
-  if (show && !column.childElementCount) fake.renderSegments(HARNESS_SEGMENTS, column);
+  if (show && !column.childElementCount) {
+    fake.renderSegments(HARNESS_SEGMENTS, column, "ltr");
+    // spec 072: verses whose own text is right to left, in the same column
+    fake.renderSegments(HARNESS_SEGMENTS_RTL, column, "rtl");
+  }
 }
 
 function wireControls() {

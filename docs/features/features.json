@@ -1198,8 +1198,8 @@
       "id": "HOST-011",
       "area": "host",
       "name": "SurfaceHost 1.4 pinned: a decoration slot at the start of a segment",
-      "description": "",
-      "status": "planned",
+      "description": "The pinned contract is SurfaceHost 1.4: a decoration layer may ask for the inline-start slot (where a segment's own text starts) as well as inline-end, and reader.segments.slots lists what the reader offers. The fake host and the harness offer both, with verses in both directions, and can build a 1.3 host.",
+      "status": "built",
       "spec": "072",
       "acs": [
         "072/AC-001",
@@ -1209,7 +1209,10 @@
         "host-integration"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "packages/host-contract/src/schemas.test.ts",
+        "packages/host-contract/src/fake-host.test.ts"
+      ],
       "since": null,
       "changed": []
     },

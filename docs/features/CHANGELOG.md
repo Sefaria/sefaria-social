@@ -3,6 +3,7 @@
 One line per change to the feature atlas (`docs/features/features.json`): a feature built, verified, retired, or corrected.
 Newest first. Corrections made by a script in `docs/features/tools/` name the script.
 
+- 2026-12-09 — HOST-011 "SurfaceHost 1.4 pinned: a decoration slot at the start of a segment": built (spec 072 T-001), pinned from the reader's Sefaria/Sefaria-Project#4250 before it merged.
 - 2026-12-02 — SESS-078 "A circle beside the verse each person in the room is reading": built (spec 068 T-002). Circles show an initial: presence carries no pictures yet.
 - 2026-12-02 — HOST-010 "SurfaceHost 1.3: decorations beside the reader's segments": built (spec 068 T-001), pinned from the reader's draft Sefaria/Sefaria-Project#4220.
 - 2026-12-01 — SESS-076 "A room carries where each member is reading" and SESS-077 "The presence list shows each place and goes there once": built (spec 067; named by `tools/2026-12-01-name-067-entries.mjs`).
