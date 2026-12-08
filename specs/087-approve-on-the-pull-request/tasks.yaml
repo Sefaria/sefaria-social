@@ -1,0 +1,58 @@
+- id: T-001
+  title: Approval from evidence, owners list and the approval phrase
+  acs: [AC-001, AC-002, AC-003, AC-011]
+  files:
+    - "factory/approval.mjs"
+    - "factory/owners.json"
+    - "factory/cli.mjs"
+    - "factory/doctor.mjs"
+    - "factory/README.md"
+    - "factory/test/approval.test.mjs"
+    - "factory/test/acceptance-087.test.mjs"
+  depends_on: []
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-002
+  title: The gate reads approvals from evidence and says where to approve
+  acs: [AC-004, AC-006, AC-007, AC-008, AC-009]
+  files:
+    - "factory/gate.mjs"
+    - "factory/cli.mjs"
+    - "factory/test/gate.test.mjs"
+    - "factory/test/acceptance-087.test.mjs"
+  depends_on: [T-001]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-003
+  title: Recording workflow, the GitHub evidence fetcher and the gate re-run
+  acs: [AC-001, AC-005, AC-011]
+  files:
+    - "factory/approval-github.mjs"
+    - "factory/approval.mjs"
+    - "factory/cli.mjs"
+    - "factory/doctor.mjs"
+    - ".github/workflows/spec-approval.yml"
+    - ".github/workflows/ci.yml"
+    - "factory/test/approval.test.mjs"
+    - "factory/test/doctor.test.mjs"
+    - "factory/test/acceptance-087.test.mjs"
+  depends_on: [T-002]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-004
+  title: Agent guard in doctor, and the docs, rule and skills name the comment
+  acs: [AC-010]
+  files:
+    - ".claude/settings.json"
+    - ".claude/rules/specs.md"
+    - ".claude/skills/shape-spec/SKILL.md"
+    - ".claude/skills/plan-spec/SKILL.md"
+    - "CLAUDE.md"
+    - "factory/doctor.mjs"
+    - "factory/gate.mjs"
+    - "factory/test/doctor.test.mjs"
+    - "factory/test/acceptance-087.test.mjs"
+  depends_on: [T-003]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+  completes: [OPS-096]
