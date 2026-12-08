@@ -3190,7 +3190,7 @@
       "area": "sess",
       "name": "A room carries where each member is reading",
       "description": "Each member's place (the first panel's reading-line segment ref, public pages only, none while following) travels in room presence: settled changes only, a moved delta to every member, places in the list on join and reconnect, bad places dropped.",
-      "status": "planned",
+      "status": "built",
       "spec": "067",
       "acs": [
         "067/AC-001",
@@ -3206,7 +3206,11 @@
         "room-lobby"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "packages/session/src/room.test.ts",
+        "packages/session/src/client.test.ts",
+        "e2e/room-places.spec.ts"
+      ],
       "since": null,
       "changed": []
     },
@@ -3215,7 +3219,7 @@
       "area": "sess",
       "name": "The presence list shows each place and goes there once",
       "description": "Under each other person in a room's presence list: their place as a link that takes the reader there once without following (a follower is then on their own), or whom they follow.",
-      "status": "planned",
+      "status": "built",
       "spec": "067",
       "acs": [
         "067/AC-006",
@@ -3227,7 +3231,11 @@
         "room-lobby"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/features/presence/PresenceList.test.tsx",
+        "app/src/features/session/room-window.test.tsx",
+        "e2e/room-places.spec.ts"
+      ],
       "since": null,
       "changed": []
     },

@@ -109,7 +109,7 @@ export function FollowBar({ roomId }: { roomId: string }) {
         {status === "leading" && state?.self && isOwner(state) && <RecordToggle roomId={roomId} />}
       </div>
       <div className={styles.people}>
-        <PresenceList roomId={roomId} onFollow={(id) => controller?.pick(id)} />
+        <PresenceList roomId={roomId} onFollow={(id) => controller?.pick(id)} onGo={(ref) => controller?.goTo(roomId, ref)} />
       </div>
       <footer className={styles.footer}>
         <HostLink to={`/social/r/${roomId}`} className={kit.link}>

@@ -105,3 +105,22 @@ describe("presence list", () => {
     await vi.waitFor(() => expect(relay.open(ROOM_ID)).toBe(0));
   });
 });
+
+// @ac 067/AC-006
+describe("places in the presence list (spec 067)", () => {
+  // @feature SESS-077 The presence list shows each place and goes there once
+  // @ac 067/AC-006
+  it("shows under each other person where they are reading, as a link to that place (spec 067)", async () => {
+    const { leader, view } = await openLobby();
+    leader.send({
+      ch: "presence",
+      body: { type: "status", following: null, away: false, at: { ref: "בראשית יב:ג Genesis 12:3" } },
+    });
+    const place = () => view.el.querySelector<HTMLAnchorElement>('[data-participant="5151"] [data-place] a');
+    await vi.waitFor(() => expect(place()?.textContent).toBe("בראשית יב:ג Genesis 12:3"));
+    expect(place()?.querySelector("bdi")?.getAttribute("dir")).toBe("auto");
+    // Someone who follows says whom, and has no place line.
+    expect(view.el.querySelector('[data-participant="6161"] [data-place]')).toBeNull();
+    expect(view.el.querySelector('[data-participant="6161"] [data-following]')?.textContent).toContain("Leader");
+  });
+});

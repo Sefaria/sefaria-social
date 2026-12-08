@@ -543,6 +543,129 @@ describe("presence", () => {
   });
 });
 
+describe("places (spec 067)", () => {
+  const status = (at: unknown, following: string | null = null, away = false) => ({
+    ch: "presence",
+    body: { type: "status", following, away, at },
+  });
+  const placesOf = (s: ReturnType<typeof setup>) =>
+    Object.fromEntries(s.room.snapshot().participants.map((p) => [p.id, (p as { at?: { ref: string } }).at ?? null]));
+
+  // @feature SESS-076 A room carries where each member is reading
+  // @ac 067/AC-003
+  it("sends every member only the change of a place, and nothing when it is the same", () => {
+    const s = setup();
+    enter(s.room, "h", host);
+    enter(s.room, "d", dan);
+    const out = s.room.handle("d", status({ ref: "Genesis 12:3" }));
+    expect(out).toEqual([
+      { to: "all", envelope: { ch: "presence", t: s.now, body: { type: "moved", id: "dan", at: { ref: "Genesis 12:3" } } } },
+    ]);
+    s.advance(1000);
+    expect(s.room.handle("d", status({ ref: "Genesis 12:3" }))).toEqual([]);
+    expect(bodies(s.room.handle("d", status(null)))).toEqual([{ type: "moved", id: "dan", at: null }]);
+  });
+
+  // @ac 067/AC-003
+  it("gives each member's place in the participant list sent on join and reconnect", () => {
+    const s = setup();
+    enter(s.room, "h", host);
+    enter(s.room, "d", dan);
+    s.room.handle("d", status({ ref: "Genesis 12:7" }));
+    s.advance(1000);
+    // The host's connection drops and comes back.
+    s.room.disconnect("h");
+    const back = enter(s.room, "h2", host);
+    const list = back.flatMap((o) =>
+      o.envelope.ch === "presence" && o.envelope.body.type === "participants" ? [o.envelope.body.participants] : [],
+    );
+    expect(list.at(-1)).toContainEqual({ ...dan, following: null, away: false, at: { ref: "Genesis 12:7" } });
+  });
+
+  // @ac 067/AC-003
+  it("sends the whole list when following or away changes along with the place", () => {
+    const s = setup();
+    enter(s.room, "h", host);
+    enter(s.room, "d", dan);
+    const out = s.room.handle("d", status({ ref: "Genesis 12:3" }, "host", true));
+    // one message: the list, with the place in it, and no separate "moved"
+    expect(bodies(out)).toEqual([
+      {
+        type: "participants",
+        participants: [
+          { ...host, following: null, away: false },
+          { ...dan, following: "host", away: true, at: { ref: "Genesis 12:3" } },
+        ],
+      },
+    ]);
+  });
+
+  // @ac 067/AC-004
+  it.each([
+    ["a number", 42],
+    ["a ref that is not a string", { ref: 7 }],
+    ["a ref over 200 characters", { ref: "x".repeat(201) }],
+    ["a ref with a control character", { ref: "Genesis 12:3\u0000" }],
+    ["an empty ref", { ref: "" }],
+    ["a ref that is a path", { ref: "/search" }],
+    ["a ref that is another site's address", { ref: "//elsewhere.example/sign-in" }],
+    ["a ref with a query", { ref: "Genesis 12?ctx=social.room.other" }],
+    ["a ref with a fragment", { ref: "Genesis 12#x" }],
+    ["a ref with a backslash", { ref: "\\elsewhere.example" }],
+    ["a ref with a text-direction override", { ref: "Genesis 12:3\u202e" }],
+    ["a ref with a C1 control character", { ref: "Genesis 12:3\u0085" }],
+    ["a ref with a line separator", { ref: "Genesis 12:3\u2028" }],
+  ])("drops %s and keeps the last good place, counting the message", (_, bad) => {
+    const s = setup({ limits: { controlMessagesPerSecond: 3 } });
+    enter(s.room, "h", host);
+    enter(s.room, "d", dan);
+    s.advance(1000);
+    s.room.handle("d", status({ ref: "Genesis 12:7" }));
+    expect(s.room.handle("d", status(bad))).toEqual([]);
+    expect(placesOf(s).dan).toEqual({ ref: "Genesis 12:7" });
+    // The bad one counted: this is the connection's fourth message in the window.
+    expect(s.room.handle("d", status({ ref: "Genesis 13:1" }))).toHaveLength(1);
+    expect(s.room.handle("d", status({ ref: "Genesis 13:2" }))).toEqual([]);
+  });
+
+  // @ac 067/AC-004
+  it("keeps the place when a status comes without one", () => {
+    const s = setup();
+    enter(s.room, "h", host);
+    enter(s.room, "d", dan);
+    s.room.handle("d", status({ ref: "Genesis 12:7" }));
+    const out = s.room.handle("d", { ch: "presence", body: { type: "status", following: null, away: true } });
+    expect(placesOf(s).dan).toEqual({ ref: "Genesis 12:7" });
+    expect(bodies(out)[0]).toMatchObject({ type: "participants" });
+  });
+
+  // @ac 067/AC-008
+  it("forgets the place of a member who leaves", () => {
+    const s = setup();
+    enter(s.room, "h", host);
+    enter(s.room, "d", dan);
+    s.room.handle("d", status({ ref: "Genesis 12:3" }));
+    expect(placesOf(s)).toEqual({ host: null, dan: { ref: "Genesis 12:3" } });
+    const out = s.room.handle("d", ctl({ type: "leave" }));
+    expect(bodies(out)).toContainEqual({ type: "participants", participants: [{ ...host, following: null, away: false }] });
+    expect(placesOf(s)).toEqual({ host: null });
+    // Coming back starts with no place.
+    expect(bodies(enter(s.room, "d2", dan))).toContainEqual({
+      type: "participants",
+      participants: [
+        { ...host, following: null, away: false },
+        { ...dan, following: null, away: false },
+      ],
+    });
+  });
+
+  it("trims a status to the protocol's fields, place included", () => {
+    expect(
+      parseEnvelope({ ch: "presence", body: { type: "status", following: null, away: false, at: { ref: "Genesis 1:1", x: 1 } } }),
+    ).toEqual({ ch: "presence", body: { type: "status", following: null, away: false, at: { ref: "Genesis 1:1" } } });
+  });
+});
+
 describe("end", () => {
   it("is host-only; broadcasts ended, then refuses control and drops everything else", () => {
     const s = setup();

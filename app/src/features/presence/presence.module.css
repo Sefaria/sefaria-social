@@ -1,0 +1,11 @@
+/* Spec 067: a person's place sits on its own line under their name, quieter than the name. */
+.place {
+  display: block;
+  margin-block-start: var(--sefaria-space-1);
+  color: var(--sefaria-color-text-muted);
+  font-size: 0.875em;
+}
+
+.place a {
+  color: var(--sefaria-color-brand);
+}

@@ -4,7 +4,7 @@
  * stream writer/reader (so these tests do not depend on the core's stream internals), and a scripted room on the other end of the
  * transport. The test plays the room: it sends `room`, `participants` and relayed state envelopes, and reads what the client sent.
  */
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { createMemoryPair } from "./core/transports/memory";
 import type {
   ApplyContext,
@@ -673,5 +673,136 @@ describe("createSessionClient", () => {
       const sentKeyframes = t.sent.filter((e) => e.ch === "state" && e.body.type === "keyframe").length;
       expect(sentKeyframes).toBe(1); // only the keyframe of being followed, nothing passed back
     });
+  });
+});
+
+describe("places (spec 067)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  /** The test's place: the URL's path as a ref, none on "/". */
+  const place = (s: ReaderSnapshot) => (s.url === "/" ? null : s.url.slice(1).split("?")[0]!);
+  const statuses = (sent: AnyEnvelope[]) =>
+    sent.flatMap((e) => (e.ch === "presence" && e.body.type === "status" ? [e.body] : []));
+  const ats = (sent: AnyEnvelope[]) => statuses(sent).map((b) => b.at);
+
+  function inRoom(extra: Partial<SessionClientOptions> = {}) {
+    vi.useFakeTimers();
+    const s = setup("open", { place, ...extra });
+    s.t.deliver(people(me, reader1));
+    s.t.deliver(roomMsg(null, 1)); // nobody leads: this reader is on its own
+    return s;
+  }
+
+  // @feature SESS-076 A room carries where each member is reading
+  // @ac 067/AC-001
+  it("sends its place on joining, then one message per settled change, not one per scrolled segment", () => {
+    const { a, t } = inRoom();
+    expect(ats(t.sent)).toEqual([{ ref: "Genesis.1" }]);
+    for (const url of ["/Genesis.11.2", "/Genesis.11.9", "/Genesis.12.1", "/Genesis.12.3"]) {
+      a.localChange(url);
+      vi.advanceTimersByTime(100);
+    }
+    expect(ats(t.sent)).toEqual([{ ref: "Genesis.1" }]);
+    vi.advanceTimersByTime(400);
+    expect(ats(t.sent)).toEqual([{ ref: "Genesis.1" }, { ref: "Genesis.12.3" }]);
+  });
+
+  // @ac 067/AC-002
+  it("sends no place, and no address or search words, on a private page", () => {
+    const { a, t } = inRoom();
+    a.localChange("/search?q=Babel");
+    vi.advanceTimersByTime(1000);
+    expect(ats(t.sent).at(-1)).toBeNull();
+    expect(JSON.stringify(t.sent)).not.toContain("Babel");
+    expect(JSON.stringify(t.sent)).not.toContain("/search");
+  });
+
+  // @ac 067/AC-002
+  it("sends no place of its own while following someone, and its place again once on its own", () => {
+    const { a, t, client } = inRoom();
+    t.deliver(roomMsg("reader1", 2));
+    expect(client.getState().status).toBe("live");
+    expect(statuses(t.sent).at(-1)).toEqual({ type: "status", following: "reader1", away: false, at: null });
+    client.breakAway();
+    expect(client.getState().status).toBe("paused");
+    a.localChange("/Ruth.1.4");
+    vi.advanceTimersByTime(600);
+    expect(statuses(t.sent).at(-1)).toEqual({ type: "status", following: null, away: false, at: { ref: "Ruth.1.4" } });
+  });
+
+  // @ac 067/AC-001
+  it("says where it is, not where it was before following, when the one it followed stops leading", async () => {
+    const { t } = inRoom();
+    t.deliver(roomMsg("reader1", 2));
+    t.deliver(keyframe("reader1", "/Exodus.20", 0, 2));
+    await vi.advanceTimersByTimeAsync(0); // the followed place is applied: not a move of this reader's own
+    t.deliver(roomMsg(null, 3)); // the leader is gone: nobody to follow
+    expect(statuses(t.sent).at(-1)).toEqual({ type: "status", following: null, away: false, at: { ref: "Exodus.20" } });
+  });
+
+  // @ac 067/AC-002
+  it("does not send the place from before a private page on the way back, until the reader has settled", () => {
+    const { a, t } = inRoom();
+    a.localChange("/search?q=Babel");
+    vi.advanceTimersByTime(100);
+    a.localChange("/Ruth.1.4");
+    expect(ats(t.sent).at(-1)).toBeNull();
+    vi.advanceTimersByTime(600);
+    expect(ats(t.sent).at(-1)).toEqual({ ref: "Ruth.1.4" });
+  });
+
+  // @ac 067/AC-002
+  it("sends no place while social says this reader is not in the room's reader", () => {
+    const { t } = inRoom({ canPublish: () => false });
+    expect(ats(t.sent)).toEqual([null]);
+  });
+
+  // @ac 067/AC-002
+  it("sends no place when the reader shows no text", () => {
+    const { a, t } = inRoom();
+    a.localChange("/");
+    vi.advanceTimersByTime(600);
+    expect(ats(t.sent).at(-1)).toBeNull();
+  });
+
+  it("takes a moved message in as one participant's new place", () => {
+    const { t, client } = inRoom();
+    t.deliver({ ch: "presence", body: { type: "moved", id: "reader1", at: { ref: "Genesis 12:3" } } });
+    expect(client.getState().participants.find((p) => p.id === "reader1")?.at).toEqual({ ref: "Genesis 12:3" });
+    t.deliver({ ch: "presence", body: { type: "moved", id: "reader1", at: null } });
+    expect(client.getState().participants.find((p) => p.id === "reader1")?.at).toBeUndefined();
+  });
+
+  // @ac 067/AC-005
+  it("ignores a malformed place from the room and reports it once", () => {
+    const report = vi.fn();
+    const { t, client } = inRoom({ report });
+    t.deliver({ ch: "presence", body: { type: "moved", id: "reader1", at: { ref: "Genesis 12:7" } } });
+    const before = client.getState();
+    t.deliver({ ch: "presence", body: { type: "moved", id: "reader1", at: 5 } } as unknown as AnyEnvelope);
+    t.deliver({ ch: "presence", body: { type: "moved", id: "reader1", at: { ref: "x".repeat(201) } } } as unknown as AnyEnvelope);
+    expect(client.getState()).toBe(before);
+    expect(report.mock.calls).toEqual([["room_message_invalid"]]);
+  });
+
+  // @ac 067/AC-005
+  it("ignores a participants list that carries a malformed place, keeps the list as it was, and reports it", () => {
+    const report = vi.fn();
+    const { t, client } = inRoom({ report });
+    const before = client.getState();
+    const bad = { ...reader1, following: null, away: false, at: { ref: "//elsewhere.example/sign-in" } };
+    t.deliver({ ch: "presence", body: { type: "participants", participants: [bad] } } as unknown as AnyEnvelope);
+    expect(client.getState()).toBe(before);
+    expect(report.mock.calls).toEqual([["room_message_invalid"]]);
+  });
+
+  it("ignores a presence message of a type it does not know, without reporting it", () => {
+    const report = vi.fn();
+    const { t, client } = inRoom({ report });
+    const before = client.getState();
+    t.deliver({ ch: "presence", body: { type: "typing", id: "reader1" } } as unknown as AnyEnvelope);
+    expect(client.getState()).toBe(before);
+    expect(report.mock.calls).toEqual([]);
   });
 });
