@@ -120,4 +120,106 @@ test.describe("circles beside verses", () => {
     await leader.context.close();
     await other.context.close();
   });
+
+  // @feature SESS-080 Circles at the start of the verse, with initials and each person's colour, gliding between verses
+  // @ac 072/AC-002
+  // @ac 072/AC-003
+  // @ac 072/AC-006
+  test("the circle is round, carries initials, sits where the verse's own text starts, and glides to the next verse", async ({
+    browser,
+  }) => {
+    test.setTimeout(90_000);
+    const leader = await learner(browser, LEADER);
+    const other = await learner(browser, LEARNER);
+    const created = await fetch(`${API}/api/v1/rooms`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${leader.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ title: "Circles at the start" }),
+    });
+    const room = (await created.json()) as { id: string };
+    await fetch(`${API}/api/v1/rooms/${room.id}/members`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${other.token}` },
+    });
+    await leader.page.goto(`/social/r/${room.id}`);
+    await leader.page.getByRole("button", { name: "Enter the room" }).click();
+    await expect(leader.page.locator("[data-follow-line]")).toHaveText("You are leading", { timeout: 15_000 });
+    await readAt(leader.page, "/Genesis.12", "Genesis 12:3");
+    await other.page.goto(`/social/r/${room.id}`);
+    await other.page.getByRole("button", { name: "Enter the room" }).click();
+    await expect(location(other.page)).toHaveText(/Genesis\.12/, { timeout: 15_000 });
+    await readAt(other.page, "/Genesis.11", "Genesis 11:4");
+    await expect(other.page.locator("[data-follow-line]")).toHaveText("You are on your own", { timeout: 15_000 });
+
+    // Measured, not eyeballed: where the circle is against its verse's text, its size and shape.
+    const measure = (ref: string) =>
+      verse(other.page, ref).evaluate(async (seg) => {
+        const b = seg.querySelector<HTMLElement>("button[data-circle]")!;
+        // at rest: arriving and gliding change its box while they run
+        await Promise.all(b.getAnimations().map((a) => a.finished));
+        const r = b.getBoundingClientRect();
+        const t = seg.querySelector("p")!.getBoundingClientRect();
+        const cs = getComputedStyle(b);
+        return {
+          slot: b.closest("[data-decoration]")!.parentElement!.getAttribute("data-decorations"),
+          width: r.width,
+          height: r.height,
+          round: parseFloat(cs.borderTopLeftRadius) >= r.width / 2 || cs.borderTopLeftRadius === "50%",
+          initials: b.firstElementChild!.textContent,
+          filled: cs.backgroundColor,
+          gapBefore: Math.round(t.left - r.right),
+          gapAfter: Math.round(r.left - t.right),
+          onFirstLine: r.top >= t.top - 2 && r.bottom <= t.top + 30,
+        };
+      });
+    // Pictures for a person to look at, only when asked for (CIRCLE_SHOTS=<folder>).
+    const shot = async (ref: string, name: string): Promise<void> => {
+      if (!process.env.CIRCLE_SHOTS) return;
+      const el = verse(other.page, ref);
+      await el.evaluate((node) => node.scrollIntoView({ block: "center" }));
+      const box = await el.boundingBox();
+      if (!box) return;
+      await other.page.screenshot({
+        path: `${process.env.CIRCLE_SHOTS}/${name}.png`,
+        clip: { x: 0, y: box.y - 50, width: 900, height: box.height + 100 },
+      });
+    };
+    const english = verse(other.page, "Genesis 12:3").locator("button[data-circle]");
+    await expect(english).toHaveAttribute("aria-label", "Circle Leader, reading Genesis 12:3", { timeout: 15_000 });
+    const en = await measure("Genesis 12:3");
+    expect(en).toMatchObject({ slot: "inline-start", width: 24, height: 24, round: true, initials: "CL", onFirstLine: true });
+    // left of a left-to-right verse, with air before the text
+    expect(en.gapBefore).toBeGreaterThanOrEqual(8);
+    expect(en.filled).not.toBe("rgba(0, 0, 0, 0)");
+    await shot("Genesis 12:3", "harness-en");
+
+    // The leader reads on: the learner's circle for them travels from where it was.
+    await other.page.evaluate(() => {
+      const w = window as unknown as { __glides: unknown[] };
+      w.__glides = [];
+      const animate = HTMLElement.prototype.animate;
+      HTMLElement.prototype.animate = function (this: HTMLElement, frames, timing) {
+        if (this.matches("button[data-circle]")) w.__glides.push(frames);
+        return animate.call(this, frames, timing);
+      };
+    });
+    await readAt(leader.page, "/Genesis.12", "Genesis 12:7");
+    await expect(verse(other.page, "Genesis 12:7").locator("button[data-circle]")).toHaveCount(1);
+    const glides = await other.page.evaluate(() => (window as unknown as { __glides: { translate: string }[][] }).__glides);
+    expect(glides).toHaveLength(1);
+    expect(glides[0]![1]).toEqual({ translate: "0px 0px" });
+    // it starts above, where Genesis 12:3 is
+    expect(Number(/ (-?\d+)px$/.exec(glides[0]![0]!.translate)?.[1])).toBeLessThan(-50);
+
+    // A right-to-left verse has its circle on the right.
+    await readAt(leader.page, "/Exodus.1", "Exodus 1:2");
+    await expect(verse(other.page, "Exodus 1:2").locator("button[data-circle]")).toHaveCount(1, { timeout: 15_000 });
+    const he = await measure("Exodus 1:2");
+    expect(he).toMatchObject({ slot: "inline-start", width: 24, height: 24, initials: "CL", onFirstLine: true });
+    expect(he.gapAfter).toBeGreaterThanOrEqual(8);
+    await shot("Exodus 1:2", "harness-he");
+
+    await leader.context.close();
+    await other.context.close();
+  });
 });

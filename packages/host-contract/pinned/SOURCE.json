@@ -1,10 +1,10 @@
 {
   "repo": "Sefaria/Sefaria-Project",
   "path": "reader-next/contract",
-  "commit": "dbc4dfd4d7749feaee29556928cb0bbc9ceb1218",
-  "pinnedAt": "2026-12-08T20:46:42.635Z",
+  "commit": "9ac485c9f202780945791fbbc402d7251c80f4f0",
+  "pinnedAt": "2026-12-08T21:23:25.663Z",
   "files": {
-    "surface-host.v1.ts": "sha256:62b995fe64d11db98fd27fe7b7a6784f9a02b4bef9672ac1e10661988f36360c",
+    "surface-host.v1.ts": "sha256:71ad2bd1ac939c020fa23dfca43d67c3ad5cc37dca4d39f790a3c9d4916ee6e3",
     "surface-manifest.v1.ts": "sha256:d67cd9370f81587c32278a06a8464ca8a671599c29f9ffd9d10355604b567e40",
     "surface-manifest.v1.schema.json": "sha256:23aafa5a599314bc33bfb5838d028e1b2d32d6dcf6335d3079a3c7390a1a7ccf"
   }

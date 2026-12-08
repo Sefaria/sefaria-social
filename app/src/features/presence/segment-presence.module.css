@@ -16,7 +16,10 @@
   border-radius: var(--sefaria-radius-round, 50%);
   background: var(--sefaria-color-brand);
   color: var(--sefaria-color-surface);
-  font: 600 9px/14px var(--sefaria-font-ui);
+  font:
+    600 9px/14px var(--sefaria-font-ui-en, "Roboto"),
+    var(--sefaria-font-ui-he, "Heebo"),
+    sans-serif;
   text-align: center;
   cursor: pointer;
   opacity: 0.75;
@@ -53,7 +56,10 @@
 
 .followers,
 .more {
-  font: 9px/1 var(--sefaria-font-ui);
+  font:
+    9px/1 var(--sefaria-font-ui-en, "Roboto"),
+    var(--sefaria-font-ui-he, "Heebo"),
+    sans-serif;
   color: var(--sefaria-color-text-muted);
 }
 
@@ -62,6 +68,112 @@
   inset-block-start: 100%;
   inset-inline-start: 50%;
   translate: -50% 1px;
+}
+
+/* Spec 072: in the reader's slot at the start of a verse (SurfaceHost 1.4 `inline-start`, 28px wide, not clipped): a 24px
+   circle in the person's colour with their initials, stacked down the margin. The ring around each is the page's colour, so
+   two circles never run into each other or into the text. */
+.circles[data-size="large"] {
+  gap: 3px;
+}
+
+[data-size="large"] .circle {
+  inline-size: 24px;
+  block-size: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: var(--tone, var(--sefaria-color-brand));
+  color: #ffffff;
+  font:
+    600 10px/1 var(--sefaria-font-ui-en, "Roboto"),
+    var(--sefaria-font-ui-he, "Heebo"),
+    sans-serif;
+  letter-spacing: 0.02em;
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--sefaria-color-surface);
+  animation: arrive 200ms ease-out;
+  transition: scale 120ms ease-out;
+}
+
+/* It came from another verse (SegmentPresence.tsx glideFrom): the move is the whole animation. */
+[data-size="large"] .circle[data-glide] {
+  animation: none;
+}
+
+[data-size="large"] .circle:hover,
+[data-size="large"] .circle:focus-visible,
+[data-size="large"] .circle[aria-expanded="true"] {
+  scale: 1.12;
+  z-index: 1;
+}
+
+[data-size="large"] .circle:focus-visible {
+  outline: 2px solid var(--sefaria-color-focus);
+  outline-offset: 2px;
+}
+
+/* Away: hollow, the person's colour as the outline and the initials. */
+[data-size="large"] .circle[data-away] {
+  background: var(--sefaria-color-surface);
+  color: var(--tone, var(--sefaria-color-brand));
+  box-shadow:
+    inset 0 0 0 1.5px var(--tone, var(--sefaria-color-brand)),
+    0 0 0 2px var(--sefaria-color-surface);
+}
+
+/* The room's leader: a second ring in their colour, and room for it before the next circle. */
+[data-size="large"] .circle[data-leads] {
+  box-shadow:
+    0 0 0 2px var(--sefaria-color-surface),
+    0 0 0 3.5px var(--tone, var(--sefaria-color-brand));
+}
+
+[data-size="large"] .circle[data-leads]:not(:last-child) {
+  margin-block-end: 3px;
+}
+
+[data-size="large"] .circle:has([data-followers]) {
+  margin-block-end: 3px;
+}
+
+/* Followers: a count on the outer corner, clear of the initials. */
+[data-size="large"] .followers {
+  inset-block-start: auto;
+  inset-block-end: -6px;
+  inset-inline-start: -11px;
+  translate: none;
+  z-index: 1;
+  box-sizing: border-box;
+  min-inline-size: 15px;
+  block-size: 14px;
+  padding-inline: 3px;
+  border-radius: 7px;
+  background: var(--sefaria-color-text);
+  color: var(--sefaria-color-surface);
+  font:
+    600 9px/14px var(--sefaria-font-ui-en, "Roboto"),
+    var(--sefaria-font-ui-he, "Heebo"),
+    sans-serif;
+  text-align: center;
+  direction: ltr;
+  box-shadow: 0 0 0 1.5px var(--sefaria-color-surface);
+}
+
+[data-size="large"] .more {
+  box-sizing: border-box;
+  min-inline-size: 24px;
+  block-size: 16px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--sefaria-color-surface);
+  font:
+    600 10px/1 var(--sefaria-font-ui-en, "Roboto"),
+    var(--sefaria-font-ui-he, "Heebo"),
+    sans-serif;
+  direction: ltr;
+  box-shadow: inset 0 0 0 1px var(--sefaria-color-border);
 }
 
 .popover {
@@ -73,7 +185,7 @@
   border-radius: var(--sefaria-radius-lg);
   background: var(--sefaria-color-surface);
   color: var(--sefaria-color-text);
-  font-family: var(--sefaria-font-ui);
+  font-family: var(--sefaria-font-ui-en, "Roboto"), var(--sefaria-font-ui-he, "Heebo"), sans-serif;
 }
 
 .popover::backdrop {
@@ -102,7 +214,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .circle {
+  .circle,
+  [data-size="large"] .circle {
     animation: none;
+    transition: none;
   }
 }
