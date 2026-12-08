@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The factory CLI: `npm run factory -- <command>`. Commands: compile, approve, gate, doctor, prove-red, atlas, atlas:build,
+// The factory CLI: `npm run factory -- <command>`. Commands: compile, approve, approval, gate, doctor, prove-red, atlas, atlas:build,
 // and the agent-lane commands (F2): preflight, metrics, surfaces, qa-recount, collection, flake, quarantine, retro,
 // quality-score, holdout.
 // Each prints what failed, why, and the command that fixes it; exit code 0 = pass, 1 = fail, 2 = usage error.
@@ -9,7 +9,9 @@ const USAGE = `usage: npm run factory -- <command> [args]   (global: --root <dir
 
   compile NNN [--draft]        spec + tasks.yaml -> specs/NNN-*/workorder.json (--draft: unapproved, the gate refuses it)
   approve NNN --by <email>     a human code owner records agreement to the spec (never run by an agent or CI)
+  approval record|check …      approval on the pull request: record an owner's comment or review; check a spec against evidence
   gate --base <ref> [--head <ref>]   the CI spec gate: trailers, lanes, approval, task globs, atlas
+       [--approval-evidence <file>] [--pull-url <url>]   approval on the pull request, and where an owner gives it
   doctor [--skip-tests]        factory health: hooks, guard tests, CI checks, skills, CODEOWNERS, links
   prove-red --base <ref>       new/changed @ac tests must fail on the merge base, on an assertion
   atlas [--base <ref>]         feature atlas checks (tags, names, built => tested; with --base: PR checks)
@@ -29,6 +31,7 @@ const USAGE = `usage: npm run factory -- <command> [args]   (global: --root <dir
 const COMMANDS = {
   compile: async () => (await import("./compile.mjs")).runCompile,
   approve: async () => (await import("./approve.mjs")).runApprove,
+  approval: async () => (await import("./approval.mjs")).runApproval,
   gate: async () => (await import("./gate.mjs")).runGate,
   doctor: async () => (await import("./doctor.mjs")).runDoctor,
   "prove-red": async () => (await import("./prove-red.mjs")).runProveRed,

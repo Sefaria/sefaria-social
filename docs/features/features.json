@@ -1960,6 +1960,32 @@
       ]
     },
     {
+      "id": "OPS-096",
+      "area": "ops",
+      "name": "A code owner approves a spec with a comment on its pull request",
+      "description": "",
+      "status": "planned",
+      "spec": "087",
+      "acs": [
+        "087/AC-001",
+        "087/AC-002",
+        "087/AC-003",
+        "087/AC-004",
+        "087/AC-005",
+        "087/AC-006",
+        "087/AC-007",
+        "087/AC-008",
+        "087/AC-009",
+        "087/AC-010",
+        "087/AC-011"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": ["factory/test/acceptance-087.test.mjs"],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "ROOM-001",
       "area": "room",
       "name": "Room lobby page at /social/r/$roomId",
