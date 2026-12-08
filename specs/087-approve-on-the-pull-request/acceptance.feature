@@ -30,7 +30,7 @@ Feature: A code owner approves a spec with a comment on its pull request
       | by an owner and deleted              | no approval       |
 
   @AC-004
-  Scenario: AC-004 the gate passes a build on an approval by review
+  Scenario: AC-004 the gate passes a build on an approval by comment
     Given a full-lane pull request for spec 900 with a work order compiled before approval
     And an approval comment for spec 900 by a code owner at its current content
     When spec-gate runs
