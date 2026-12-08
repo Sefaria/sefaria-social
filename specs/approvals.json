@@ -324,6 +324,11 @@
     "sha": "sha256:db1b6637a5704983844b831e625e645e0c3034ec98ac3e88c0f32fd3db60f356",
     "at": "2026-12-02T06:53:01Z"
   },
+  "067": {
+    "by": "akiva@sefaria.org",
+    "sha": "sha256:4e7f470e295df94aaeb7ef3258fb5d8e4fcb552bebc42dc05ec0e3d35a8fe1ea",
+    "at": "2026-12-08T09:37:49Z"
+  },
   "070": {
     "by": "akiva@sefaria.org",
     "sha": "sha256:004ca9a883e20b4a9ec68bd124e754fb649bb9e6830f6348e05937e419740042",
