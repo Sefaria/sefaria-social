@@ -16,7 +16,8 @@ export const CURSOR_TONES = {
 } as const;
 const TONES = Object.values(CURSOR_TONES);
 
-function initials(name: string): string {
+/** A person's initials: the first letters of the first and last words of their name (whole characters), "?" for none. */
+export function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return "?";
   const first = [...words[0]!][0] ?? "";
@@ -24,7 +25,8 @@ function initials(name: string): string {
   return (first + last).toUpperCase();
 }
 
-function toneOf(id: string): string {
+/** The person's colour: one of the cursor tones, always the same for the same id. */
+export function toneOf(id: string): string {
   let h = 0;
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return TONES[h % TONES.length]!;
@@ -50,7 +52,7 @@ export function Avatar({
       }
       data-avatar=""
     >
-      {initials(name)}
+      {initialsOf(name)}
     </span>
   );
 }

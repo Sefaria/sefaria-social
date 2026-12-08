@@ -2,6 +2,8 @@ import type { SessionState } from "@sefaria-social/session";
 
 /** At most this many circles beside one segment; the rest are one "+N" (spec 068 AC-003). */
 export const MAX_CIRCLES = 3;
+/** In the slot at the start of a verse the circles are larger and stack down the margin: two, then "+N" (spec 072 AC-004). */
+export const MAX_CIRCLES_AT_START = 2;
 
 /** One person's circle beside a segment (spec 068). */
 export interface Circle {
@@ -17,7 +19,7 @@ export interface Circle {
 }
 
 export interface SegmentCircles {
-  /** At most {@link MAX_CIRCLES}, in the room's join order. */
+  /** At most the limit asked for ({@link MAX_CIRCLES} by default), in the room's join order. */
   circles: Circle[];
   /** How many more people read here than circles shown. */
   more: number;
@@ -28,7 +30,7 @@ export interface SegmentCircles {
  * someone (their place is none; they count on the circle of whom they follow), and never the viewer. Insertion order is the
  * room's join order, and so is the order of the map's keys.
  */
-export function circlesBySegment(state: SessionState): Map<string, SegmentCircles> {
+export function circlesBySegment(state: SessionState, max: number = MAX_CIRCLES): Map<string, SegmentCircles> {
   // A follower reads where the one they follow reads; when that one follows someone too (spec 048: a leader who follows a member
   // takes their followers along), they all read with the last in the chain, and count on that circle.
   const following = new Map<string, string>();
@@ -51,7 +53,7 @@ export function circlesBySegment(state: SessionState): Map<string, SegmentCircle
     if (p.id === state.self.id || p.following || !p.at) continue;
     const ref = p.at.ref;
     const seg = out.get(ref) ?? { circles: [], more: 0 };
-    if (seg.circles.length < MAX_CIRCLES)
+    if (seg.circles.length < max)
       seg.circles.push({
         id: p.id,
         name: p.name,

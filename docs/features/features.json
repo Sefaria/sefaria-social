@@ -3325,8 +3325,8 @@
       "id": "SESS-080",
       "area": "sess",
       "name": "Circles at the start of the verse, with initials and each person's colour, gliding between verses",
-      "description": "",
-      "status": "planned",
+      "description": "On a reader that offers the slot at the start of the verse (SurfaceHost 1.4), each person in the room is a 24px round circle in their own colour with their initials, at the start of the verse they read: left of a left-to-right verse, right of a right-to-left one, clear of the text. Two per verse then +N; a circle glides to the next verse when its person reads on (no motion when reduced motion is asked for). On an older reader the small circles at the end of the verse remain.",
+      "status": "built",
       "spec": "072",
       "acs": [
         "072/AC-002",
@@ -3341,7 +3341,11 @@
         "session"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/features/presence/places.test.ts",
+        "app/src/features/presence/SegmentPresence.test.tsx",
+        "e2e/segment-presence.spec.ts"
+      ],
       "since": null,
       "changed": []
     },
