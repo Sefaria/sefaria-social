@@ -104,7 +104,10 @@ describe("presence list", () => {
     view.unmount();
     await vi.waitFor(() => expect(relay.open(ROOM_ID)).toBe(0));
   });
+});
 
+// @ac 067/AC-006
+describe("places in the presence list (spec 067)", () => {
   // @feature SESS-077 The presence list shows each place and goes there once
   // @ac 067/AC-006
   it("shows under each other person where they are reading, as a link to that place (spec 067)", async () => {

@@ -587,8 +587,17 @@ describe("places (spec 067)", () => {
     const s = setup();
     enter(s.room, "h", host);
     enter(s.room, "d", dan);
-    const out = s.room.handle("d", status(null, "host", true));
-    expect(bodies(out)[0]).toMatchObject({ type: "participants" });
+    const out = s.room.handle("d", status({ ref: "Genesis 12:3" }, "host", true));
+    // one message: the list, with the place in it, and no separate "moved"
+    expect(bodies(out)).toEqual([
+      {
+        type: "participants",
+        participants: [
+          { ...host, following: null, away: false },
+          { ...dan, following: "host", away: true, at: { ref: "Genesis 12:3" } },
+        ],
+      },
+    ]);
   });
 
   // @ac 067/AC-004
@@ -636,6 +645,7 @@ describe("places (spec 067)", () => {
     enter(s.room, "h", host);
     enter(s.room, "d", dan);
     s.room.handle("d", status({ ref: "Genesis 12:3" }));
+    expect(placesOf(s)).toEqual({ host: null, dan: { ref: "Genesis 12:3" } });
     const out = s.room.handle("d", ctl({ type: "leave" }));
     expect(bodies(out)).toContainEqual({ type: "participants", participants: [{ ...host, following: null, away: false }] });
     expect(placesOf(s)).toEqual({ host: null });

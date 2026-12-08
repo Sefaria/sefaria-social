@@ -134,7 +134,10 @@ describe("the room window (spec 045)", () => {
     expect(view.el.querySelector("[data-room-window]")?.getAttribute("role")).toBe("region");
     expect([...view.el.querySelectorAll("[data-mini-room] button")].map((b) => b.textContent)).toEqual(["Enlarge", "Leave"]);
   });
+});
 
+// @ac 067/AC-006
+describe("places in the room window (spec 067)", () => {
   // @feature SESS-077 The presence list shows each place and goes there once
   // @ac 067/AC-006
   // @ac 067/AC-007
