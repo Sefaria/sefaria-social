@@ -1,7 +1,7 @@
 ---
 id: "071"
 title: Post cards in the feed no longer show the reply action
-status: proposed
+status: approved
 features: [FEED-080]
 owner: "@Sefaria/sefaria-social-owners"
 surfaces: [feed, post, profile]
