@@ -7,6 +7,8 @@ The deterministic half of the software factory (plan sections 5.3–5.5, 5.9, 5.
 | ----------------- | -------------------------- | ------------------------------------------------------------------------------------------------- |
 | `compile.mjs`     | `compile NNN [--draft]`    | spec + `tasks.yaml` → `workorder.json`; creates planned atlas entries                             |
 | `approve.mjs`     | `approve NNN --by <email>` | a human records agreement in `specs/approvals.json`                                               |
+| `approval.mjs`    | `approval record\|check`   | approval on the pull request: record an owner's comment or review, check a spec against evidence  |
+| `owners.json`     |                            | the GitHub logins that may approve a spec on its pull request                                     |
 | `gate.mjs`        | `gate --base <ref>`        | the CI spec gate                                                                                  |
 | `doctor.mjs`      | `doctor [--skip-tests]`    | factory health                                                                                    |
 | `prove-red.mjs`   | `prove-red --base <ref>`   | new `@ac` tests must fail on the merge base, on an assertion                                      |
