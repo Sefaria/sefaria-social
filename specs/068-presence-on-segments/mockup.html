@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Circles beside verses</title>
+    <style>
+      /* Mockup only. Stand-ins for the reader's tokens; the build uses the real --sefaria-* tokens from the host. */
+      :root {
+        --sefaria-color-text: #000;
+        --sefaria-color-text-muted: #666;
+        --sefaria-color-border: #ddd;
+        --sefaria-color-brand: #18345d;
+        --sefaria-color-surface: #fff;
+        --sefaria-space-1: 4px;
+        --sefaria-space-2: 8px;
+        --sefaria-space-3: 12px;
+        --sefaria-space-4: 16px;
+        --sefaria-radius-round: 50%;
+        --sefaria-radius-lg: 8px;
+      }
+      body {
+        font-family: Georgia, serif;
+        color: var(--sefaria-color-text);
+        background: var(--sefaria-color-surface);
+        margin: var(--sefaria-space-4) 64px;
+        max-width: 560px;
+        line-height: 1.6;
+      }
+      .seg {
+        position: relative;
+        margin-block-end: 14px;
+      }
+      .num {
+        position: absolute;
+        inset-inline-start: -48px;
+        width: 30px;
+        text-align: center;
+        font:
+          12px system-ui,
+          sans-serif;
+        color: var(--sefaria-color-text-muted);
+        top: 4px;
+      }
+      /* The reader's slot: 16px, after the text, before the dot. */
+      .slot {
+        position: absolute;
+        inset-inline-end: -16px;
+        top: 4px;
+        width: 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+      }
+      .circle {
+        width: 16px;
+        height: 16px;
+        border-radius: var(--sefaria-radius-round);
+        border: 1px solid var(--sefaria-color-brand);
+        background: var(--sefaria-color-brand);
+        color: var(--sefaria-color-surface);
+        font:
+          600 9px/14px system-ui,
+          sans-serif;
+        text-align: center;
+        padding: 0;
+        opacity: 0.75;
+        cursor: pointer;
+      }
+      .circle.away {
+        background: var(--sefaria-color-surface);
+        color: var(--sefaria-color-brand);
+      }
+      .circle.leads {
+        box-shadow:
+          0 0 0 2px var(--sefaria-color-surface),
+          0 0 0 3px var(--sefaria-color-brand);
+      }
+      .more {
+        font:
+          9px system-ui,
+          sans-serif;
+        color: var(--sefaria-color-text-muted);
+      }
+      .pop {
+        position: absolute;
+        inset-inline-end: -24px;
+        top: 28px;
+        z-index: 1;
+        font:
+          14px system-ui,
+          sans-serif;
+        background: var(--sefaria-color-surface);
+        border: 1px solid var(--sefaria-color-border);
+        border-radius: var(--sefaria-radius-lg);
+        padding: var(--sefaria-space-3);
+        display: grid;
+        gap: var(--sefaria-space-2);
+        box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+      }
+      .pop button {
+        border: 1px solid var(--sefaria-color-brand);
+        color: var(--sefaria-color-surface);
+        background: var(--sefaria-color-brand);
+        border-radius: 999px;
+        padding: var(--sefaria-space-1) var(--sefaria-space-3);
+      }
+      .muted {
+        color: var(--sefaria-color-text-muted);
+      }
+      .note {
+        font:
+          13px system-ui,
+          sans-serif;
+        color: var(--sefaria-color-text-muted);
+        margin-top: 40px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="seg">
+      <span class="num">11:9</span>
+      That is why it was called Babel, because there the LORD confounded the speech of the whole earth.
+      <span class="slot"></span>
+    </div>
+    <div class="seg">
+      <span class="num">12:1</span>
+      The LORD said to Abram, “Go forth from your native land and from your father’s house to the land that I will show you.”
+      <span class="slot">
+        <button class="circle leads" aria-label="Rabbi Cohen, leading, reading Genesis 12:1, 3 following">R</button>
+        <span class="more" aria-hidden="true">+3</span>
+      </span>
+    </div>
+    <div class="seg">
+      <span class="num">12:3</span>
+      I will bless those who bless you and curse the one who curses you; and all the families of the earth shall bless themselves
+      by you.
+      <span class="slot">
+        <button class="circle" aria-label="Dana, reading Genesis 12:3" aria-expanded="true">D</button>
+        <button class="circle away" aria-label="Yosef, away, reading Genesis 12:3">Y</button>
+      </span>
+      <div class="pop" role="dialog" aria-label="Dana">
+        <strong>Dana</strong>
+        <span class="muted">Genesis 12:3</span>
+        <button type="button">Follow</button>
+      </div>
+    </div>
+    <div class="seg">
+      <span class="num">12:4</span>
+      Abram went forth as the LORD had commanded him, and Lot went with him.
+      <span class="slot"></span>
+    </div>
+    <p class="note">
+      Each circle sits in the reader's 16px slot after the verse (contract 1.3). Followers fold into whom they follow (“+3” on the
+      leader). Hollow: away. Ringed: leads. A click opens the popover; only Follow moves the reader.
+    </p>
+  </body>
+</html>

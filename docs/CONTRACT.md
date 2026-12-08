@@ -14,6 +14,8 @@ Source: [PLAN.md](PLAN.md) section 4.2.
   Schema only for the manifest. Re-pin with `npm run pin -w @sefaria-social/host-contract -- <reader checkout> <commit>` (the
   `contract-sync` skill); `npm run check -w @sefaria-social/host-contract` (CI `contract` job) fails on a hand edit.
 - **Re-pinned for 1.2 (spec 036):** `reader-next-surface-chrome` @ `6349c65f83` (Sefaria/Sefaria-Project#4148, not yet merged; re-pin from the merge commit once it lands — only `SOURCE.json` changes).
+- **Re-pinned for 1.3 (spec 068):** `reader-next-segment-decorations` @ `954b7666b5` (Sefaria/Sefaria-Project#4220, a draft stacked on
+  #4148, not yet merged; re-pin from the merge commit once it lands — only `SOURCE.json` changes).
 - `src/schemas.ts` validates every value that crosses the contract; `src/conformance.ts` proves at compile time that each
   schema's type equals the pinned type.
 
@@ -95,8 +97,8 @@ the page mount's `location` is the page in the column (the room's own page on a 
 
 ## Planned later
 
-Decorations in (mark a segment for a person), segment actions out ("discuss this"), `prefetch(ref)`, `renderSegment(el, ref)`, and
-a panel slot in the reader's workspace layout. Each needs its own spec and reader work.
+Segment actions out ("discuss this"), `prefetch(ref)`, `renderSegment(el, ref)`, and a panel slot in the reader's workspace
+layout. Each needs its own spec and reader work. (Decorations in arrived in 1.3, below.)
 
 ## 1.2: the reader's chrome insets (spec 036)
 
@@ -104,3 +106,16 @@ a panel slot in the reader's workspace layout. Each needs its own spec and reade
 occupies now (the site header and sticky panel headers at the top, an open connections panel at the inline end), so the call
 window keeps clear of them. Optional: on a 1.0 or 1.1 reader the surface uses fixed insets (top 64). Values are checked with
 `chromeInsetsSchema` before use; a bad value or a `get()` that throws gives the fallback and one `av.error` `chrome_invalid`.
+
+## 1.3: decorations beside segments (spec 068)
+
+`reader.segments?: { layer(id, { slot: "inline-end", mount(el, ref): Unmount }): { set(refs): void; dispose(): void } }` lets the
+surface draw beside the reader's segments without touching its markup. The reader renders an empty slot after each segment's text
+(16px wide, clipped inline, out of the flow, never selected or copied, and a click in it does not select the verse) and, for every
+segment on the page whose ref is in a layer's set, hands `mount` an element in that slot; the cleanup runs when the segment goes,
+its ref leaves the set, or the layer is disposed. The same ref in two panels is two elements. Layer ids are `social.<name>`; refs are
+segment refs as the reader writes them (what spec 067 shares as a place), at most 500, checked with `segmentLayerIdSchema` and
+`segmentRefsSchema` before sending. Optional: on a 1.0–1.2 reader the surface draws nothing. Social renders into the elements
+through portals from its persistent mount, and never queries the reader's markup (architecture rule (e), `checkReaderMarkup`). The
+fake host implements it over segments a test renders with `renderSegments(refs, parent?)`; `segmentsSupported: false` builds a
+1.2 host.

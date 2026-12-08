@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // The fake host behaves like the reader where the surface can observe it (plan 4.6; reader seam notes).
 import { describe, expect, it } from "vitest";
 
@@ -127,5 +128,46 @@ describe("fake host", () => {
     fake.host.viewer.requestSignIn();
     expect(fake.calls.signIn).toBe(1);
     expect(fake.url()).toBe(`/login?next=${encodeURIComponent("/social/s/abcdefgh")}`);
+  });
+});
+
+// @ac 068/AC-007
+describe("fake host: decorations beside segments (spec 068)", () => {
+  // @feature HOST-010 SurfaceHost 1.3: decorations beside the reader's segments
+  // @ac 068/AC-007
+  it("offers reader.segments that decorates its segments like the reader's, and builds a 1.2 host without it", async () => {
+    const { createFakeHost } = await load();
+    const fake = createFakeHost() as ReturnType<typeof createFakeHost> & {
+      renderSegments?(refs: string[], parent?: Element): HTMLElement[];
+    };
+    const segments = (
+      fake.host.reader as { segments?: { layer(id: string, o: unknown): { set(r: string[]): void; dispose(): void } } }
+    ).segments;
+    expect(segments, "fake host has reader.segments").toBeDefined();
+    expect(fake.host.contract.minor).toBe(3);
+    const [a, b] = fake.renderSegments!(["Genesis 12:3", "Genesis 12:4"]);
+    const cleanups: string[] = [];
+    const layer = segments!.layer("social.presence", {
+      slot: "inline-end",
+      mount: (el: HTMLElement, ref: string) => {
+        el.textContent = `mark ${ref}`;
+        return () => void cleanups.push(ref);
+      },
+    });
+    layer.set(["Genesis 12:3"]);
+    const marks = (seg: Element) => [...seg.querySelectorAll("[data-decorations] > [data-decoration]")].map((e) => e.textContent);
+    expect([marks(a!), marks(b!)]).toEqual([["mark Genesis 12:3"], []]);
+    a!.remove();
+    fake.renderSegments!([]); // the fake settles when segments change, as the reader does on its own
+    expect(cleanups).toEqual(["Genesis 12:3"]);
+    const [again] = fake.renderSegments!(["Genesis 12:3"]);
+    expect(marks(again!)).toEqual(["mark Genesis 12:3"]);
+    layer.dispose();
+    expect([marks(again!), cleanups]).toEqual([[], ["Genesis 12:3", "Genesis 12:3"]]);
+    for (const el of document.querySelectorAll("[data-ref]")) el.remove();
+
+    const old = createFakeHost({ segmentsSupported: false } as never);
+    expect((old.host.reader as { segments?: unknown }).segments).toBeUndefined();
+    expect(old.host.contract.minor).toBe(2);
   });
 });

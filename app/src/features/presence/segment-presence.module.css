@@ -1,0 +1,108 @@
+/* Spec 068: circles in the reader's 16px decorations slot beside a verse (SurfaceHost 1.3). Quiet: they mark, the text leads. */
+.circles {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.circle {
+  position: relative;
+  box-sizing: border-box;
+  inline-size: 16px;
+  block-size: 16px;
+  padding: 0;
+  border: 1px solid var(--sefaria-color-brand);
+  border-radius: var(--sefaria-radius-round, 50%);
+  background: var(--sefaria-color-brand);
+  color: var(--sefaria-color-surface);
+  font: 600 9px/14px var(--sefaria-font-ui);
+  text-align: center;
+  cursor: pointer;
+  opacity: 0.75;
+  animation: arrive 160ms ease-out;
+}
+
+.circle:hover,
+.circle:focus-visible,
+.circle[aria-expanded="true"] {
+  opacity: 1;
+}
+
+/* The slot is 16px wide and clips what is wider: the focus ring and the leader's ring are drawn inside the circle. */
+.circle:focus-visible {
+  outline: 2px solid var(--sefaria-color-focus);
+  outline-offset: -2px;
+}
+
+/* Away: hollow (and named so; colour is not the only difference). */
+.circle[data-away] {
+  background: var(--sefaria-color-surface);
+  color: var(--sefaria-color-brand);
+}
+
+/* The room's leader: a ring. */
+.circle[data-leads] {
+  box-shadow: inset 0 0 0 2px var(--sefaria-color-surface);
+}
+
+/* Room under a circle for its "+N", so it never sits on the next circle. */
+.circle:has([data-followers]) {
+  margin-block-end: 10px;
+}
+
+.followers,
+.more {
+  font: 9px/1 var(--sefaria-font-ui);
+  color: var(--sefaria-color-text-muted);
+}
+
+.followers {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 50%;
+  translate: -50% 1px;
+}
+
+.popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: var(--sefaria-space-3);
+  border: 1px solid var(--sefaria-color-border);
+  border-radius: var(--sefaria-radius-lg);
+  background: var(--sefaria-color-surface);
+  color: var(--sefaria-color-text);
+  font-family: var(--sefaria-font-ui);
+}
+
+.popover::backdrop {
+  background: transparent;
+}
+
+.popoverBody {
+  display: grid;
+  gap: var(--sefaria-space-2);
+  justify-items: start;
+}
+
+.popoverName {
+  font-weight: 600;
+}
+
+.popoverPlace {
+  color: var(--sefaria-color-text-muted);
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .circle {
+    animation: none;
+  }
+}
