@@ -1,7 +1,7 @@
 ---
 id: "087"
 title: A code owner approves a spec with a comment on its pull request
-status: proposed
+status: approved
 features: [OPS-096]
 owner: "@Sefaria/sefaria-social-owners"
 surfaces: []
