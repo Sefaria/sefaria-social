@@ -3130,6 +3130,52 @@
       "changed": []
     },
     {
+      "id": "SESS-076",
+      "area": "sess",
+      "name": "A room carries where each member is reading",
+      "description": "Each member's place (the first panel's reading-line segment ref, public pages only, none while following) travels in room presence: settled changes only, a moved delta to every member, places in the list on join and reconnect, bad places dropped.",
+      "status": "planned",
+      "spec": "067",
+      "acs": [
+        "067/AC-001",
+        "067/AC-002",
+        "067/AC-003",
+        "067/AC-004",
+        "067/AC-005",
+        "067/AC-008"
+      ],
+      "surfaces": [
+        "presence",
+        "session",
+        "room-lobby"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-077",
+      "area": "sess",
+      "name": "The presence list shows each place and goes there once",
+      "description": "Under each other person in a room's presence list: their place as a link that takes the reader there once without following (a follower is then on their own), or whom they follow.",
+      "status": "planned",
+      "spec": "067",
+      "acs": [
+        "067/AC-006",
+        "067/AC-007"
+      ],
+      "surfaces": [
+        "presence",
+        "session",
+        "room-lobby"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "SESS-078",
       "area": "sess",
       "name": "A circle beside the verse each person in the room is reading",
