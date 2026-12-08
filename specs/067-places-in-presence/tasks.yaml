@@ -1,0 +1,56 @@
+- id: T-001
+  title: The room holds each member's place and sends only changes
+  acs: [AC-003, AC-004, AC-008]
+  files:
+    - "packages/session/src/protocol.ts"
+    - "packages/session/src/protocol.contract.test.ts"
+    - "packages/session/src/room.ts"
+    - "packages/session/src/room.test.ts"
+    - "packages/session/src/index.ts"
+    - "packages/session/README.md"
+  depends_on: []
+  parallel: false
+  verify:
+    [
+      "npm test -- packages/session/src/room.test.ts packages/session/src/protocol.contract.test.ts",
+      "npm run test:relay",
+      "npm run typecheck",
+    ]
+- id: T-002
+  title: The client publishes a settled, public place and takes others' places in
+  acs: [AC-001, AC-002, AC-005]
+  files:
+    - "packages/session/src/client.ts"
+    - "packages/session/src/client.test.ts"
+    - "packages/session/src/client.room.test.ts"
+    - "packages/session/src/incoming.ts"
+    - "packages/session/src/acceptance.test.ts"
+    - "app/src/features/session/place.ts"
+    - "app/src/features/session/place.test.ts"
+    - "app/src/features/session/sessions.ts"
+    - "app/src/features/session/sessions.test.ts"
+    - "app/src/features/session/test-relay.ts"
+  depends_on: [T-001]
+  parallel: false
+  completes: [SESS-076]
+  verify: ["npm test -- packages/session app/src/features/session", "npm run typecheck"]
+- id: T-003
+  title: The presence list shows each place and goes there once
+  acs: [AC-006, AC-007]
+  files:
+    - "app/src/features/presence/PresenceList.tsx"
+    - "app/src/features/presence/PresenceList.test.tsx"
+    - "app/src/features/presence/presence.module.css"
+    - "app/src/features/session/controller.ts"
+    - "app/src/features/session/room-window.test.tsx"
+    - "app/src/features/session/FollowBar.tsx"
+    - "app/src/features/room/RoomLobbyPage.tsx"
+    - "app/src/features/shell/strings.ts"
+    - "app/src/features/shell/strings.*.ts"
+    - "e2e/room-places.spec.ts"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-002]
+  parallel: false
+  completes: [SESS-077]
+  verify: ["npm test -- app/src/features/presence app/src/features/session", "npm run typecheck", "npm run lint"]
