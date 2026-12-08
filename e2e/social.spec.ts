@@ -166,6 +166,8 @@ test.describe("profiles and follows", () => {
 
   // @feature IDENT-101 A profile page: kind, bio, counts, follow state and posts
   // @ac 025/AC-005
+  // @feature FEED-080 Post cards in the feed no longer show the reply action
+  // @ac 071/AC-001
   test("following from Who to follow turns the button at once; the profile page shows kind, bio, counts and posts", async ({
     browser,
   }) => {
@@ -189,6 +191,8 @@ test.describe("profiles and follows", () => {
     await expect(profile.locator("[data-profile-followers]")).toHaveText("1 follower");
     await expect(profile.locator("[data-action=follow]")).toHaveAttribute("aria-pressed", "true");
     await expect(profile.locator("article[data-post]")).toContainText(`Shiur tonight at 8 (${me.id})`);
+    // spec 071: a card in a profile's posts has no reply action either
+    await expect(profile.locator("article[data-post] [data-reply-count]")).toHaveCount(0);
     await mount(page).locator("[data-nav=profile]").click();
     await expect(mount(page).locator("[data-action=edit-profile]")).toBeVisible();
     await expect(mount(page).locator("[data-social-page=profile] [data-action=follow]")).toHaveCount(0);
