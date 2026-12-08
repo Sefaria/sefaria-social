@@ -1,7 +1,7 @@
 // `factory approval`: what counts as a code owner's approval on a pull request (spec 087). Negative tests tagged
 // @guard approval/<rule>; the doctor rule for the owners list is tagged @guard doctor/owners.
 import { describe, expect, it } from "vitest";
-import { commit, makeRepo, specFiles, write } from "./helpers.mjs";
+import { commit, git, makeRepo, read, specFiles, write } from "./helpers.mjs";
 import {
   RECORDER,
   approvalFromEvidence,
@@ -12,6 +12,8 @@ import {
   phraseSpec,
   recordSignal,
 } from "../approval.mjs";
+import { candidatePulls, client, eventSignal, fetchEvidence, rerunGate, runEvidence, runOnEvent } from "../approval-github.mjs";
+import { contentHash } from "../lib/spec.mjs";
 import { checkOwners } from "../doctor.mjs";
 
 const HASH = `sha256:${"a".repeat(64)}`;
@@ -241,5 +243,276 @@ describe("owners list", () => {
     const root = makeRepo();
     write(root, { "factory/owners.json": content });
     expect(checkOwners(root).join("\n")).toContain(problem);
+  });
+});
+
+// The GitHub side (approval-github.mjs), against a fake of the REST API's real paths: a request to a path the fake does not
+// know fails the test, so a renamed or removed endpoint is noticed.
+const REPO = "example-org/fixture";
+const PULL = "https://example.test/example-org/fixture/pull/7";
+const OWNERS = { "factory/owners.json": { owners: ["owner-one", "owner-two"] } };
+
+/** A fake GitHub: `routes` maps "METHOD /path" (under /repos/<repo>) to a JSON value or a function of the request body. */
+function fakeGitHub(routes) {
+  const calls = [];
+  const fetch = async (url, init) => {
+    const u = new URL(url);
+    const p = u.pathname.replace(`/repos/${REPO}`, "");
+    const key = `${init.method} ${p}`;
+    calls.push({ key, query: u.search, auth: init.headers.authorization, body: init.body ? JSON.parse(init.body) : undefined });
+    if (!(key in routes)) return { ok: false, status: 404, json: async () => ({ message: "Not Found" }) };
+    const v = routes[key];
+    const page = Number(u.searchParams.get("page") ?? "1");
+    const data = typeof v === "function" ? v(calls.at(-1), page) : Array.isArray(v) && page > 1 ? [] : v;
+    return { ok: true, status: 200, json: async () => data };
+  };
+  return { fetch, calls, gh: client({ token: "t0ken", repo: REPO, fetch }) };
+}
+
+const apiPull = (o = {}) => ({
+  number: 7,
+  html_url: PULL,
+  user: { login: "owner-one", type: "User" },
+  head: { sha: o.head ?? "a".repeat(40), repo: { full_name: o.headRepo ?? REPO } },
+  base: { ref: "main", repo: { full_name: REPO } },
+});
+const apiComment = (o = {}) => ({
+  id: 4101,
+  html_url: `${PULL}#issuecomment-4101`,
+  user: { login: "owner-one", type: "User" },
+  performed_via_github_app: null,
+  body: "approve spec 900",
+  created_at: "2026-01-02T10:00:00Z",
+  updated_at: "2026-01-02T10:00:00Z",
+  ...o,
+});
+const env = { GITHUB_TOKEN: "t0ken", GITHUB_REPOSITORY: REPO };
+const sink = () => {
+  const lines = [];
+  return { lines, log: (s) => lines.push(s), err: (s) => lines.push(s) };
+};
+
+describe("approval-github: reading", () => {
+  it("sends the token, and names the request when GitHub refuses it", async () => {
+    const { gh, calls } = fakeGitHub({ "GET /pulls/7": apiPull() });
+    expect((await gh.get("/pulls/7")).number).toBe(7);
+    expect(calls[0].auth).toBe("Bearer t0ken");
+    await expect(gh.get("/pulls/8")).rejects.toThrow("GitHub answered 404 to GET /pulls/8");
+  });
+
+  it("maps comments and reviews to signals, across pages", async () => {
+    const many = Array.from({ length: 100 }, (_, i) => apiComment({ id: i + 1, body: "hello" }));
+    const { gh } = fakeGitHub({
+      "GET /pulls/7": apiPull(),
+      "GET /issues/7/comments": (_c, page) =>
+        page === 1 ? many : page === 2 ? [apiComment({ performed_via_github_app: { slug: "an-app" } })] : [],
+      "GET /pulls/7/reviews": [
+        {
+          id: 5201,
+          html_url: `${PULL}#pullrequestreview-5201`,
+          user: { login: "owner-two", type: "User" },
+          state: "APPROVED",
+          commit_id: "c".repeat(40),
+          submitted_at: "2026-01-02T11:00:00Z",
+        },
+      ],
+    });
+    const ev = await fetchEvidence(gh, [7]);
+    expect([ev.pulls[0].author, ev.pulls[0].url, ev.pulls[0].comments.length]).toEqual(["owner-one", PULL, 101]);
+    expect(ev.pulls[0].comments.at(-1)).toEqual({
+      kind: "comment",
+      id: 4101,
+      url: `${PULL}#issuecomment-4101`,
+      login: "owner-one",
+      type: "User",
+      via_app: "an-app",
+      body: "approve spec 900",
+      created_at: "2026-01-02T10:00:00Z",
+      updated_at: "2026-01-02T10:00:00Z",
+    });
+    expect(ev.pulls[0].reviews[0]).toMatchObject({
+      kind: "review",
+      login: "owner-two",
+      state: "APPROVED",
+      commit_id: "c".repeat(40),
+      via_app: null,
+    });
+  });
+
+  it("looks for approvals on this pull request and on the one that brought in each named spec", async () => {
+    const root = makeRepo({ ...OWNERS, ...specFiles("900", { slug: "fixture" }) });
+    const specCommit = (await import("./helpers.mjs"))
+      .git(root, "log", "-1", "--format=%H", "main", "--", "specs/900-fixture/spec.md")
+      .trim();
+    commit(root, { "app/src/existing.ts": "export const v = 2;\n" }, "feat: build\n\nSpec: 900\nTask: T-001");
+    const { gh, calls } = fakeGitHub({ [`GET /commits/${specCommit}/pulls`]: [{ number: 3 }] });
+    expect(await candidatePulls(gh, root, { pr: "7", base: "main" })).toEqual([7, 3]);
+    expect(calls.map((c) => c.key)).toEqual([`GET /commits/${specCommit}/pulls`]);
+  });
+});
+
+describe("approval-github: events", () => {
+  it.each([
+    ["issue_comment", { action: "edited", issue: { pull_request: {} }, comment: apiComment() }, "comment edited, not created"],
+    ["issue_comment", { action: "created", issue: {}, comment: apiComment() }, "the comment is on an issue, not a pull request"],
+    [
+      "issue_comment",
+      { action: "created", issue: { pull_request: {} }, comment: apiComment({ body: "LGTM" }) },
+      "the comment is not an approval",
+    ],
+    [
+      "pull_request_review",
+      { action: "submitted", review: { state: "commented" }, pull_request: apiPull() },
+      "the review is 'COMMENTED', not an approval",
+    ],
+    ["push", {}, "event 'push' is not a comment or a review"],
+  ])("ignores %s %#", (name, payload, reason) => {
+    expect(eventSignal(name, payload)).toEqual({ ignore: reason });
+  });
+
+  it("records an owner's comment: posts the record, bound to the head's content, then re-runs the failed ci jobs", async () => {
+    const origin = makeRepo(OWNERS);
+    const head = commit(origin, specFiles("900", { slug: "fixture" }), "spec 900");
+    const hash = contentHash(read(origin, "specs/900-fixture/spec.md"), read(origin, "specs/900-fixture/acceptance.feature"));
+    git(origin, "update-ref", "refs/pull/7/head", head);
+    // The workflow's checkout: a clone on the default branch, with the pull request's head not yet fetched.
+    const root = makeRepo();
+    git(root, "remote", "add", "origin", origin);
+    git(root, "fetch", "-q", "origin", "main");
+    write(root, { ".factory/event.json": { action: "created", issue: { number: 7, pull_request: {} }, comment: apiComment() } });
+    const fake = fakeGitHub({
+      "GET /pulls/7": apiPull({ head }),
+      "POST /issues/7/comments": (c) => ({ id: 1, body: c.body.body }),
+      "GET /actions/workflows/ci.yml/runs": {
+        workflow_runs: [{ id: 55, event: "pull_request", status: "completed", conclusion: "failure" }],
+      },
+      "POST /actions/runs/55/rerun-failed-jobs": {},
+    });
+    const out = sink();
+    const code = await runOnEvent(root, ["--event", ".factory/event.json", "--event-name", "issue_comment"], out, env, {
+      fetch: fake.fetch,
+    });
+    expect(code).toBe(0);
+    const posted = fake.calls.find((c) => c.key === "POST /issues/7/comments").body.body;
+    expect(parseRecords(posted)).toEqual([
+      { spec: "900", hash, by: "owner-one", source: "comment", source_id: 4101, commit: head },
+    ]);
+    expect(fake.calls.map((c) => c.key).slice(-2)).toEqual([
+      "GET /actions/workflows/ci.yml/runs",
+      "POST /actions/runs/55/rerun-failed-jobs",
+    ]);
+    expect(out.lines).toEqual([
+      "approval: recorded (spec 900) on pull request 7",
+      "approval: re-ran the failed jobs of ci.yml run 55",
+    ]);
+  });
+
+  it("replies with the reason and re-runs nothing when the comment does not count, and skips a fork", async () => {
+    const origin = makeRepo(OWNERS);
+    const head = commit(origin, specFiles("900", { slug: "fixture" }), "spec 900");
+    git(origin, "update-ref", "refs/pull/7/head", head);
+    const root = makeRepo();
+    git(root, "remote", "add", "origin", origin);
+    git(root, "fetch", "-q", "origin", "main");
+    const event = (comment) =>
+      write(root, { ".factory/event.json": { action: "created", issue: { number: 7, pull_request: {} }, comment } });
+    event(apiComment({ user: { login: "passer-by", type: "User" } }));
+    const fake = fakeGitHub({ "GET /pulls/7": apiPull({ head }), "POST /issues/7/comments": {} });
+    const out = sink();
+    await runOnEvent(root, ["--event", ".factory/event.json", "--event-name", "issue_comment"], out, env, { fetch: fake.fetch });
+    expect(fake.calls.at(-1).body.body).toBe(
+      "Not recorded as an approval:\n- @passer-by is not a listed code owner (factory/owners.json)",
+    );
+    expect(fake.calls.map((c) => c.key)).toEqual(["GET /pulls/7", "POST /issues/7/comments"]);
+    event(apiComment());
+    const fork = fakeGitHub({ "GET /pulls/7": apiPull({ head, headRepo: "someone/fork" }) });
+    const out2 = sink();
+    await runOnEvent(root, ["--event", ".factory/event.json", "--event-name", "issue_comment"], out2, env, { fetch: fork.fetch });
+    expect([out2.lines, fork.calls.length]).toEqual([["approval: ignored (the pull request comes from a fork)"], 1]);
+  });
+
+  it.each([
+    [
+      "a green run",
+      [{ id: 9, event: "pull_request", status: "completed", conclusion: "success" }],
+      "ci.yml run 9 is already green; nothing to re-run",
+      0,
+    ],
+    [
+      "no run",
+      [{ id: 9, event: "push", status: "completed", conclusion: "failure" }],
+      `no ci.yml run for ${"a".repeat(7)} to re-run`,
+      0,
+    ],
+  ])("re-runs nothing for %s", async (_name, runs, message, posts) => {
+    const fake = fakeGitHub({ "GET /actions/workflows/ci.yml/runs": { workflow_runs: runs } });
+    expect(await rerunGate(fake.gh, "a".repeat(40))).toBe(message);
+    expect(fake.calls.filter((c) => c.key.startsWith("POST")).length).toBe(posts);
+  });
+
+  it("waits for a ci run that is still going, then re-runs its failed jobs", async () => {
+    let polls = 0;
+    const fake = fakeGitHub({
+      "GET /actions/workflows/ci.yml/runs": () => ({
+        workflow_runs: [
+          { id: 9, event: "pull_request", status: ++polls < 3 ? "in_progress" : "completed", conclusion: "failure" },
+        ],
+      }),
+      "POST /actions/runs/9/rerun-failed-jobs": {},
+    });
+    const waits = [];
+    const done = await rerunGate(fake.gh, "a".repeat(40), { sleep: async (ms) => waits.push(ms), waitMs: 5 });
+    expect([done, waits, fake.calls.at(-1).key]).toEqual([
+      "re-ran the failed jobs of ci.yml run 9",
+      [5, 5],
+      "POST /actions/runs/9/rerun-failed-jobs",
+    ]);
+    const stuck = fakeGitHub({
+      "GET /actions/workflows/ci.yml/runs": { workflow_runs: [{ id: 9, event: "pull_request", status: "queued" }] },
+    });
+    expect(await rerunGate(stuck.gh, "a".repeat(40), { sleep: async () => {}, attempts: 2 })).toContain("was still running");
+  });
+});
+
+describe("approval-github: evidence for the gate", () => {
+  it("writes evidence the gate's decision can be made from", async () => {
+    const root = makeRepo(OWNERS);
+    commit(root, specFiles("900", { slug: "fixture" }), "spec 900");
+    const hash = contentHash(read(root, "specs/900-fixture/spec.md"), read(root, "specs/900-fixture/acceptance.feature"));
+    const specCommit = git(root, "log", "-1", "--format=%H").trim();
+    const record = `<!-- factory:spec-approval ${JSON.stringify({ v: 1, spec: "900", hash, by: "owner-one", source: "comment", source_id: 4101, commit: specCommit })} -->`;
+    const fake = fakeGitHub({
+      [`GET /commits/${specCommit}/pulls`]: [{ number: 7 }],
+      "GET /pulls/7": apiPull(),
+      "GET /issues/7/comments": [
+        apiComment(),
+        apiComment({
+          id: 4999,
+          user: { login: "github-actions[bot]", type: "Bot" },
+          performed_via_github_app: { slug: "github-actions" },
+          body: record,
+        }),
+      ],
+      "GET /pulls/7/reviews": [],
+    });
+    const out = sink();
+    expect(
+      await runEvidence(root, ["--pr", "7", "--base", "main", "--out", ".factory/evidence.json"], out, env, {
+        fetch: fake.fetch,
+      }),
+    ).toBe(0);
+    expect(out.lines).toEqual(["approval evidence: 2 comment(s) and review(s) from pull request(s) 7 -> .factory/evidence.json"]);
+    const evidence = JSON.parse(read(root, ".factory/evidence.json"));
+    expect(approvalFromEvidence(evidence, { id: "900", hash, owners: ["owner-one"] })).toMatchObject({
+      ok: true,
+      by: "owner-one",
+    });
+  });
+
+  it("refuses to run without a token or a repository", async () => {
+    await expect(runEvidence(makeRepo(), ["--out", "e.json"], sink(), {})).rejects.toThrow("no GitHub token (GITHUB_TOKEN)");
+    await expect(runEvidence(makeRepo(), ["--out", "e.json"], sink(), { GITHUB_TOKEN: "t" })).rejects.toThrow(
+      "is not an owner/name repository",
+    );
   });
 });

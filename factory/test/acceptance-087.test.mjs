@@ -86,6 +86,88 @@ function check(root, signals, author = "owner-one") {
   return cli(root, ["approval", "check", "900", "--evidence", ".factory/evidence.json"]);
 }
 
+/** One webhook event, as the spec-approval workflow receives it, run without network: what it would post and re-run. */
+function onEvent(root, eventName, payload, head) {
+  write(root, {
+    ".factory/event.json": payload,
+    ".factory/pull.json": { number: 7, url: PULL_URL, author: "owner-one", head_sha: head, base_ref: "main", same_repo: true },
+  });
+  return cli(root, [
+    "approval",
+    "on-event",
+    "--dry-run",
+    "--event",
+    ".factory/event.json",
+    "--event-name",
+    eventName,
+    "--pull-info",
+    ".factory/pull.json",
+  ]);
+}
+/** A comment in the shape of GitHub's `issue_comment` payload. */
+const commentEvent = (o = {}) => ({
+  action: "created",
+  issue: { number: 7, pull_request: { url: "https://api.example.test/pulls/7" } },
+  comment: {
+    id: 4101,
+    html_url: `${PULL_URL}#issuecomment-4101`,
+    user: { login: "owner-one", type: "User" },
+    performed_via_github_app: null,
+    body: "approve spec 900",
+    created_at: "2026-01-02T10:00:00Z",
+    updated_at: "2026-01-02T10:00:00Z",
+    ...o,
+  },
+});
+
+describe("spec 087: a comment or review event on GitHub", () => {
+  // @ac 087/AC-001
+  it("AC-001 an owner's comment event on their own pull request is recorded at the head's content", () => {
+    const { root, head } = repoWithSpec();
+    const r = onEvent(root, "issue_comment", commentEvent(), head);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain(`Recorded: spec 900 approved by @owner-one at \`${hashOf(root)}\` (commit ${head.slice(0, 7)}).`);
+    const refused = onEvent(root, "issue_comment", commentEvent({ performed_via_github_app: { slug: "some-agent" } }), head);
+    expect(refused.stdout).toContain(
+      "Not recorded as an approval:\n- the comment by @owner-one was posted through the app 'some-agent'",
+    );
+    expect(refused.stdout).not.toContain("Recorded:");
+  });
+
+  // @ac 087/AC-005
+  it("AC-005 a recorded approval asks for the gate to be re-run on the same commit, and a refused one does not", () => {
+    const { root, head } = repoWithSpec();
+    const r = onEvent(root, "issue_comment", commentEvent(), head);
+    expect(r.stdout.trim().split("\n").at(-1)).toBe(`then: re-run the failed jobs of the latest 'ci.yml' run for ${head}`);
+    const refused = onEvent(root, "issue_comment", commentEvent({ user: { login: "passer-by", type: "User" } }), head);
+    expect([refused.code, refused.stdout.includes("then: re-run")]).toEqual([0, false]);
+    const chat = onEvent(root, "issue_comment", commentEvent({ body: "looks good, will approve spec later" }), head);
+    expect(chat.stdout.trim()).toBe("approval: ignored (the comment is not an approval)");
+  });
+
+  // @ac 087/AC-011
+  it("AC-011 an approving review event by another owner is recorded for the spec the pull request changes", () => {
+    const { root, head } = repoWithSpec();
+    const payload = {
+      action: "submitted",
+      review: {
+        id: 5201,
+        html_url: `${PULL_URL}#pullrequestreview-5201`,
+        user: { login: "owner-two", type: "User" },
+        body: "",
+        state: "approved",
+        commit_id: head,
+        submitted_at: "2026-01-02T11:00:00Z",
+      },
+      pull_request: { number: 7 },
+    };
+    const r = onEvent(root, "pull_request_review", payload, head);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain(`Recorded: spec 900 approved by @owner-two at \`${hashOf(root)}\``);
+    expect(r.stdout).toContain(`then: re-run the failed jobs of the latest 'ci.yml' run for ${head}`);
+  });
+});
+
 describe("spec 087: approval on the pull request", () => {
   // @ac 087/AC-001
   it("AC-001 an owner's comment on their own pull request approves the spec at the head's content, with no file written", () => {

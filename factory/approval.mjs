@@ -256,6 +256,7 @@ function ownersOrThrow(root, ref) {
 /**
  * `approval record --signal <file> --pull-author <login> --head <ref> [--base <ref>] [--owners-ref <ref>]`
  * `approval check NNN --evidence <file> [--owners-ref <ref>]`
+ * `approval evidence` and `approval on-event` talk to GitHub: see approval-github.mjs.
  */
 export function runApproval(root, args, out) {
   const sub = args[0];
@@ -286,5 +287,7 @@ export function runApproval(root, args, out) {
     for (const reason of r.reasons) out.err(`  x ${reason}`);
     return 1;
   }
-  throw new FactoryError("approval needs a subcommand: record or check", "See: npm run factory -- help");
+  if (sub === "evidence") return import("./approval-github.mjs").then((m) => m.runEvidence(root, args.slice(1), out));
+  if (sub === "on-event") return import("./approval-github.mjs").then((m) => m.runOnEvent(root, args.slice(1), out));
+  throw new FactoryError("approval needs a subcommand: record, check, evidence or on-event", "See: npm run factory -- help");
 }
