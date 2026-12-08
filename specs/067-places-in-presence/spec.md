@@ -1,7 +1,7 @@
 ---
 id: "067"
 title: In a room you see where each person is reading, and can go there
-status: proposed
+status: approved
 features: [SESS-076, SESS-077]
 owner: "@Sefaria/sefaria-social-owners"
 surfaces: [presence, session, room-lobby]
