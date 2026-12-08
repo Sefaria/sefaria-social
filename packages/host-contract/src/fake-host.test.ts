@@ -131,6 +131,7 @@ describe("fake host", () => {
   });
 });
 
+// @ac 068/AC-007
 describe("fake host: decorations beside segments (spec 068)", () => {
   // @feature HOST-010 SurfaceHost 1.3: decorations beside the reader's segments
   // @ac 068/AC-007
