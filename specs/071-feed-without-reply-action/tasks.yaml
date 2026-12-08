@@ -1,0 +1,12 @@
+- id: T-001
+  title: "Post cards in a list draw no reply action; the post page keeps it"
+  acs: [AC-001, AC-002, AC-003]
+  files:
+    - "app/src/features/post/PostCard.tsx"
+    - "app/src/features/post/reply-action.test.tsx"
+    - "e2e/social.spec.ts"
+    - "docs/features/**"
+  depends_on: []
+  parallel: false
+  verify: ["npm run typecheck", "npm run lint", "npm test -- reply-action"]
+  completes: [FEED-080]

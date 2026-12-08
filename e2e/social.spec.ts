@@ -56,6 +56,9 @@ test.describe("posts, replies and Yasher koach", () => {
   // @ac 023/AC-004
   // @feature FEED-062 A post's own page and deleting a post
   // @ac 023/AC-005
+  // @feature FEED-080 Post cards in the feed no longer show the reply action
+  // @ac 071/AC-001
+  // @ac 071/AC-003
   test("a learner posts a thought anchored to a source; it tops Following; its page shows the source and replies", async ({
     browser,
   }) => {
@@ -72,9 +75,12 @@ test.describe("posts, replies and Yasher koach", () => {
     await expect(first.locator("[data-post-body]")).toHaveText(thought);
     await expect(first.locator("[data-post-source]")).toHaveAttribute("data-post-source", "Genesis 1:3");
     await expect(composer.locator("[data-composer-body]")).toHaveValue("");
+    // spec 071: a card in the timeline has no reply action, in either tab; its time is the way to the post's page
+    await expect(first.locator("[data-reply-count]")).toHaveCount(0);
 
     await mount(page).locator("[data-timeline-tab=everyone]").click();
     await expect(postWith(page, thought)).toHaveCount(1);
+    await expect(postWith(page, thought).locator("[data-reply-count]")).toHaveCount(0);
 
     await postWith(page, thought).locator("[data-post-link]").click();
     await expect(page).toHaveURL(/\/social\/p\/[0-9a-f-]{36}$/);
@@ -92,6 +98,8 @@ test.describe("posts, replies and Yasher koach", () => {
   // @ac 024/AC-003
   // @feature FEED-064 Replies under a post
   // @ac 024/AC-004
+  // @feature FEED-080 Post cards in the feed no longer show the reply action
+  // @ac 071/AC-002
   test("Yasher koach shows at once; replies appear in order and only their author can delete them", async ({ browser }) => {
     const author = persona("Thread Author");
     const reader = persona("Thread Reader");
@@ -158,6 +166,8 @@ test.describe("profiles and follows", () => {
 
   // @feature IDENT-101 A profile page: kind, bio, counts, follow state and posts
   // @ac 025/AC-005
+  // @feature FEED-080 Post cards in the feed no longer show the reply action
+  // @ac 071/AC-001
   test("following from Who to follow turns the button at once; the profile page shows kind, bio, counts and posts", async ({
     browser,
   }) => {
@@ -181,6 +191,8 @@ test.describe("profiles and follows", () => {
     await expect(profile.locator("[data-profile-followers]")).toHaveText("1 follower");
     await expect(profile.locator("[data-action=follow]")).toHaveAttribute("aria-pressed", "true");
     await expect(profile.locator("article[data-post]")).toContainText(`Shiur tonight at 8 (${me.id})`);
+    // spec 071: a card in a profile's posts has no reply action either
+    await expect(profile.locator("article[data-post] [data-reply-count]")).toHaveCount(0);
     await mount(page).locator("[data-nav=profile]").click();
     await expect(mount(page).locator("[data-action=edit-profile]")).toBeVisible();
     await expect(mount(page).locator("[data-social-page=profile] [data-action=follow]")).toHaveCount(0);
