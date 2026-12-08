@@ -1,55 +1,58 @@
-Feature: A code owner approves a spec with a review on its pull request
+Feature: A code owner approves a spec with a comment on its pull request
 
   @AC-001
-  Scenario: AC-001 an owner's approving review approves the spec at the reviewed content
-    Given a pull request containing spec 900 and an approving review by a listed code owner on its head commit
+  Scenario: AC-001 an owner's comment approves the spec at the content of the head commit
+    Given a pull request opened by a listed code owner that contains spec 900
+    And that owner's comment "approve spec 900" on the pull request
     When approval of spec 900 is evaluated
-    Then spec 900 is approved at the hash of its spec.md and acceptance.feature in that commit
+    Then spec 900 is approved at the hash of its spec.md and acceptance.feature in the head commit at the time of the comment
     And specs/approvals.json has no entry for 900
 
   @AC-002
-  Scenario: AC-002 a change to the spec after the review removes the approval
-    Given spec 900 approved by review at one commit
+  Scenario: AC-002 a change to the spec after the comment removes the approval
+    Given spec 900 approved by comment at one commit
     And a later commit that changes one word of acceptance.feature
     When approval of spec 900 is evaluated at the later commit
-    Then spec 900 is not approved and the reason says its content changed since the review
+    Then spec 900 is not approved and the reason says its content changed since the approval
 
   @AC-003
-  Scenario Outline: AC-003 a review that does not count
-    Given spec 900 whose only approving review is <review>
+  Scenario Outline: AC-003 a comment that does not count
+    Given spec 900 whose only approval comment is <comment>
     When approval of spec 900 is evaluated
     Then spec 900 is not approved and the reason names <reason>
 
     Examples:
-      | review                               | reason             |
-      | by an account not listed as an owner | not a code owner   |
-      | by a bot account                     | a bot or app       |
-      | by an owner and later dismissed      | the dismissal      |
+      | comment                              | reason            |
+      | by an account not listed as an owner | not a code owner  |
+      | by a bot account                     | a bot             |
+      | by an owner, posted through an app   | the app           |
+      | by an owner and edited afterwards    | the edit          |
+      | by an owner and deleted              | no approval       |
 
   @AC-004
   Scenario: AC-004 the gate passes a build on an approval by review
     Given a full-lane pull request for spec 900 with a work order compiled before approval
-    And an approving review of spec 900 by a code owner at its current content
+    And an approval comment for spec 900 by a code owner at its current content
     When spec-gate runs
     Then the approved rule passes and specs/approvals.json is unchanged
 
   @AC-005
   Scenario: AC-005 approving after CI re-evaluates the gate
     Given a pull request whose spec-gate failed with "spec 900 not approved"
-    When a code owner submits an approving review and no commit is pushed
+    When a code owner comments "approve spec 900" and no commit is pushed
     Then spec-gate is evaluated again for that pull request
 
   @AC-006
   Scenario: AC-006 the failure names where to approve
     Given a full-lane pull request for spec 900 with no approval
     When spec-gate runs
-    Then its failure prints the URL of the pull request where spec 900 can be reviewed
+    Then its failure prints the URL of the pull request where spec 900 can be approved and the comment "approve spec 900"
 
   @AC-007
   Scenario: AC-007 the pass names who approved
-    Given spec 900 approved by review
+    Given spec 900 approved by comment
     When spec-gate runs
-    Then it prints a notice with the approver's login and the review's URL
+    Then it prints a notice with the approver's login and the comment's URL
 
   @AC-008
   Scenario: AC-008 no access to GitHub is a notice
@@ -59,12 +62,19 @@ Feature: A code owner approves a spec with a review on its pull request
 
   @AC-009
   Scenario: AC-009 an approval recorded by the command still counts
-    Given spec 900 with a matching entry in specs/approvals.json and no review
+    Given spec 900 with a matching entry in specs/approvals.json and no approval comment
     When approval of spec 900 is evaluated
     Then spec 900 is approved
 
   @AC-010
-  Scenario: AC-010 doctor fails when agents may submit reviews
-    Given .claude/settings.json without a deny rule for submitting pull request reviews
+  Scenario: AC-010 doctor fails when agents may post an approval comment
+    Given .claude/settings.json without a deny rule for posting an approval comment
     When factory doctor runs
     Then it reports the missing rule
+
+  @AC-011
+  Scenario: AC-011 an approving review by an owner who is not the author counts
+    Given a pull request containing spec 900 opened by one account
+    And an approving review by a listed code owner who is a different account, on its head commit
+    When approval of spec 900 is evaluated
+    Then spec 900 is approved at the hash of its content in the reviewed commit
