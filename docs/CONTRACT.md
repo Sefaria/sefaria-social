@@ -14,8 +14,8 @@ Source: [PLAN.md](PLAN.md) section 4.2.
   Schema only for the manifest. Re-pin with `npm run pin -w @sefaria-social/host-contract -- <reader checkout> <commit>` (the
   `contract-sync` skill); `npm run check -w @sefaria-social/host-contract` (CI `contract` job) fails on a hand edit.
 - **Re-pinned for 1.2 (spec 036):** `reader-next-surface-chrome` @ `6349c65f83` (Sefaria/Sefaria-Project#4148, not yet merged; re-pin from the merge commit once it lands — only `SOURCE.json` changes).
-- **Re-pinned for 1.3 (spec 068):** `reader-next-segment-decorations` @ `954b7666b5` (Sefaria/Sefaria-Project#4220, a draft stacked on
-  #4148, not yet merged; re-pin from the merge commit once it lands — only `SOURCE.json` changes).
+- **Re-pinned for 1.3 (spec 068):** `reader-next` @ `dbc4dfd4d7`, the merge of Sefaria/Sefaria-Project#4248 (first pinned from
+  `reader-next-segment-decorations` @ `954b7666b5` before it merged; the contract files are the same).
 - `src/schemas.ts` validates every value that crosses the contract; `src/conformance.ts` proves at compile time that each
   schema's type equals the pinned type.
 
