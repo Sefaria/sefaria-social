@@ -892,6 +892,28 @@
       "changed": []
     },
     {
+      "id": "FEED-080",
+      "area": "feed",
+      "name": "Post cards in the feed no longer show the reply action",
+      "description": "",
+      "status": "planned",
+      "spec": "071",
+      "acs": [
+        "071/AC-001",
+        "071/AC-002",
+        "071/AC-003"
+      ],
+      "surfaces": [
+        "feed",
+        "post",
+        "profile"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "HOST-000",
       "area": "host",
       "name": "Social page shows the surface name and contract version",
