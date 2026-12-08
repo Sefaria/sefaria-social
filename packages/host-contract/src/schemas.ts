@@ -80,6 +80,18 @@ export const chromeInsetsSchema = z.object({
   bottom: z.number().finite().nonnegative(),
 });
 
+/**
+ * SurfaceHost 1.3 `reader.segments` (spec 068): what social sends the reader, checked before it is sent (the reader checks
+ * again). A layer id is `social.` and a name; refs are segment refs, 1–200 characters without control characters, at most 500.
+ */
+export const segmentLayerIdSchema = z
+  .string()
+  .max(64)
+  .regex(/^social\.[a-z0-9_.-]+$/, "a layer id: social.<name>");
+// eslint-disable-next-line no-control-regex -- refuses control characters on purpose
+const SEGMENT_REF_RE = /^[^\u0000-\u001f\u007f-\u009f]{1,200}$/;
+export const segmentRefsSchema = z.array(z.string().regex(SEGMENT_REF_RE, "a segment ref")).max(500);
+
 export const surfaceHostShapeSchema = z.object({
   contract: contractVersionSchema,
   location: z.object({ get: fn, subscribe: fn }),
@@ -91,6 +103,8 @@ export const surfaceHostShapeSchema = z.object({
     state: z.object({ getSnapshot: fn, applySnapshot: fn, subscribe: fn, onLocalInput: fn }),
     commands: z.object({ current: fn, go: fn, href: fn, canonicalize: fn }),
     context: z.object({ get: fn, subscribe: fn }),
+    /** Since contract 1.3 (spec 068); an older reader lacks it (no decorations beside segments). */
+    segments: z.object({ layer: fn }).optional(),
   }),
   viewer: z.object({ get: fn, subscribe: fn, identityToken: fn, requestSignIn: fn }),
   ui: z.object({

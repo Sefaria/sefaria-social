@@ -35,6 +35,9 @@ const STRINGS = {
     someone: "Someone",
     follow: "Follow",
     goThere: "Go there (without following)",
+    circleLabel: (name: string, ref: string, followers: number, away: boolean) =>
+      `${name}${away ? ", away" : ""}, reading ${ref}${followers ? `, ${followers} following` : ""}`,
+    moreReading: (n: number) => (n === 1 ? "1 more reading here" : `${n} more reading here`),
     enter: "Enter the room",
     enlarge: "Enlarge",
     minimise: "Minimise",
@@ -460,6 +463,9 @@ const STRINGS = {
     someone: "מישהו",
     follow: "מעקב",
     goThere: "מעבר לשם (בלי מעקב)",
+    circleLabel: (name: string, ref: string, followers: number, away: boolean) =>
+      `${name}${away ? ", לא ליד המסך" : ""}, קורא/ת ${ref}${followers ? `, ${followers} במעקב` : ""}`,
+    moreReading: (n: number) => (n === 1 ? "עוד אחד/ת קורא/ת כאן" : `עוד ${n} קוראים כאן`),
     enter: "כניסה לחדר",
     enlarge: "הגדלה",
     minimise: "מזעור",

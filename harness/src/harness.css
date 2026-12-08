@@ -46,3 +46,30 @@ body {
   inset-block-end: 0;
   inset-inline-end: 0;
 }
+
+/* Spec 068: the fake reader's verses, laid out as the reader does, with the 16px decorations slot after the text. */
+.harness-segments {
+  max-width: 34rem;
+  padding-inline-end: 48px;
+  font-family: Georgia, serif;
+}
+.harness-segments [role="group"] {
+  position: relative;
+}
+.harness-segments [role="group"] p {
+  margin: 0 0 0.5rem;
+}
+.harness-segments [data-decorations] {
+  position: absolute;
+  top: 0;
+  inset-inline-end: -24px;
+  width: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  overflow-x: clip;
+}
+.harness-segments [data-decorations]:empty {
+  display: none;
+}
