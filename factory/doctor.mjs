@@ -47,6 +47,7 @@ export const RULES = [
   "workflows",
   "surface-map",
   "owners",
+  "approval-workflow",
 ];
 
 export const CLAUDE_MD_MAX = 150;
@@ -460,6 +461,45 @@ export function checkOwners(root) {
   return loadOwners(root).problems;
 }
 
+const APPROVAL_WORKFLOW = ".github/workflows/spec-approval.yml";
+const CI_WORKFLOW = ".github/workflows/ci.yml";
+
+/**
+ * Approval on the pull request is wired end to end (spec 087): the recording workflow listens to comments and reviews, runs
+ * the factory from the default branch and never the pull request's code, and CI's spec-gate job fetches the evidence.
+ */
+export function checkApprovalWorkflow(root) {
+  const all = workflows(root);
+  const w = all.find((x) => x.rel === APPROVAL_WORKFLOW);
+  if (!w) return [`${APPROVAL_WORKFLOW} is missing: an owner's 'approve spec NNN' comment would never be recorded`];
+  if (w.error) return []; // reported by required-checks
+  const problems = [];
+  const on = w.data.on ?? {};
+  const types = (e) => [].concat(on[e]?.types ?? []);
+  if (!types("issue_comment").includes("created")) problems.push(`${APPROVAL_WORKFLOW} does not run on issue_comment (created)`);
+  if (!types("pull_request_review").includes("submitted"))
+    problems.push(`${APPROVAL_WORKFLOW} does not run on pull_request_review (submitted)`);
+  if (on.pull_request_target !== undefined) problems.push(`${APPROVAL_WORKFLOW} must not run on pull_request_target`);
+  const steps = Object.values(w.data.jobs ?? {}).flatMap((j) => j?.steps ?? []);
+  if (!steps.some((s) => /(?:cli\.mjs|factory --) approval on-event\b/.test(String(s?.run ?? ""))))
+    problems.push(`${APPROVAL_WORKFLOW} has no step that runs 'approval on-event'`);
+  for (const s of steps) {
+    if (!/^actions\/checkout@/.test(String(s?.uses ?? ""))) continue;
+    const ref = String(s.with?.ref ?? "");
+    if (!/^\$\{\{\s*github\.event\.repository\.default_branch\s*\}\}$/.test(ref))
+      problems.push(
+        `${APPROVAL_WORKFLOW} checks out '${ref || "the event's ref"}'; it must check out the default branch, never pull request code`,
+      );
+  }
+  for (const s of steps)
+    if (/\$\{\{\s*github\.event\.(comment|review)\.body/.test(String(s?.run ?? "")))
+      problems.push(`${APPROVAL_WORKFLOW} puts the comment's text into a shell command; read it from the event file`);
+  const gateJob = all.find((x) => x.rel === CI_WORKFLOW)?.data.jobs?.["spec-gate"];
+  if (!(gateJob?.steps ?? []).some((s) => /(?:cli\.mjs|factory --) approval evidence\b/.test(String(s?.run ?? ""))))
+    problems.push(`${CI_WORKFLOW} job 'spec-gate' has no step that runs 'approval evidence', so the gate never sees an approval`);
+  return problems;
+}
+
 export function runChecks(root) {
   return [
     ["hooks-registered", checkHooks(root)],
@@ -476,6 +516,7 @@ export function runChecks(root) {
     ["workflows", checkWorkflows(root)],
     ["surface-map", checkSurfaceMap(root)],
     ["owners", checkOwners(root)],
+    ["approval-workflow", checkApprovalWorkflow(root)],
   ];
 }
 

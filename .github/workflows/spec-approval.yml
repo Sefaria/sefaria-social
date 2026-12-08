@@ -1,0 +1,54 @@
+# Approval of a spec on its pull request (spec 087). A code owner comments `approve spec NNN` on a pull request that contains
+# the spec (their own included), or, from a different account, submits an approving review. This job checks who said it and
+# how, binds it to the spec's content at the pull request's head, and replies with the record that `spec-gate` reads; then it
+# re-runs the failed jobs of the latest `ci` run for that head, so `result` is re-evaluated with no new commit.
+# Safety: the job runs the factory from the default branch and reads the pull request's files as data (git show); it never
+# checks out or executes pull request code. The comment's text reaches the factory through the event file, never a shell.
+# Comments by bots and pull requests from forks are skipped. Replies are posted with the workflow token, which triggers no
+# workflow, so a reply cannot start this job again.
+name: spec-approval
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spec-approval-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "22"
+
+jobs:
+  record:
+    name: record
+    if: >-
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request
+        && github.event.comment.user.type != 'Bot' && contains(github.event.comment.body, 'approve spec'))
+      || (github.event_name == 'pull_request_review' && github.event.review.state == 'approved'
+        && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write # the reply that records or refuses the approval
+      actions: write # re-run the failed jobs of the ci run
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0 # the pull request's base, and history to find what it changes
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Record the approval
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node factory/cli.mjs approval on-event
