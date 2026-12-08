@@ -1,7 +1,7 @@
 ---
 id: "068"
 title: In a room's reader, a small circle beside a verse shows who is reading there (SurfaceHost 1.3 decorations)
-status: proposed
+status: approved
 features: [HOST-010, SESS-078]
 owner: "@Sefaria/sefaria-social-owners"
 surfaces: [presence, host-integration, session]
