@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Circles at the start of a verse — mockup</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --sefaria-color-surface: light-dark(#ffffff, #1b1b1b);
+        --sefaria-color-text: light-dark(#121212, #e8e8e8);
+        --sefaria-color-text-muted: light-dark(#6f6f6f, #a0a0a0);
+        --sefaria-color-border: light-dark(#dddddd, #3a3a3a);
+        --sefaria-color-focus: #4871bf;
+        --circle: 24px;
+        --overlap: 8px;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        background: light-dark(#f4f4f2, #101010);
+        color: var(--sefaria-color-text);
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+      }
+      h2 {
+        font: 600 13px/1 system-ui;
+        color: var(--sefaria-color-text-muted);
+        margin: 0 0 12px;
+        letter-spacing: 0.02em;
+      }
+      .row {
+        display: flex;
+        gap: 24px;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        margin-block-end: 24px;
+      }
+      .panel {
+        background: var(--sefaria-color-surface);
+        border: 1px solid var(--sefaria-color-border);
+        border-radius: 8px;
+        padding: 24px 0;
+        box-sizing: border-box;
+      }
+      .panel.wide {
+        inline-size: 720px;
+      }
+      .panel.phone {
+        inline-size: 375px;
+      }
+      .col {
+        margin-inline: auto;
+        max-inline-size: 540px;
+        padding-inline: 96px;
+        box-sizing: border-box;
+      }
+      .phone .col {
+        padding-inline: 34px;
+      }
+      .seg {
+        position: relative;
+        margin-block-end: 16px;
+        --gutter: 48px;
+      }
+      .phone .seg {
+        --gutter: 30px;
+      }
+      .seg p {
+        margin: 0;
+      }
+      .en p {
+        font:
+          19px/1.5 "Adobe Garamond Pro",
+          Georgia,
+          serif;
+        text-align: justify;
+      }
+      .he p {
+        font:
+          22px/1.6 "Taamey Frank",
+          "SBL Hebrew",
+          "Times New Roman",
+          serif;
+        text-align: justify;
+      }
+      .num {
+        position: absolute;
+        top: 0;
+        inset-inline-start: calc(-1 * var(--gutter));
+        inline-size: 30px;
+        text-align: center;
+        color: var(--sefaria-color-text-muted);
+        font: 12px/28px system-ui;
+      }
+      .he .num {
+        line-height: 35px;
+      }
+
+      /* ── the slot the reader gives a surface at the start of a verse: one circle wide, beyond the number, away from the text ── */
+      .slot {
+        position: absolute;
+        top: 2px;
+        inline-size: 24px;
+        inset-inline-end: calc(100% + var(--gutter) + 8px);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .he .slot {
+        top: 5px;
+      }
+      /* a phone has no margin beyond the number: the circles take the number's place while someone is there */
+      .phone .slot {
+        inset-inline-end: calc(100% + 6px);
+      }
+      .phone .seg:has(.slot > *) .num {
+        visibility: hidden;
+      }
+
+      /* ── social's circles: a short stack down the margin ── */
+      .circle {
+        position: relative;
+        flex: none;
+        box-sizing: border-box;
+        inline-size: var(--circle);
+        block-size: var(--circle);
+        display: grid;
+        place-items: center;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: var(--tone);
+        color: #fff;
+        font:
+          600 10px/1 system-ui,
+          sans-serif;
+        letter-spacing: 0.02em;
+        box-shadow: 0 0 0 2px var(--sefaria-color-surface);
+        cursor: pointer;
+        transition:
+          translate 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+          scale 120ms ease-out;
+      }
+      .circle + .circle,
+      .circle + .more {
+        margin-block-start: 3px;
+      }
+      .circle:hover,
+      .circle:focus-visible {
+        scale: 1.12;
+        z-index: 1;
+      }
+      .circle:focus-visible {
+        outline: 2px solid var(--sefaria-color-focus);
+        outline-offset: 2px;
+      }
+      /* away: hollow */
+      .circle[data-away] {
+        background: var(--sefaria-color-surface);
+        color: var(--tone);
+        box-shadow:
+          inset 0 0 0 1.5px var(--tone),
+          0 0 0 2px var(--sefaria-color-surface);
+      }
+      /* the leader: a second ring */
+      .circle[data-leads] {
+        box-shadow:
+          0 0 0 2px var(--sefaria-color-surface),
+          0 0 0 3.5px var(--tone);
+      }
+      .circle[data-leads] + * {
+        margin-block-start: 6px;
+      }
+      /* followers: a count on the corner away from the text */
+      .badge {
+        position: absolute;
+        inset-block-end: -6px;
+        inset-inline-start: -11px;
+        min-inline-size: 15px;
+        block-size: 14px;
+        padding-inline: 3px;
+        box-sizing: border-box;
+        border-radius: 7px;
+        background: var(--sefaria-color-text);
+        color: var(--sefaria-color-surface);
+        font: 600 9px/14px system-ui;
+        text-align: center;
+        box-shadow: 0 0 0 1.5px var(--sefaria-color-surface);
+        z-index: 1;
+        direction: ltr;
+      }
+      .more {
+        flex: none;
+        box-sizing: border-box;
+        min-inline-size: var(--circle);
+        block-size: 16px;
+        display: grid;
+        place-items: center;
+        border-radius: 8px;
+        background: var(--sefaria-color-surface);
+        color: var(--sefaria-color-text-muted);
+        font: 600 10px/1 system-ui;
+        box-shadow: inset 0 0 0 1px var(--sefaria-color-border);
+        direction: ltr;
+      }
+      .gold {
+        --tone: #9a6f0a;
+      }
+      .blue {
+        --tone: #1e3f73;
+      }
+      .sky {
+        --tone: #2c6cb0;
+      }
+      .coral {
+        --tone: #b8452f;
+      }
+      .moss {
+        --tone: #4a7436;
+      }
+      .rose {
+        --tone: #a63e64;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .circle {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h2>English (left to right) — circles on the left, beyond the verse number</h2>
+    <div class="row">
+      <div class="panel wide en" dir="ltr">
+        <div class="col">
+          <div class="seg">
+            <span class="num">1</span
+            ><span class="slot" id="s1"
+              ><button class="circle blue" id="mover" aria-label="Akiva Berger, reading Genesis 12:1">AB</button></span
+            >
+            <p>
+              The LORD said to Abram, “Go forth from your native land and from your father’s house to the land that I will show
+              you.
+            </p>
+          </div>
+          <div class="seg">
+            <span class="num">2</span><span class="slot" id="s2"></span>
+            <p>
+              I will make of you a great nation, And I will bless you; I will make your name great, And you shall be a blessing.
+            </p>
+          </div>
+          <div class="seg">
+            <span class="num">3</span
+            ><span class="slot"
+              ><button class="circle coral" data-leads>RL<span class="badge">+2</span></button
+              ><button class="circle moss">DM</button></span
+            >
+            <p>
+              I will bless those who bless you And curse the one who curses you; And all the families of the earth Shall bless
+              themselves by you.”
+            </p>
+          </div>
+          <div class="seg">
+            <span class="num">4</span
+            ><span class="slot"
+              ><button class="circle rose">SK</button><button class="circle gold">YT</button><span class="more">+5</span></span
+            >
+            <p>Abram went forth as the LORD had commanded him, and Lot went with him.</p>
+          </div>
+          <div class="seg">
+            <span class="num">5</span><span class="slot"><button class="circle sky" data-away>EZ</button></span>
+            <p>Abram took his wife Sarai and his brother’s son Lot, and all the wealth that they had amassed.</p>
+          </div>
+        </div>
+      </div>
+      <div class="panel phone en" dir="ltr">
+        <div class="col">
+          <div class="seg">
+            <span class="num">1</span><span class="slot"><button class="circle blue">AB</button></span>
+            <p>The LORD said to Abram, “Go forth from your native land and from your father’s house.</p>
+          </div>
+          <div class="seg">
+            <span class="num">2</span><span class="slot"></span>
+            <p>I will make of you a great nation, And I will bless you.</p>
+          </div>
+          <div class="seg">
+            <span class="num">3</span
+            ><span class="slot"
+              ><button class="circle coral" data-leads>RL<span class="badge">+2</span></button
+              ><button class="circle moss">DM</button></span
+            >
+            <p>I will bless those who bless you And curse the one who curses you.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <h2>Hebrew (right to left) — circles on the right</h2>
+    <div class="row">
+      <div class="panel wide he" dir="rtl">
+        <div class="col">
+          <div class="seg">
+            <span class="num">א</span><span class="slot"><button class="circle blue">עב</button></span>
+            <p>וַיֹּאמֶר יְהֹוָה אֶל־אַבְרָם לֶךְ־לְךָ מֵאַרְצְךָ וּמִמּוֹלַדְתְּךָ וּמִבֵּית אָבִיךָ אֶל־הָאָרֶץ אֲשֶׁר אַרְאֶךָּ׃</p>
+          </div>
+          <div class="seg">
+            <span class="num">ב</span><span class="slot"></span>
+            <p>וְאֶעֶשְׂךָ לְגוֹי גָּדוֹל וַאֲבָרֶכְךָ וַאֲגַדְּלָה שְׁמֶךָ וֶהְיֵה בְּרָכָה׃</p>
+          </div>
+          <div class="seg">
+            <span class="num">ג</span
+            ><span class="slot"
+              ><button class="circle coral" data-leads>RL<span class="badge">+2</span></button
+              ><button class="circle moss">DM</button><button class="circle gold" data-away>YT</button></span
+            >
+            <p>וַאֲבָרְכָה מְבָרְכֶיךָ וּמְקַלֶּלְךָ אָאֹר וְנִבְרְכוּ בְךָ כֹּל מִשְׁפְּחֹת הָאֲדָמָה׃</p>
+          </div>
+        </div>
+      </div>
+      <div class="panel phone he" dir="rtl">
+        <div class="col">
+          <div class="seg">
+            <span class="num">א</span><span class="slot"><button class="circle blue">עב</button></span>
+            <p>וַיֹּאמֶר יְהֹוָה אֶל־אַבְרָם לֶךְ־לְךָ מֵאַרְצְךָ וּמִמּוֹלַדְתְּךָ׃</p>
+          </div>
+          <div class="seg">
+            <span class="num">ב</span
+            ><span class="slot"><button class="circle rose">SK</button><button class="circle sky">NH</button></span>
+            <p>וְאֶעֶשְׂךָ לְגוֹי גָּדוֹל וַאֲבָרֶכְךָ וַאֲגַדְּלָה שְׁמֶךָ׃</p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      // The move between verses: first, last, invert, play.
+      window.move = (to) => {
+        const c = document.getElementById("mover"),
+          a = c.getBoundingClientRect();
+        document.getElementById(to).append(c);
+        const b = c.getBoundingClientRect();
+        c.style.transition = "none";
+        c.style.translate = `${a.left - b.left}px ${a.top - b.top}px`;
+        c.getBoundingClientRect();
+        c.style.transition = "";
+        c.style.translate = "0 0";
+      };
+    </script>
+  </body>
+</html>
