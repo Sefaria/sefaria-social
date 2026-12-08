@@ -1195,6 +1195,25 @@
       "changed": []
     },
     {
+      "id": "HOST-011",
+      "area": "host",
+      "name": "SurfaceHost 1.4 pinned: a decoration slot at the start of a segment",
+      "description": "",
+      "status": "planned",
+      "spec": "072",
+      "acs": [
+        "072/AC-001",
+        "072/AC-007"
+      ],
+      "surfaces": [
+        "host-integration"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "IDENT-006",
       "area": "ident",
       "name": "Sefaria identity token verified on every API call",
@@ -1981,7 +2000,9 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-087.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-087.test.mjs"
+      ],
       "since": null,
       "changed": []
     },
@@ -3294,6 +3315,30 @@
       "tests": [
         "app/src/features/session/room-beside.test.tsx"
       ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-080",
+      "area": "sess",
+      "name": "Circles at the start of the verse, with initials and each person's colour, gliding between verses",
+      "description": "",
+      "status": "planned",
+      "spec": "072",
+      "acs": [
+        "072/AC-002",
+        "072/AC-003",
+        "072/AC-004",
+        "072/AC-005",
+        "072/AC-006"
+      ],
+      "surfaces": [
+        "presence",
+        "host-integration",
+        "session"
+      ],
+      "depends_on": {},
+      "tests": [],
       "since": null,
       "changed": []
     },
