@@ -1,0 +1,18 @@
+- id: T-001
+  title: "Enlarge a shared screen into a modal dialog with fullscreen, Escape and the call controls"
+  acs: [AC-001, AC-002, AC-003, AC-004, AC-005, AC-006, AC-007]
+  files:
+    - "app/src/features/av/Tiles.tsx"
+    - "app/src/features/av/CallPanel.tsx"
+    - "app/src/features/av/screen-stage.tsx"
+    - "app/src/features/av/screen-stage.test.tsx"
+    - "app/src/features/av/video-visibility.ts"
+    - "app/src/features/av/av.module.css"
+    - "app/src/features/av/test-media.ts"
+    - "app/src/features/shell/strings.ts"
+    - "e2e/screen-share.spec.ts"
+    - "docs/features/**"
+  depends_on: []
+  parallel: false
+  verify: ["npm run typecheck", "npm run lint", "npm test -- screen-stage Tiles"]
+  completes: [SESS-081]
