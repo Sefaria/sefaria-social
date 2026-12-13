@@ -1274,6 +1274,55 @@ export const readCalendarFeed = defineEndpoint({
   responses: { 200: { description: "text/calendar with the person's scheduled rooms.", binary: true } },
 });
 
+// ── Google Calendar (spec 077 AC-005): off unless configured; then 503 calendar.unavailable ─────────────────────────────────
+export const GoogleCalendarStatus = z.object({ connected: z.boolean(), connectedAt: Iso.nullable() });
+
+export const getGoogleCalendar = defineEndpoint({
+  operationId: "getGoogleCalendar",
+  method: "GET",
+  path: "/api/v1/calendar/google",
+  summary: "Whether the caller's Google Calendar is connected. 503 calendar.unavailable when the server is not configured.",
+  tags: ["calendar"],
+  errors: [503],
+  responses: { 200: { description: "The connection's state.", schema: GoogleCalendarStatus } },
+});
+
+export const connectGoogleCalendar = defineEndpoint({
+  operationId: "connectGoogleCalendar",
+  method: "POST",
+  path: "/api/v1/calendar/google/connect",
+  summary: "Google's consent address for the caller (calendar.events only, offline; the signed state lasts 10 minutes).",
+  tags: ["calendar"],
+  errors: [503],
+  responses: { 200: { description: "Where to send the person.", schema: z.object({ url: z.url() }) } },
+});
+
+export const disconnectGoogleCalendar = defineEndpoint({
+  operationId: "disconnectGoogleCalendar",
+  method: "DELETE",
+  path: "/api/v1/calendar/google",
+  summary: "Revoke the caller's Google token at Google and forget it and the events it made.",
+  tags: ["calendar"],
+  errors: [503],
+  responses: { 204: { description: "Disconnected (or was not connected)." } },
+});
+
+export const googleCalendarCallback = defineEndpoint({
+  operationId: "googleCalendarCallback",
+  method: "GET",
+  path: "/api/v1/calendar/google/callback",
+  summary: "Google's redirect after consent: checks the signed state, keeps the sealed token, sends the person to settings.",
+  tags: ["calendar"],
+  access: "public",
+  query: z.object({
+    state: z.string().max(1000).optional(),
+    code: z.string().max(2000).optional(),
+    error: z.string().max(200).optional(),
+  }),
+  errors: [400, 503],
+  responses: { 200: { description: "A small HTML page that returns the person to Social settings.", binary: true } },
+});
+
 export const Person = z.object({
   id: z.uuid(),
   handle: z.string(),
@@ -1677,6 +1726,10 @@ export const ENDPOINTS = [
   createCalendarFeed,
   deleteCalendarFeed,
   readCalendarFeed,
+  getGoogleCalendar,
+  connectGoogleCalendar,
+  disconnectGoogleCalendar,
+  googleCalendarCallback,
   getMe,
   listRooms,
   createRoom,

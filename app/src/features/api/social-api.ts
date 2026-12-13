@@ -69,6 +69,11 @@ export interface SocialApi {
   calendarFeed?(): Promise<{ enabled: boolean; createdAt: string | null }>;
   newCalendarFeed?(): Promise<{ url: string; createdAt: string }>;
   deleteCalendarFeed?(): Promise<void>;
+  /** Spec 077 AC-005: the viewer's Google Calendar connection; null when the server does not offer it (503). */
+  googleCalendar?(): Promise<{ connected: boolean; connectedAt: string | null } | null>;
+  /** Google's consent address for the viewer. */
+  connectGoogleCalendar?(): Promise<string>;
+  disconnectGoogleCalendar?(): Promise<void>;
   /** Spec 076: accept an invitation (joins its room) or decline it. Optional so older fakes keep working. */
   answerInvitation?(invitationId: string, answer: "accept" | "decline"): Promise<Room | null>;
   /** The live state of posted rooms, broadcasts and recordings (spec 056); public, sent without a token. */
@@ -188,6 +193,17 @@ export function createSocialApi(host: SurfaceHost): SocialApi {
     },
     async deleteCalendarFeed() {
       ok(await c.DELETE("/api/v1/calendar/feed"));
+    },
+    async googleCalendar() {
+      const r = await c.GET("/api/v1/calendar/google");
+      if (r.response.status === 503) return null;
+      return unwrap(r);
+    },
+    async connectGoogleCalendar() {
+      return unwrap(await c.POST("/api/v1/calendar/google/connect")).url;
+    },
+    async disconnectGoogleCalendar() {
+      ok(await c.DELETE("/api/v1/calendar/google"));
     },
     async answerInvitation(invitationId, answer) {
       const init = { params: { path: { invitationId } } };

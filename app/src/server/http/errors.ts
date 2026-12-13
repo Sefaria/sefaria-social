@@ -20,6 +20,8 @@ export type ErrorCode =
   | "invitation.already_accepted"
   | "schedule.not_found"
   | "calendar.feed_not_found"
+  | "calendar.unavailable"
+  | "calendar.not_connected"
   | "call.unavailable"
   | "call.removed"
   | "call.participant_not_found"
@@ -74,6 +76,8 @@ const MESSAGES: Record<ErrorCode, string> = {
   "invitation.already_accepted": "This invitation was accepted; leave the room instead.",
   "schedule.not_found": "This room has no time set.",
   "calendar.feed_not_found": "Calendar feed not found.",
+  "calendar.unavailable": "Google Calendar is not available on this server.",
+  "calendar.not_connected": "Google Calendar is not connected.",
   "call.unavailable": "Calls are not available right now.",
   "call.removed": "The room's owner removed you from this call. You can join again later.",
   "call.participant_not_found": "That person is not in this call.",

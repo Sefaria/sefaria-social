@@ -199,3 +199,50 @@ describe("spec 077: the calendar feed in settings", () => {
     expect(box.querySelector("[data-calendar-feed]")?.getAttribute("data-calendar-feed")).toBe("off");
   });
 });
+
+describe("spec 077: Google Calendar in settings", () => {
+  // @ac 077/AC-005
+  it("is absent when the server does not offer it, and connects through Google's address then disconnects", async () => {
+    const quiet = await mount(createElement(SettingsPage, { tab: "calendar" }), {
+      social: {
+        calendarFeed: vi.fn(async () => ({ enabled: false, createdAt: null })),
+        newCalendarFeed: vi.fn(),
+        deleteCalendarFeed: vi.fn(),
+        googleCalendar: vi.fn(async () => null),
+        connectGoogleCalendar: vi.fn(),
+        disconnectGoogleCalendar: vi.fn(),
+      },
+    });
+    await vi.waitFor(() => expect(quiet.button("new-calendar-feed")).not.toBeNull());
+    expect(quiet.box.querySelector("[data-google-calendar]")).toBeNull();
+    expect(quiet.box.textContent).not.toContain("Google");
+
+    let connected = false;
+    const social = {
+      googleCalendar: vi.fn(async () =>
+        connected ? { connected: true, connectedAt: "2026-12-14T10:00:00.000Z" } : { connected: false, connectedAt: null },
+      ),
+      connectGoogleCalendar: vi.fn(async () => "https://accounts.google.com/o/oauth2/v2/auth?state=s"),
+      disconnectGoogleCalendar: vi.fn(async () => undefined),
+    };
+    const { box, button } = await mount(createElement(SettingsPage, { tab: "calendar" }), { social });
+    await vi.waitFor(() => expect(button("connect-google-calendar")?.textContent).toBe("Connect Google Calendar"));
+    await act(async () => button("connect-google-calendar")!.click());
+    const go = box.querySelector<HTMLAnchorElement>("[data-action=continue-to-google]")!;
+    expect(go.getAttribute("href")).toBe("https://accounts.google.com/o/oauth2/v2/auth?state=s");
+    expect(go.getAttribute("target")).toBe("_blank");
+    expect(go.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(document.activeElement).toBe(go);
+
+    // the person consents in the other tab and comes back here
+    connected = true;
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await vi.waitFor(() =>
+      expect(box.querySelector("[data-google-calendar]")?.getAttribute("data-google-calendar")).toBe("connected"),
+    );
+    expect(box.querySelector("[data-google-calendar]")?.textContent).toContain("Connected since Dec 14, 2026.");
+    await act(async () => button("disconnect-google-calendar")!.click());
+    expect(social.disconnectGoogleCalendar.mock.calls.length).toBe(1);
+    expect(box.querySelector("[data-google-calendar]")?.getAttribute("data-google-calendar")).toBe("off");
+  });
+});

@@ -35,6 +35,7 @@ import { Route as SocialUProfileIdRouteImport } from './routes/social.u.$profile
 import { Route as ApiV1AssetsAssetIdRouteImport } from './routes/api/v1/assets.$assetId'
 import { Route as ApiV1BroadcastsBroadcastIdRouteImport } from './routes/api/v1/broadcasts.$broadcastId'
 import { Route as ApiV1CalendarFeedRouteImport } from './routes/api/v1/calendar.feed'
+import { Route as ApiV1CalendarGoogleRouteImport } from './routes/api/v1/calendar.google'
 import { Route as ApiV1ClaudeAssetsAssetIdRouteImport } from './routes/api/v1/claude-assets.$assetId'
 import { Route as ApiV1ClaudeAssetsImportRouteImport } from './routes/api/v1/claude-assets.import'
 import { Route as ApiV1InternalUserDeletedRouteImport } from './routes/api/v1/internal.user-deleted'
@@ -54,6 +55,8 @@ import { Route as ApiV1AssetsAssetIdTranscriptRouteImport } from './routes/api/v
 import { Route as ApiV1BroadcastsBroadcastIdEndRouteImport } from './routes/api/v1/broadcasts.$broadcastId.end'
 import { Route as ApiV1BroadcastsBroadcastIdTicketRouteImport } from './routes/api/v1/broadcasts.$broadcastId.ticket'
 import { Route as ApiV1CalendarFeedTokenRouteImport } from './routes/api/v1/calendar.feed.$token'
+import { Route as ApiV1CalendarGoogleCallbackRouteImport } from './routes/api/v1/calendar.google.callback'
+import { Route as ApiV1CalendarGoogleConnectRouteImport } from './routes/api/v1/calendar.google.connect'
 import { Route as ApiV1ClaudeAssetsAssetIdPublishRouteImport } from './routes/api/v1/claude-assets.$assetId.publish'
 import { Route as ApiV1ClaudeAssetsAssetIdUnpublishRouteImport } from './routes/api/v1/claude-assets.$assetId.unpublish'
 import { Route as ApiV1ClaudeAssetsContentVersionIdRouteImport } from './routes/api/v1/claude-assets.content.$versionId'
@@ -221,6 +224,11 @@ const ApiV1CalendarFeedRoute = ApiV1CalendarFeedRouteImport.update({
   path: '/api/v1/calendar/feed',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1CalendarGoogleRoute = ApiV1CalendarGoogleRouteImport.update({
+  id: '/api/v1/calendar/google',
+  path: '/api/v1/calendar/google',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1ClaudeAssetsAssetIdRoute =
   ApiV1ClaudeAssetsAssetIdRouteImport.update({
     id: '/$assetId',
@@ -323,6 +331,18 @@ const ApiV1CalendarFeedTokenRoute = ApiV1CalendarFeedTokenRouteImport.update({
   path: '/$token',
   getParentRoute: () => ApiV1CalendarFeedRoute,
 } as any)
+const ApiV1CalendarGoogleCallbackRoute =
+  ApiV1CalendarGoogleCallbackRouteImport.update({
+    id: '/callback',
+    path: '/callback',
+    getParentRoute: () => ApiV1CalendarGoogleRoute,
+  } as any)
+const ApiV1CalendarGoogleConnectRoute =
+  ApiV1CalendarGoogleConnectRouteImport.update({
+    id: '/connect',
+    path: '/connect',
+    getParentRoute: () => ApiV1CalendarGoogleRoute,
+  } as any)
 const ApiV1ClaudeAssetsAssetIdPublishRoute =
   ApiV1ClaudeAssetsAssetIdPublishRouteImport.update({
     id: '/publish',
@@ -553,6 +573,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/assets/$assetId': typeof ApiV1AssetsAssetIdRouteWithChildren
   '/api/v1/broadcasts/$broadcastId': typeof ApiV1BroadcastsBroadcastIdRouteWithChildren
   '/api/v1/calendar/feed': typeof ApiV1CalendarFeedRouteWithChildren
+  '/api/v1/calendar/google': typeof ApiV1CalendarGoogleRouteWithChildren
   '/api/v1/claude-assets/$assetId': typeof ApiV1ClaudeAssetsAssetIdRouteWithChildren
   '/api/v1/claude-assets/import': typeof ApiV1ClaudeAssetsImportRoute
   '/api/v1/internal/user-deleted': typeof ApiV1InternalUserDeletedRoute
@@ -572,6 +593,8 @@ export interface FileRoutesByFullPath {
   '/api/v1/broadcasts/$broadcastId/end': typeof ApiV1BroadcastsBroadcastIdEndRoute
   '/api/v1/broadcasts/$broadcastId/ticket': typeof ApiV1BroadcastsBroadcastIdTicketRoute
   '/api/v1/calendar/feed/$token': typeof ApiV1CalendarFeedTokenRoute
+  '/api/v1/calendar/google/callback': typeof ApiV1CalendarGoogleCallbackRoute
+  '/api/v1/calendar/google/connect': typeof ApiV1CalendarGoogleConnectRoute
   '/api/v1/claude-assets/$assetId/publish': typeof ApiV1ClaudeAssetsAssetIdPublishRoute
   '/api/v1/claude-assets/$assetId/unpublish': typeof ApiV1ClaudeAssetsAssetIdUnpublishRoute
   '/api/v1/claude-assets/content/$versionId': typeof ApiV1ClaudeAssetsContentVersionIdRouteWithChildren
@@ -635,6 +658,7 @@ export interface FileRoutesByTo {
   '/api/v1/assets/$assetId': typeof ApiV1AssetsAssetIdRouteWithChildren
   '/api/v1/broadcasts/$broadcastId': typeof ApiV1BroadcastsBroadcastIdRouteWithChildren
   '/api/v1/calendar/feed': typeof ApiV1CalendarFeedRouteWithChildren
+  '/api/v1/calendar/google': typeof ApiV1CalendarGoogleRouteWithChildren
   '/api/v1/claude-assets/$assetId': typeof ApiV1ClaudeAssetsAssetIdRouteWithChildren
   '/api/v1/claude-assets/import': typeof ApiV1ClaudeAssetsImportRoute
   '/api/v1/internal/user-deleted': typeof ApiV1InternalUserDeletedRoute
@@ -654,6 +678,8 @@ export interface FileRoutesByTo {
   '/api/v1/broadcasts/$broadcastId/end': typeof ApiV1BroadcastsBroadcastIdEndRoute
   '/api/v1/broadcasts/$broadcastId/ticket': typeof ApiV1BroadcastsBroadcastIdTicketRoute
   '/api/v1/calendar/feed/$token': typeof ApiV1CalendarFeedTokenRoute
+  '/api/v1/calendar/google/callback': typeof ApiV1CalendarGoogleCallbackRoute
+  '/api/v1/calendar/google/connect': typeof ApiV1CalendarGoogleConnectRoute
   '/api/v1/claude-assets/$assetId/publish': typeof ApiV1ClaudeAssetsAssetIdPublishRoute
   '/api/v1/claude-assets/$assetId/unpublish': typeof ApiV1ClaudeAssetsAssetIdUnpublishRoute
   '/api/v1/claude-assets/content/$versionId': typeof ApiV1ClaudeAssetsContentVersionIdRouteWithChildren
@@ -718,6 +744,7 @@ export interface FileRoutesById {
   '/api/v1/assets/$assetId': typeof ApiV1AssetsAssetIdRouteWithChildren
   '/api/v1/broadcasts/$broadcastId': typeof ApiV1BroadcastsBroadcastIdRouteWithChildren
   '/api/v1/calendar/feed': typeof ApiV1CalendarFeedRouteWithChildren
+  '/api/v1/calendar/google': typeof ApiV1CalendarGoogleRouteWithChildren
   '/api/v1/claude-assets/$assetId': typeof ApiV1ClaudeAssetsAssetIdRouteWithChildren
   '/api/v1/claude-assets/import': typeof ApiV1ClaudeAssetsImportRoute
   '/api/v1/internal/user-deleted': typeof ApiV1InternalUserDeletedRoute
@@ -737,6 +764,8 @@ export interface FileRoutesById {
   '/api/v1/broadcasts/$broadcastId/end': typeof ApiV1BroadcastsBroadcastIdEndRoute
   '/api/v1/broadcasts/$broadcastId/ticket': typeof ApiV1BroadcastsBroadcastIdTicketRoute
   '/api/v1/calendar/feed/$token': typeof ApiV1CalendarFeedTokenRoute
+  '/api/v1/calendar/google/callback': typeof ApiV1CalendarGoogleCallbackRoute
+  '/api/v1/calendar/google/connect': typeof ApiV1CalendarGoogleConnectRoute
   '/api/v1/claude-assets/$assetId/publish': typeof ApiV1ClaudeAssetsAssetIdPublishRoute
   '/api/v1/claude-assets/$assetId/unpublish': typeof ApiV1ClaudeAssetsAssetIdUnpublishRoute
   '/api/v1/claude-assets/content/$versionId': typeof ApiV1ClaudeAssetsContentVersionIdRouteWithChildren
@@ -802,6 +831,7 @@ export interface FileRouteTypes {
     | '/api/v1/assets/$assetId'
     | '/api/v1/broadcasts/$broadcastId'
     | '/api/v1/calendar/feed'
+    | '/api/v1/calendar/google'
     | '/api/v1/claude-assets/$assetId'
     | '/api/v1/claude-assets/import'
     | '/api/v1/internal/user-deleted'
@@ -821,6 +851,8 @@ export interface FileRouteTypes {
     | '/api/v1/broadcasts/$broadcastId/end'
     | '/api/v1/broadcasts/$broadcastId/ticket'
     | '/api/v1/calendar/feed/$token'
+    | '/api/v1/calendar/google/callback'
+    | '/api/v1/calendar/google/connect'
     | '/api/v1/claude-assets/$assetId/publish'
     | '/api/v1/claude-assets/$assetId/unpublish'
     | '/api/v1/claude-assets/content/$versionId'
@@ -884,6 +916,7 @@ export interface FileRouteTypes {
     | '/api/v1/assets/$assetId'
     | '/api/v1/broadcasts/$broadcastId'
     | '/api/v1/calendar/feed'
+    | '/api/v1/calendar/google'
     | '/api/v1/claude-assets/$assetId'
     | '/api/v1/claude-assets/import'
     | '/api/v1/internal/user-deleted'
@@ -903,6 +936,8 @@ export interface FileRouteTypes {
     | '/api/v1/broadcasts/$broadcastId/end'
     | '/api/v1/broadcasts/$broadcastId/ticket'
     | '/api/v1/calendar/feed/$token'
+    | '/api/v1/calendar/google/callback'
+    | '/api/v1/calendar/google/connect'
     | '/api/v1/claude-assets/$assetId/publish'
     | '/api/v1/claude-assets/$assetId/unpublish'
     | '/api/v1/claude-assets/content/$versionId'
@@ -966,6 +1001,7 @@ export interface FileRouteTypes {
     | '/api/v1/assets/$assetId'
     | '/api/v1/broadcasts/$broadcastId'
     | '/api/v1/calendar/feed'
+    | '/api/v1/calendar/google'
     | '/api/v1/claude-assets/$assetId'
     | '/api/v1/claude-assets/import'
     | '/api/v1/internal/user-deleted'
@@ -985,6 +1021,8 @@ export interface FileRouteTypes {
     | '/api/v1/broadcasts/$broadcastId/end'
     | '/api/v1/broadcasts/$broadcastId/ticket'
     | '/api/v1/calendar/feed/$token'
+    | '/api/v1/calendar/google/callback'
+    | '/api/v1/calendar/google/connect'
     | '/api/v1/claude-assets/$assetId/publish'
     | '/api/v1/claude-assets/$assetId/unpublish'
     | '/api/v1/claude-assets/content/$versionId'
@@ -1049,6 +1087,7 @@ export interface RootRouteChildren {
   ApiV1AssetsAssetIdRoute: typeof ApiV1AssetsAssetIdRouteWithChildren
   ApiV1BroadcastsBroadcastIdRoute: typeof ApiV1BroadcastsBroadcastIdRouteWithChildren
   ApiV1CalendarFeedRoute: typeof ApiV1CalendarFeedRouteWithChildren
+  ApiV1CalendarGoogleRoute: typeof ApiV1CalendarGoogleRouteWithChildren
   ApiV1InternalUserDeletedRoute: typeof ApiV1InternalUserDeletedRoute
   ApiV1RecordingsRecordingIdRoute: typeof ApiV1RecordingsRecordingIdRouteWithChildren
   ApiV1RepliesReplyIdRoute: typeof ApiV1RepliesReplyIdRoute
@@ -1242,6 +1281,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1CalendarFeedRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/calendar/google': {
+      id: '/api/v1/calendar/google'
+      path: '/api/v1/calendar/google'
+      fullPath: '/api/v1/calendar/google'
+      preLoaderRoute: typeof ApiV1CalendarGoogleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/claude-assets/$assetId': {
       id: '/api/v1/claude-assets/$assetId'
       path: '/$assetId'
@@ -1374,6 +1420,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/v1/calendar/feed/$token'
       preLoaderRoute: typeof ApiV1CalendarFeedTokenRouteImport
       parentRoute: typeof ApiV1CalendarFeedRoute
+    }
+    '/api/v1/calendar/google/callback': {
+      id: '/api/v1/calendar/google/callback'
+      path: '/callback'
+      fullPath: '/api/v1/calendar/google/callback'
+      preLoaderRoute: typeof ApiV1CalendarGoogleCallbackRouteImport
+      parentRoute: typeof ApiV1CalendarGoogleRoute
+    }
+    '/api/v1/calendar/google/connect': {
+      id: '/api/v1/calendar/google/connect'
+      path: '/connect'
+      fullPath: '/api/v1/calendar/google/connect'
+      preLoaderRoute: typeof ApiV1CalendarGoogleConnectRouteImport
+      parentRoute: typeof ApiV1CalendarGoogleRoute
     }
     '/api/v1/claude-assets/$assetId/publish': {
       id: '/api/v1/claude-assets/$assetId/publish'
@@ -1891,6 +1951,19 @@ const ApiV1CalendarFeedRouteChildren: ApiV1CalendarFeedRouteChildren = {
 const ApiV1CalendarFeedRouteWithChildren =
   ApiV1CalendarFeedRoute._addFileChildren(ApiV1CalendarFeedRouteChildren)
 
+interface ApiV1CalendarGoogleRouteChildren {
+  ApiV1CalendarGoogleCallbackRoute: typeof ApiV1CalendarGoogleCallbackRoute
+  ApiV1CalendarGoogleConnectRoute: typeof ApiV1CalendarGoogleConnectRoute
+}
+
+const ApiV1CalendarGoogleRouteChildren: ApiV1CalendarGoogleRouteChildren = {
+  ApiV1CalendarGoogleCallbackRoute: ApiV1CalendarGoogleCallbackRoute,
+  ApiV1CalendarGoogleConnectRoute: ApiV1CalendarGoogleConnectRoute,
+}
+
+const ApiV1CalendarGoogleRouteWithChildren =
+  ApiV1CalendarGoogleRoute._addFileChildren(ApiV1CalendarGoogleRouteChildren)
+
 interface ApiV1RecordingsRecordingIdMediaRouteChildren {
   ApiV1RecordingsRecordingIdMediaSeqRoute: typeof ApiV1RecordingsRecordingIdMediaSeqRoute
 }
@@ -1953,6 +2026,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1AssetsAssetIdRoute: ApiV1AssetsAssetIdRouteWithChildren,
   ApiV1BroadcastsBroadcastIdRoute: ApiV1BroadcastsBroadcastIdRouteWithChildren,
   ApiV1CalendarFeedRoute: ApiV1CalendarFeedRouteWithChildren,
+  ApiV1CalendarGoogleRoute: ApiV1CalendarGoogleRouteWithChildren,
   ApiV1InternalUserDeletedRoute: ApiV1InternalUserDeletedRoute,
   ApiV1RecordingsRecordingIdRoute: ApiV1RecordingsRecordingIdRouteWithChildren,
   ApiV1RepliesReplyIdRoute: ApiV1RepliesReplyIdRoute,

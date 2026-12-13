@@ -11,6 +11,7 @@ import { getConfig } from "../config";
 import { getDb, type Db } from "../db/client";
 import { calendarFeeds, roomMembers, rooms } from "../db/schema";
 import { ApiError } from "../http/errors";
+import { syncRoomEvent } from "./google-calendar";
 import { membership, toDto, type RoomDto } from "./rooms";
 
 export const MIN_MINUTES = 15;
@@ -29,7 +30,7 @@ export async function setSchedule(
 ): Promise<RoomDto> {
   const startsAt = new Date(input.startsAt);
   if (Number.isNaN(startsAt.getTime())) throw new ApiError(400, "request.invalid");
-  return db.transaction(async (tx) => {
+  const room = await db.transaction(async (tx) => {
     const m = await membership(tx, identity, roomId);
     if (m.role !== "owner") throw new ApiError(403, "room.forbidden");
     await tx
@@ -44,11 +45,21 @@ export async function setSchedule(
       .where(eq(rooms.id, roomId));
     return toDto(await membership(tx, identity, roomId));
   });
+  afterAnswer(roomId, identity.userId, db);
+  return room;
+}
+
+/**
+ * Spec 077 AC-006: keep the owner's Google event in step, once the change is committed and without holding up the answer.
+ * syncRoomEvent never throws; a failure is logged by kind and the next change tries again.
+ */
+function afterAnswer(roomId: string, ownerUserId: number, db: Db): void {
+  setTimeout(() => void syncRoomEvent(roomId, ownerUserId, roomLink(roomId), db), 0);
 }
 
 /** Spec 077 AC-001: the owner cancels the room's time (it stays, marked cancelled, until a new one is set). */
 export async function cancelSchedule(identity: Identity, roomId: string, db: Db = getDb()): Promise<RoomDto> {
-  return db.transaction(async (tx) => {
+  const room = await db.transaction(async (tx) => {
     const m = await membership(tx, identity, roomId);
     if (m.role !== "owner") throw new ApiError(403, "room.forbidden");
     if (!m.startsAt) throw new ApiError(404, "schedule.not_found");
@@ -63,6 +74,8 @@ export async function cancelSchedule(identity: Identity, roomId: string, db: Db 
         .where(eq(rooms.id, roomId));
     return toDto(await membership(tx, identity, roomId));
   });
+  afterAnswer(roomId, identity.userId, db);
+  return room;
 }
 
 type Scheduled = {

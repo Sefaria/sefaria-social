@@ -53,6 +53,7 @@ describe("spec 007: API contract", () => {
     );
     expect(ops.sort()).toEqual([
       "DELETE /api/v1/calendar/feed deleteCalendarFeed secured",
+      "DELETE /api/v1/calendar/google disconnectGoogleCalendar secured",
       "DELETE /api/v1/claude-assets/{assetId} deleteClaudeAsset secured",
       "DELETE /api/v1/posts/{postId} deletePost secured",
       "DELETE /api/v1/posts/{postId}/reaction removeReaction secured",
@@ -73,6 +74,8 @@ describe("spec 007: API contract", () => {
       "GET /api/v1/broadcasts/{broadcastId} getBroadcast secured",
       "GET /api/v1/calendar/feed getCalendarFeed secured",
       "GET /api/v1/calendar/feed/{token} readCalendarFeed public",
+      "GET /api/v1/calendar/google getGoogleCalendar secured",
+      "GET /api/v1/calendar/google/callback googleCalendarCallback public",
       "GET /api/v1/claude-assets listMyClaudeAssets secured",
       "GET /api/v1/claude-assets/content/{versionId} getClaudeAssetContent public",
       "GET /api/v1/claude-assets/content/{versionId}/shiur/{grant} getClaudeAssetShiurContent public",
@@ -108,6 +111,7 @@ describe("spec 007: API contract", () => {
       "POST /api/v1/broadcasts/{broadcastId}/end endBroadcast secured",
       "POST /api/v1/broadcasts/{broadcastId}/ticket getBroadcastTicket secured",
       "POST /api/v1/calendar/feed createCalendarFeed secured",
+      "POST /api/v1/calendar/google/connect connectGoogleCalendar secured",
       "POST /api/v1/claude-assets saveClaudeAsset secured",
       "POST /api/v1/claude-assets/import importClaudeAsset secured",
       "POST /api/v1/claude-assets/{assetId}/publish publishClaudeAsset secured",

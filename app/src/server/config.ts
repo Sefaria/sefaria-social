@@ -59,6 +59,26 @@ const Env = z.object({
   INVITE_EMAIL_FROM: z.preprocess(emptyIsUnset, z.string().min(3).default("Sefaria <invitations@sefaria.org>")),
   /** Spec 059: where a room's link in an email points: <ROOM_LINK_ORIGIN>/social/r/<roomId>. */
   ROOM_LINK_ORIGIN: z.preprocess(emptyIsUnset, z.url().default("https://www.sefaria.org")),
+  /**
+   * Spec 077 AC-005: Google Calendar. All four set turns it on; any missing leaves it off (the default). The client id and
+   * secret come from the owner's Google Cloud OAuth client; the redirect URI is this server's
+   * /api/v1/calendar/google/callback as registered there; the token key is 32 random bytes, base64, that seal stored tokens.
+   */
+  GOOGLE_CALENDAR_CLIENT_ID: z.preprocess(emptyIsUnset, z.string().min(1).optional()),
+  GOOGLE_CALENDAR_CLIENT_SECRET: z.preprocess(emptyIsUnset, z.string().min(1).optional()),
+  GOOGLE_CALENDAR_REDIRECT_URI: z.preprocess(emptyIsUnset, z.url({ protocol: /^https?$/ }).optional()),
+  GOOGLE_CALENDAR_TOKEN_KEY: z.preprocess(
+    emptyIsUnset,
+    z
+      .string()
+      .refine((v) => Buffer.from(v, "base64").length === 32, "must be 32 bytes, base64")
+      .optional(),
+  ),
+  /** Google's endpoints; overridden only by tests, which point them at a fake Google. */
+  GOOGLE_OAUTH_AUTH_URL: z.preprocess(emptyIsUnset, z.url().default("https://accounts.google.com/o/oauth2/v2/auth")),
+  GOOGLE_OAUTH_TOKEN_URL: z.preprocess(emptyIsUnset, z.url().default("https://oauth2.googleapis.com/token")),
+  GOOGLE_OAUTH_REVOKE_URL: z.preprocess(emptyIsUnset, z.url().default("https://oauth2.googleapis.com/revoke")),
+  GOOGLE_CALENDAR_API_URL: z.preprocess(emptyIsUnset, z.url().default("https://www.googleapis.com/calendar/v3")),
   /** Spec 077: where a calendar event's room link points: <CALENDAR_LINK_ORIGIN>/social/r/<roomId>. */
   CALENDAR_LINK_ORIGIN: z.preprocess(emptyIsUnset, z.url({ protocol: /^https?$/ }).default("https://www.sefaria.org")),
   /** Spec 060: the Sefaria API that checks and expands refs (`POST <origin>/api/refs/expand`). */

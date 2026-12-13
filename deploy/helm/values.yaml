@@ -119,6 +119,15 @@ configMap:
     ROOM_LINK_ORIGIN: https://www.sefaria.org
     # Spec 077: where a calendar event's room link points (.ics files and the calendar feed).
     CALENDAR_LINK_ORIGIN: https://www.sefaria.org
+    # Spec 077: Google Calendar is off until the owner sets the client id, the redirect URI and the two secrets below (setup
+    # checklist). The redirect URI is this server's /api/v1/calendar/google/callback, as registered with Google.
+    GOOGLE_CALENDAR_CLIENT_ID: ""
+    GOOGLE_CALENDAR_REDIRECT_URI: ""
+    # Google's endpoints; only tests change them.
+    GOOGLE_OAUTH_AUTH_URL: https://accounts.google.com/o/oauth2/v2/auth
+    GOOGLE_OAUTH_TOKEN_URL: https://oauth2.googleapis.com/token
+    GOOGLE_OAUTH_REVOKE_URL: https://oauth2.googleapis.com/revoke
+    GOOGLE_CALENDAR_API_URL: https://www.googleapis.com/calendar/v3
     # Claude assets (specs 060-061): Sefaria's ref expansion, the file size and daily limits, and the content origin (a
     # registrable domain of its own; empty until the owner picks one, see the setup checklist). The CDN list is off by default.
     SEFARIA_API_ORIGIN: https://www.sefaria.org
@@ -186,6 +195,23 @@ env:
     valueFrom: { configMapKeyRef: { name: sefaria-social-config, key: ROOM_LINK_ORIGIN } }
   - name: CALENDAR_LINK_ORIGIN
     valueFrom: { configMapKeyRef: { name: sefaria-social-config, key: CALENDAR_LINK_ORIGIN } }
+  - name: GOOGLE_CALENDAR_CLIENT_ID
+    valueFrom: { configMapKeyRef: { name: sefaria-social-config, key: GOOGLE_CALENDAR_CLIENT_ID } }
+  - name: GOOGLE_CALENDAR_REDIRECT_URI
+    valueFrom: { configMapKeyRef: { name: sefaria-social-config, key: GOOGLE_CALENDAR_REDIRECT_URI } }
+  - name: GOOGLE_OAUTH_AUTH_URL
+    valueFrom: { configMapKeyRef: { name: sefaria-social-config, key: GOOGLE_OAUTH_AUTH_URL } }
+  - name: GOOGLE_OAUTH_TOKEN_URL
+    valueFrom: { configMapKeyRef: { name: sefaria-social-config, key: GOOGLE_OAUTH_TOKEN_URL } }
+  - name: GOOGLE_OAUTH_REVOKE_URL
+    valueFrom: { configMapKeyRef: { name: sefaria-social-config, key: GOOGLE_OAUTH_REVOKE_URL } }
+  - name: GOOGLE_CALENDAR_API_URL
+    valueFrom: { configMapKeyRef: { name: sefaria-social-config, key: GOOGLE_CALENDAR_API_URL } }
+  # Optional until the owner adds them (setup checklist): without both, Google Calendar stays off.
+  - name: GOOGLE_CALENDAR_CLIENT_SECRET
+    valueFrom: { secretKeyRef: { name: sefaria-social-secrets, key: GOOGLE_CALENDAR_CLIENT_SECRET, optional: true } }
+  - name: GOOGLE_CALENDAR_TOKEN_KEY
+    valueFrom: { secretKeyRef: { name: sefaria-social-secrets, key: GOOGLE_CALENDAR_TOKEN_KEY, optional: true } }
   # Optional until the owner adds them (setup checklist): without RESEND_API_KEY inviting by email is unavailable; without
   # SEFARIA_LOOKUP_SECRET every invited address is emailed, never looked up.
   - name: RESEND_API_KEY

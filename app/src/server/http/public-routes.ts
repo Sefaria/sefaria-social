@@ -34,4 +34,7 @@ export const PUBLIC_ENDPOINTS: ReadonlySet<string> = new Set([
   // 256-bit random secret (only its SHA-256 is stored). The answer lists the person's scheduled rooms' titles, times and links
   // and nothing about anyone else; a new address or turning the feed off makes the old one 404 at once.
   "GET /api/v1/calendar/feed/{token}",
+  // Google's redirect after consent (spec 077 AC-005): the browser arrives from Google without a Social token. The signed,
+  // 10-minute state names the user; a forged, altered or expired state is refused before anything is stored.
+  "GET /api/v1/calendar/google/callback",
 ]);

@@ -313,18 +313,23 @@
       "id": "API-083",
       "area": "api",
       "name": "Schedule a room, add it to a calendar, and keep the owner's Google Calendar in step",
-      "description": "",
-      "status": "planned",
+      "description": "Google Calendar for a room's owner, off unless GOOGLE_CALENDAR_CLIENT_ID/_CLIENT_SECRET/_REDIRECT_URI/_TOKEN_KEY are set (503 calendar.unavailable otherwise): GET/DELETE /api/v1/calendar/google, POST /api/v1/calendar/google/connect (calendar.events scope only, offline, signed 10-minute state), the public GET /api/v1/calendar/google/callback; the refresh token sealed with AES-256-GCM; disconnect revokes it. After a schedule change is answered, the owner's event is inserted, patched or deleted (stable event id per room); failures logged by kind only.",
+      "status": "built",
       "spec": "077",
-      "acs": [],
+      "acs": [
+        "077/AC-005",
+        "077/AC-006"
+      ],
       "surfaces": [
         "room-lobby",
         "settings",
         "api"
       ],
       "depends_on": {},
-      "tests": [],
-      "since": null,
+      "tests": [
+        "app/src/api.google-calendar.int.test.ts"
+      ],
+      "since": "2026-12-14",
       "changed": []
     },
     {
