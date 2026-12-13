@@ -75,6 +75,13 @@ async function replay(page: Page, recordingId: string) {
 }
 
 test.describe("spec 078: a recorded session becomes a shiur anyone can replay", () => {
+  test.beforeEach(({ browserName }, info) => {
+    test.skip(
+      info.project.name !== "desktop" || browserName !== "chromium",
+      "one browser records, as in recording.spec.ts; the profile list and Share are covered by unit tests on every size",
+    );
+  });
+
   // @feature SHIUR-014 A recorded session becomes a shiur that its recorder finds on their profile, shares by link, and anyone replays
   // @ac 078/AC-001
   // @ac 078/AC-004
