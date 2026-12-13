@@ -41,7 +41,7 @@ beforeEach(() => {
   Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
   Object.defineProperty(document, "fullscreenElement", { get: () => fullscreen, configurable: true });
   Element.prototype.requestFullscreen = async function (this: Element) {
-    fullscreen = this;
+    fullscreen = this as Element;
     document.dispatchEvent(new Event("fullscreenchange"));
   };
   document.exitFullscreen = async () => {
