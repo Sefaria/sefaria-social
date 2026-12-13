@@ -5,7 +5,7 @@
   "approved": false,
   "spec_sha": "sha256:dda99bf1075be5b5b6c962e3d1d76c96700c9384fb6544283748b8f4bf4a0fc9",
   "feature_sha": "sha256:9cba669e37a96944acf2d7a0839beb0fb9b414df858414d0dcb8a8b9ac8889ca",
-  "tasks_sha": "sha256:17313101b0ed187d2deeb71faa69aeace6e0ba0479125bdbb3c13e0123ece460",
+  "tasks_sha": "sha256:0435e21cc73df3ed8670b5bd2507c8bf1c4e7cbb639f9428434c9815c44097a2",
   "risk": "high",
   "features": [
     "ROOM-058",
@@ -40,7 +40,7 @@
         "app/src/server/http/public-routes.ts",
         "app/src/server/http/errors.ts",
         "app/src/routes/api/v1/rooms.$roomId.schedule.ts",
-        "app/src/routes/api/v1/rooms.$roomId.calendar[.]ics.ts",
+        "app/src/routes/api/v1/rooms.$roomId.calendar*.ts",
         "app/src/routes/api/v1/calendar.*",
         "app/src/routeTree.gen.ts",
         "packages/api-client/openapi.json",

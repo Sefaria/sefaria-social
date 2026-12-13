@@ -18,7 +18,7 @@
     - "app/src/server/http/public-routes.ts"
     - "app/src/server/http/errors.ts"
     - "app/src/routes/api/v1/rooms.$roomId.schedule.ts"
-    - "app/src/routes/api/v1/rooms.$roomId.calendar[.]ics.ts"
+    - "app/src/routes/api/v1/rooms.$roomId.calendar*.ts"
     - "app/src/routes/api/v1/calendar.*"
     - "app/src/routeTree.gen.ts"
     - "packages/api-client/openapi.json"
