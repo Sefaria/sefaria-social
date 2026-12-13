@@ -922,6 +922,32 @@
       "changed": []
     },
     {
+      "id": "FEED-081",
+      "area": "feed",
+      "name": "Replies come back to feed post cards, behind an on/off switch",
+      "description": "",
+      "status": "planned",
+      "spec": "073",
+      "acs": [
+        "073/AC-001",
+        "073/AC-002",
+        "073/AC-003",
+        "073/AC-004",
+        "073/AC-005",
+        "073/AC-006"
+      ],
+      "surfaces": [
+        "feed",
+        "post",
+        "profile",
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "HOST-000",
       "area": "host",
       "name": "Social page shows the surface name and contract version",
@@ -1981,7 +2007,9 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-087.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-087.test.mjs"
+      ],
       "since": null,
       "changed": []
     },
