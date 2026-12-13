@@ -133,6 +133,7 @@ async function startFakeGoogle(): Promise<FakeGoogle> {
 
 // ── The tests ────────────────────────────────────────────────────────────────────────────────────────────
 const CALLBACK = "/api/v1/calendar/google/callback";
+const CONNECT = "/api/v1/calendar/google/connect";
 const KEYS = [
   "GOOGLE_CALENDAR_CLIENT_ID",
   "GOOGLE_CALENDAR_CLIENT_SECRET",
@@ -271,6 +272,7 @@ describe("spec 077: Google Calendar for a room's owner", () => {
 
   // @ac 077/AC-005
   it("refuses an expired state and a grant without the calendar.events scope", async () => {
+    expect(served("POST", CONNECT), `POST ${CONNECT} is served`).toBeTypeOf("function");
     configure(true);
     const h = await load();
     const userId = nextUser++;
@@ -290,6 +292,7 @@ describe("spec 077: Google Calendar for a room's owner", () => {
 
   // @ac 077/AC-006
   it("creates, moves and deletes the owner's event after answering; a failing Google never fails the change", async () => {
+    expect(served("POST", CONNECT), `POST ${CONNECT} is served`).toBeTypeOf("function");
     configure(true);
     const h = await load();
     const owner = { id: nextUser++, token: "" };
