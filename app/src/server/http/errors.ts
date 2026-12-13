@@ -18,6 +18,8 @@ export type ErrorCode =
   | "room.owner_cannot_leave"
   | "invitation.not_found"
   | "invitation.already_accepted"
+  | "schedule.not_found"
+  | "calendar.feed_not_found"
   | "call.unavailable"
   | "call.removed"
   | "call.participant_not_found"
@@ -70,6 +72,8 @@ const MESSAGES: Record<ErrorCode, string> = {
   "room.owner_cannot_leave": "The owner cannot leave their own room; delete it instead.",
   "invitation.not_found": "Invitation not found.",
   "invitation.already_accepted": "This invitation was accepted; leave the room instead.",
+  "schedule.not_found": "This room has no time set.",
+  "calendar.feed_not_found": "Calendar feed not found.",
   "call.unavailable": "Calls are not available right now.",
   "call.removed": "The room's owner removed you from this call. You can join again later.",
   "call.participant_not_found": "That person is not in this call.",

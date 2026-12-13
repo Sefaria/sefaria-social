@@ -45,6 +45,8 @@ describe("spec 006: protect by default", () => {
       "GET /api/v1/claude-assets/ref/{ref}",
       "GET /api/v1/profiles/{profileId}/claude-assets",
       "GET /api/v1/shiurim/{shiurId}",
+      // spec 077: a person's calendar feed; the 256-bit secret in the address stands in for a token
+      "GET /api/v1/calendar/feed/{token}",
     ]);
   });
 

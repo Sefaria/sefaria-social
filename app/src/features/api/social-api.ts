@@ -65,6 +65,10 @@ export interface SocialApi {
   follow(profileId: string, on: boolean): Promise<{ following: boolean; followers: number }>;
   notifications(): Promise<NotificationList>;
   readNotifications(): Promise<void>;
+  /** Spec 077: the viewer's calendar feed: whether it is on; a new address (its path under the API); off. */
+  calendarFeed?(): Promise<{ enabled: boolean; createdAt: string | null }>;
+  newCalendarFeed?(): Promise<{ url: string; createdAt: string }>;
+  deleteCalendarFeed?(): Promise<void>;
   /** Spec 076: accept an invitation (joins its room) or decline it. Optional so older fakes keep working. */
   answerInvitation?(invitationId: string, answer: "accept" | "decline"): Promise<Room | null>;
   /** The live state of posted rooms, broadcasts and recordings (spec 056); public, sent without a token. */
@@ -174,6 +178,16 @@ export function createSocialApi(host: SurfaceHost): SocialApi {
     },
     async readNotifications() {
       ok(await c.POST("/api/v1/notifications/read"));
+    },
+    async calendarFeed() {
+      return unwrap(await c.GET("/api/v1/calendar/feed"));
+    },
+    async newCalendarFeed() {
+      const made = unwrap(await c.POST("/api/v1/calendar/feed"));
+      return { url: new URL(made.path, host.config.apiOrigin).toString(), createdAt: made.createdAt };
+    },
+    async deleteCalendarFeed() {
+      ok(await c.DELETE("/api/v1/calendar/feed"));
     },
     async answerInvitation(invitationId, answer) {
       const init = { params: { path: { invitationId } } };

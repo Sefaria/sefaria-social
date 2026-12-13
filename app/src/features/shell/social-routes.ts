@@ -30,7 +30,7 @@ export function requireId(value: string): void {
 /** R7: a page without search parameters drops whatever arrives. */
 export const validateNoSearch = (_raw: Record<string, unknown>): Record<string, never> => ({});
 
-export const SETTINGS_TABS = ["profile", "notifications"] as const;
+export const SETTINGS_TABS = ["profile", "notifications", "calendar"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 const settingsSearchSchema = z.object({ tab: z.enum(SETTINGS_TABS).optional() });
 export type SettingsSearch = z.infer<typeof settingsSearchSchema>;

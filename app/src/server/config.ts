@@ -59,6 +59,8 @@ const Env = z.object({
   INVITE_EMAIL_FROM: z.preprocess(emptyIsUnset, z.string().min(3).default("Sefaria <invitations@sefaria.org>")),
   /** Spec 059: where a room's link in an email points: <ROOM_LINK_ORIGIN>/social/r/<roomId>. */
   ROOM_LINK_ORIGIN: z.preprocess(emptyIsUnset, z.url().default("https://www.sefaria.org")),
+  /** Spec 077: where a calendar event's room link points: <CALENDAR_LINK_ORIGIN>/social/r/<roomId>. */
+  CALENDAR_LINK_ORIGIN: z.preprocess(emptyIsUnset, z.url({ protocol: /^https?$/ }).default("https://www.sefaria.org")),
   /** Spec 060: the Sefaria API that checks and expands refs (`POST <origin>/api/refs/expand`). */
   SEFARIA_API_ORIGIN: z.preprocess(emptyIsUnset, z.url({ protocol: /^https?$/ }).default("https://www.sefaria.org")),
   /** Spec 060: a Claude asset file's size limit in bytes (5 MB). */

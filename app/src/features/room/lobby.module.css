@@ -333,3 +333,23 @@
 .kindSelect {
   max-inline-size: 16rem;
 }
+
+/* Spec 077: the room's time. */
+.when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sefaria-space-2, 8px);
+  font-weight: 700;
+}
+
+.cancelledTime time {
+  text-decoration: line-through;
+  color: var(--sefaria-color-text-muted, #6f6f6f);
+}
+
+.scheduleForm {
+  display: grid;
+  gap: var(--sefaria-space-3, 12px);
+  max-inline-size: 22rem;
+}

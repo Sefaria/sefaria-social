@@ -65,7 +65,10 @@ describe("spec 008: user-deleted webhook", () => {
     const seededForA = [
       "assets.owner_user_id: 1",
       "broadcasts.host_user_id: 2",
+      "calendar_feeds.user_id: 1",
       "follows.follower_user_id: 1",
+      "google_calendar_events.user_id: 1",
+      "google_calendar_links.user_id: 1",
       "notifications.recipient_user_id: 1",
       "posts.created_by_user_id: 1",
       "profile_admins.user_id: 1",
@@ -101,6 +104,9 @@ describe("spec 008: user-deleted webhook", () => {
     expect(await walk.userValues(h.sql, B)).toEqual([
       "assets.owner_user_id: 1",
       "broadcasts.host_user_id: 1",
+      "calendar_feeds.user_id: 1",
+      "google_calendar_events.user_id: 1",
+      "google_calendar_links.user_id: 1",
       "notifications.recipient_user_id: 1",
       "posts.created_by_user_id: 1",
       "profile_admins.user_id: 1",

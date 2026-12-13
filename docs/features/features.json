@@ -291,18 +291,22 @@
       "id": "API-082",
       "area": "api",
       "name": "Schedule a room, add it to a calendar, and keep the owner's Google Calendar in step",
-      "description": "",
-      "status": "planned",
+      "description": "PUT/DELETE /api/v1/rooms/{roomId}/schedule, GET /api/v1/rooms/{roomId}/calendar.ics, and the personal calendar feed: GET/POST/DELETE /api/v1/calendar/feed and the public GET /api/v1/calendar/feed/{token} (a 256-bit secret in the address, only its SHA-256 stored; a new address or turning it off makes the old one 404).",
+      "status": "built",
       "spec": "077",
-      "acs": [],
+      "acs": [
+        "077/AC-004"
+      ],
       "surfaces": [
         "room-lobby",
         "settings",
         "api"
       ],
       "depends_on": {},
-      "tests": [],
-      "since": null,
+      "tests": [
+        "app/src/api.schedule.int.test.ts"
+      ],
+      "since": "2026-12-14",
       "changed": []
     },
     {
@@ -2474,18 +2478,28 @@
       "id": "ROOM-058",
       "area": "room",
       "name": "Schedule a room, add it to a calendar, and keep the owner's Google Calendar in step",
-      "description": "",
-      "status": "planned",
+      "description": "The owner gives a room a time (start and length, entered in their own time zone), moves or cancels it; every member sees it in the lobby in their own locale and time zone, with an Add to Google Calendar link (Google's event form, no connection) and the room's .ics file (stable UID, UTC times, SEQUENCE, STATUS:CANCELLED when cancelled).",
+      "status": "built",
       "spec": "077",
-      "acs": [],
+      "acs": [
+        "077/AC-001",
+        "077/AC-002",
+        "077/AC-003",
+        "077/AC-007"
+      ],
       "surfaces": [
         "room-lobby",
         "settings",
         "api"
       ],
       "depends_on": {},
-      "tests": [],
-      "since": null,
+      "tests": [
+        "app/src/api.schedule.int.test.ts",
+        "app/src/lib/ical.test.ts",
+        "app/src/surface/schedule.test.tsx",
+        "e2e/schedule.spec.ts"
+      ],
+      "since": "2026-12-14",
       "changed": []
     },
     {

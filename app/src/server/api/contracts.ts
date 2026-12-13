@@ -17,6 +17,15 @@ export const Room = z.object({
   title: z.string(),
   /** Spec 076: what the room is for. Always sent; optional so older fixtures still parse. */
   kind: RoomKind.optional(),
+  /** Spec 077: the room's time, once its owner has set one. */
+  schedule: z
+    .object({
+      startsAt: z.iso.datetime({ offset: true }),
+      durationMinutes: z.int().min(15).max(480),
+      cancelledAt: z.iso.datetime({ offset: true }).nullable(),
+      sequence: z.int().nonnegative(),
+    })
+    .optional(),
   ownerUserId: z.int().positive(),
   role: z.enum(["owner", "member"]),
   createdAt: z.iso.datetime({ offset: true }),
@@ -1179,6 +1188,92 @@ export const listRoomInvitations = defineEndpoint({
   },
 });
 
+// ── A room's time and calendars (spec 077) ──────────────────────────────────────────────────────────────────────────────
+export const ScheduleInput = z.strictObject({
+  startsAt: Iso,
+  durationMinutes: z.int().min(15).max(480),
+});
+
+export const setRoomSchedule = defineEndpoint({
+  operationId: "setRoomSchedule",
+  method: "PUT",
+  path: "/api/v1/rooms/{roomId}/schedule",
+  summary: "Set or move the room's time (owner only). A cancelled time is set again.",
+  tags: ["rooms"],
+  params: RoomParams,
+  body: ScheduleInput,
+  errors: [403, 404],
+  responses: { 200: { description: "The room with its time.", schema: Room } },
+});
+
+export const cancelRoomSchedule = defineEndpoint({
+  operationId: "cancelRoomSchedule",
+  method: "DELETE",
+  path: "/api/v1/rooms/{roomId}/schedule",
+  summary: "Cancel the room's time (owner only); it stays, marked cancelled, until a new one is set.",
+  tags: ["rooms"],
+  params: RoomParams,
+  errors: [403, 404],
+  responses: { 200: { description: "The room, its time cancelled.", schema: Room } },
+});
+
+export const getRoomCalendar = defineEndpoint({
+  operationId: "getRoomCalendar",
+  method: "GET",
+  path: "/api/v1/rooms/{roomId}/calendar.ics",
+  summary: "The room's time as an iCalendar file (members only); 404 when it has none.",
+  tags: ["rooms"],
+  params: RoomParams,
+  errors: [404],
+  responses: { 200: { description: "text/calendar with one event.", binary: true } },
+});
+
+export const CalendarFeedStatus = z.object({ enabled: z.boolean(), createdAt: Iso.nullable() });
+
+export const getCalendarFeed = defineEndpoint({
+  operationId: "getCalendarFeed",
+  method: "GET",
+  path: "/api/v1/calendar/feed",
+  summary: "Whether the caller's calendar feed is on (its address is shown only when made).",
+  tags: ["calendar"],
+  responses: { 200: { description: "The feed's state.", schema: CalendarFeedStatus } },
+});
+
+export const createCalendarFeed = defineEndpoint({
+  operationId: "createCalendarFeed",
+  method: "POST",
+  path: "/api/v1/calendar/feed",
+  summary: "Make a new private feed address for the caller; the old one, if any, stops at once. Shown only now.",
+  tags: ["calendar"],
+  responses: {
+    201: {
+      description: "The feed's path under the API's origin (a secret; keep it private).",
+      schema: z.object({ path: z.string().startsWith("/api/v1/calendar/feed/"), createdAt: Iso }),
+    },
+  },
+});
+
+export const deleteCalendarFeed = defineEndpoint({
+  operationId: "deleteCalendarFeed",
+  method: "DELETE",
+  path: "/api/v1/calendar/feed",
+  summary: "Turn the caller's calendar feed off; its address answers 404 from now on.",
+  tags: ["calendar"],
+  responses: { 204: { description: "Off." } },
+});
+
+export const readCalendarFeed = defineEndpoint({
+  operationId: "readCalendarFeed",
+  method: "GET",
+  path: "/api/v1/calendar/feed/{token}",
+  summary: "A person's calendar feed, for calendar apps (no token: the address is the secret). 404 when unknown.",
+  tags: ["calendar"],
+  access: "public",
+  params: z.object({ token: z.string().min(1).max(100) }),
+  errors: [404],
+  responses: { 200: { description: "text/calendar with the person's scheduled rooms.", binary: true } },
+});
+
 export const Person = z.object({
   id: z.uuid(),
   handle: z.string(),
@@ -1575,6 +1670,13 @@ export const ENDPOINTS = [
   acceptInvitation,
   declineInvitation,
   listRoomInvitations,
+  setRoomSchedule,
+  cancelRoomSchedule,
+  getRoomCalendar,
+  getCalendarFeed,
+  createCalendarFeed,
+  deleteCalendarFeed,
+  readCalendarFeed,
   getMe,
   listRooms,
   createRoom,

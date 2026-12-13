@@ -15,7 +15,7 @@ const STRINGS = {
     notFoundTitle: "Page not found",
     notFoundBody: "There is no social page at this address.",
     backToFeed: "Back to the feed",
-    tabs: { profile: "Profile", notifications: "Notifications" },
+    tabs: { profile: "Profile", notifications: "Notifications", calendar: "Calendar" },
     openText: "Open Genesis 1 in the reader",
     reload: "Sefaria was updated. Please reload the page to use Social.",
     inRoom: "You are in a room",
@@ -194,6 +194,31 @@ const STRINGS = {
     invitationStatus: { pending: "Waiting", accepted: "Accepted", declined: "Declined" },
     invitedPeople: "Invited",
     kindChangeFailed: "Could not change the kind of learning.",
+    // spec 077: a room's time and calendars
+    scheduleTitle: "Time",
+    scheduleNone: "No time set.",
+    scheduleSet: "Set a time",
+    scheduleChange: "Change the time",
+    scheduleStarts: "Starts",
+    scheduleLength: "Length",
+    duration: (n: number) =>
+      n < 60 ? `${n} minutes` : n === 60 ? "1 hour" : n % 60 === 0 ? `${n / 60} hours` : `${Math.floor(n / 60)} h ${n % 60} min`,
+    scheduleCancel: "Cancel this time",
+    scheduleCancelled: "Cancelled",
+    scheduleFailed: "Could not save the time.",
+    scheduleZone: (zone: string) => `Times are shown in your time zone (${zone}).`,
+    addToGoogleCalendar: "Add to Google Calendar",
+    downloadIcs: "Download .ics",
+    calendarTitle: "Calendar",
+    calendarFeedHint:
+      "Subscribe to your scheduled rooms from any calendar app. The address is private: anyone who has it can see your rooms' times.",
+    calendarFeedOn: "Turn on the calendar feed",
+    calendarFeedNew: "Get a new address",
+    calendarFeedOff: "Turn off",
+    calendarFeedAddress: "Calendar feed address",
+    calendarFeedShownOnce: "Copy it now: it is shown only once. A new address stops the old one.",
+    calendarFeedSince: (date: string) => `On since ${date}.`,
+    calendarFeedFailed: "Could not change the calendar feed.",
     invitationAnswerFailed: "Could not answer the invitation. Try again.",
     invitationDeclinedAnnounce: (room: string) => `Declined the invitation to ${room}`,
     aRoom: "a room",
@@ -454,7 +479,7 @@ const STRINGS = {
     notFoundTitle: "העמוד לא נמצא",
     notFoundBody: "אין עמוד חברתי בכתובת הזאת.",
     backToFeed: "חזרה לעדכונים",
-    tabs: { profile: "פרופיל", notifications: "התראות" },
+    tabs: { profile: "פרופיל", notifications: "התראות", calendar: "יומן" },
     openText: "פתיחת בראשית א בקורא",
     reload: "ספריא עודכנה. יש לרענן את העמוד כדי להשתמש בחברתי.",
     inRoom: "את/ה בחדר",
@@ -628,6 +653,38 @@ const STRINGS = {
     invitationStatus: { pending: "ממתינה", accepted: "התקבלה", declined: "נדחתה" },
     invitedPeople: "הוזמנו",
     kindChangeFailed: "לא הצלחנו לשנות את סוג הלימוד.",
+    scheduleTitle: "מועד",
+    scheduleNone: "לא נקבע מועד.",
+    scheduleSet: "קביעת מועד",
+    scheduleChange: "שינוי המועד",
+    scheduleStarts: "התחלה",
+    scheduleLength: "משך",
+    duration: (n: number) =>
+      n < 60
+        ? `${n} דקות`
+        : n === 60
+          ? "שעה"
+          : n === 120
+            ? "שעתיים"
+            : n % 60 === 0
+              ? `${n / 60} שעות`
+              : `${Math.floor(n / 60)} ש׳ ${n % 60} דק׳`,
+    scheduleCancel: "ביטול המועד",
+    scheduleCancelled: "בוטל",
+    scheduleFailed: "לא הצלחנו לשמור את המועד.",
+    scheduleZone: (zone: string) => `השעות מוצגות לפי אזור הזמן שלך (${zone}).`,
+    addToGoogleCalendar: "הוספה ליומן Google",
+    downloadIcs: "הורדת קובץ ‎.ics",
+    calendarTitle: "יומן",
+    calendarFeedHint:
+      "אפשר להירשם לחדרים שנקבע להם מועד מכל אפליקציית יומן. הכתובת פרטית: כל מי שמחזיק בה רואה את מועדי החדרים שלך.",
+    calendarFeedOn: "הפעלת הזנת היומן",
+    calendarFeedNew: "כתובת חדשה",
+    calendarFeedOff: "כיבוי",
+    calendarFeedAddress: "כתובת הזנת היומן",
+    calendarFeedShownOnce: "כדאי להעתיק עכשיו: הכתובת מוצגת פעם אחת בלבד. כתובת חדשה מבטלת את הקודמת.",
+    calendarFeedSince: (date: string) => `פעילה מאז ${date}.`,
+    calendarFeedFailed: "לא הצלחנו לשנות את הזנת היומן.",
     invitationAnswerFailed: "לא הצלחנו לענות להזמנה. נסו שוב.",
     invitationDeclinedAnnounce: (room: string) => `ההזמנה אל ${room} נדחתה`,
     aRoom: "חדר",

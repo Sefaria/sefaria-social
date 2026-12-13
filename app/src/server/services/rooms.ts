@@ -27,11 +27,22 @@ import { acceptPendingOnJoin } from "./invitations";
 export type RoomKind = "session" | "chavruta" | "shiur";
 export const ROOM_KINDS: readonly RoomKind[] = ["session", "chavruta", "shiur"];
 
+export interface RoomSchedule {
+  startsAt: string;
+  durationMinutes: number;
+  /** Set when the owner cancelled this time; a new time clears it. */
+  cancelledAt: string | null;
+  /** Grows with each change (the calendar files' SEQUENCE). */
+  sequence: number;
+}
+
 export interface RoomDto {
   id: string;
   title: string;
   /** Spec 076: what the room is for. */
   kind: RoomKind;
+  /** Spec 077: the room's time, present once the owner has set one. */
+  schedule?: RoomSchedule;
   ownerUserId: number;
   role: "owner" | "member";
   createdAt: string;
@@ -62,15 +73,31 @@ const columns = {
   id: rooms.id,
   title: rooms.title,
   kind: rooms.kind,
+  startsAt: rooms.startsAt,
+  durationMinutes: rooms.durationMinutes,
+  scheduleCancelledAt: rooms.scheduleCancelledAt,
+  scheduleSequence: rooms.scheduleSequence,
   ownerUserId: rooms.ownerUserId,
   role: roomMembers.role,
   createdAt: rooms.createdAt,
   updatedAt: rooms.updatedAt,
 };
 
-type Row = { id: string; title: string; kind: string; ownerUserId: number; role: string; createdAt: Date; updatedAt: Date };
+type Row = {
+  id: string;
+  title: string;
+  kind: string;
+  startsAt: Date | null;
+  durationMinutes: number | null;
+  scheduleCancelledAt: Date | null;
+  scheduleSequence: number;
+  ownerUserId: number;
+  role: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
 
-const toDto = (r: Row): RoomDto => ({
+export const toDto = (r: Row): RoomDto => ({
   id: r.id,
   title: r.title,
   kind: (ROOM_KINDS as readonly string[]).includes(r.kind) ? (r.kind as RoomKind) : "session",
@@ -79,6 +106,16 @@ const toDto = (r: Row): RoomDto => ({
   createdAt: r.createdAt.toISOString(),
   updatedAt: r.updatedAt.toISOString(),
   calls: { available: callsAvailable() },
+  ...(r.startsAt && r.durationMinutes
+    ? {
+        schedule: {
+          startsAt: r.startsAt.toISOString(),
+          durationMinutes: r.durationMinutes,
+          cancelledAt: r.scheduleCancelledAt ? r.scheduleCancelledAt.toISOString() : null,
+          sequence: r.scheduleSequence,
+        },
+      }
+    : {}),
 });
 
 export async function createRoom(

@@ -3,6 +3,7 @@
 One line per change to the feature atlas (`docs/features/features.json`): a feature built, verified, retired, or corrected.
 Newest first. Corrections made by a script in `docs/features/tools/` name the script.
 
+- 2026-12-14 — ROOM-058 "Schedule a room, add it to a calendar, and keep the owner's Google Calendar in step" and API-082 (same name): built (spec 077 T-001): a room's time, Add to Google Calendar, the room's .ics and the personal calendar feed.
 - 2026-12-14 — ROOM-057 "Invite people to a session, a chavruta or a shiur, and see who accepted or declined" and API-081 (same name): built (spec 076 T-001). ROOM-055 changed: Join in Activity now accepts and enters the room instead of opening the lobby.
 - 2026-12-02 — SESS-078 "A circle beside the verse each person in the room is reading": built (spec 068 T-002). Circles show an initial: presence carries no pictures yet.
 - 2026-12-02 — HOST-010 "SurfaceHost 1.3: decorations beside the reader's segments": built (spec 068 T-001), pinned from the reader's draft Sefaria/Sefaria-Project#4220.

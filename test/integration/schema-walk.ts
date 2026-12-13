@@ -97,6 +97,10 @@ export async function seedEveryTable(sql: Sql, a: number, b: number, unrelated: 
       user,
       other,
     ]);
+    // spec 077: the user's calendar feed and Google Calendar connection, and the Google event of the user's room
+    await sql("insert into calendar_feeds (user_id, token_sha256) values ($1, $2)", [user, `seed-feed-${user}`]);
+    await sql("insert into google_calendar_links (user_id, refresh_token_sealed) values ($1, 'seed-sealed')", [user]);
+    await sql("insert into google_calendar_events (room_id, user_id, event_id) values ($1, $2, 'seed-event')", [room!.id, user]);
     // specs 060-063: a Claude asset of the user with one version, published (one indexed segment), pinned in the user's shiur
     const [asset] = await sql<{ id: string }>(
       "insert into assets (owner_user_id, title, description) values ($1, 'Seed asset', 'Seed') returning id",
@@ -126,6 +130,9 @@ export async function seedEveryTable(sql: Sql, a: number, b: number, unrelated: 
       "shiur_assets",
       "room_invites",
       "room_invitations",
+      "calendar_feeds",
+      "google_calendar_links",
+      "google_calendar_events",
       "call_status",
       "live_status",
       "user_display",

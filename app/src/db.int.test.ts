@@ -12,10 +12,13 @@ const TABLES = [
   "asset_versions",
   "assets",
   "broadcasts",
+  "calendar_feeds",
   "call_removals",
   "call_status",
   "deleted_users",
   "follows",
+  "google_calendar_events",
+  "google_calendar_links",
   "live_status",
   "notifications",
   "posts",
@@ -70,8 +73,8 @@ describe("spec 005: database", () => {
     const fks = await h.sql("select conname from pg_constraint where contype = 'f'");
     // spec 051 dropped recording_media_chunks and its foreign key; spec 056 added live_status's; spec 058 room_invites' and
     // notifications.room_id's; specs 060-063 nine: assets' two version pointers, asset_versions', asset_refs' two,
-    // shiur_assets' three and session_recordings.shiur_id; spec 076 room_invitations'
-    expect(fks.length).toBe(32);
+    // shiur_assets' three and session_recordings.shiur_id; spec 076 room_invitations'; spec 077 google_calendar_events'
+    expect(fks.length).toBe(33);
   });
 
   // @ac 005/AC-002

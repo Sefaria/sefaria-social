@@ -43,6 +43,12 @@ export interface RoomsApi {
   create?(title: string, kind?: RoomKind): Promise<Room>;
   /** Spec 076: change what the room is for (owner only). */
   setKind?(roomId: string, kind: RoomKind): Promise<Room>;
+  /** Spec 077: set or move the room's time (owner only). */
+  setSchedule?(roomId: string, startsAt: string, durationMinutes: number): Promise<Room>;
+  /** Spec 077: cancel the room's time (owner only). */
+  cancelSchedule?(roomId: string): Promise<Room>;
+  /** Spec 077: the room's .ics file; null when the room has no time. */
+  calendarFile?(roomId: string): Promise<Blob | null>;
   /** Spec 076: the room's invitations and their answers (all for the owner, a member's own otherwise). */
   invitations?(roomId: string): Promise<RoomInvitation[]>;
   /** Spec 044: rename a room (owner only). */
@@ -143,6 +149,28 @@ export function createRoomsApi(host: SurfaceHost): RoomsApi {
     async setKind(roomId, kind) {
       const { data, response } = await client.PATCH("/api/v1/rooms/{roomId}", { params: { path: { roomId } }, body: { kind } });
       if (data) return data;
+      throw new RoomsApiError(response.status);
+    },
+    async setSchedule(roomId, startsAt, durationMinutes) {
+      const { data, response } = await client.PUT("/api/v1/rooms/{roomId}/schedule", {
+        params: { path: { roomId } },
+        body: { startsAt, durationMinutes },
+      });
+      if (data) return data;
+      throw new RoomsApiError(response.status);
+    },
+    async cancelSchedule(roomId) {
+      const { data, response } = await client.DELETE("/api/v1/rooms/{roomId}/schedule", { params: { path: { roomId } } });
+      if (data) return data;
+      throw new RoomsApiError(response.status);
+    },
+    async calendarFile(roomId) {
+      const { data, response } = await client.GET("/api/v1/rooms/{roomId}/calendar.ics", {
+        params: { path: { roomId } },
+        parseAs: "blob",
+      });
+      if (data) return data as Blob;
+      if (response.status === 404) return null;
       throw new RoomsApiError(response.status);
     },
     async invitations(roomId) {
