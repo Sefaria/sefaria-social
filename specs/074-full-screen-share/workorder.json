@@ -5,7 +5,7 @@
   "approved": false,
   "spec_sha": "sha256:704e418dc8951361c26c89ea37942e2d9e013ccf16e9de425d45a2cfc6eb2b0a",
   "feature_sha": "sha256:319ebbff5fc27347c0f4d4aab63b3aceca48e0c492105b24841c63460d821e50",
-  "tasks_sha": "sha256:25f24637a8277b83831a2ff90c684fd18f741ff4c50810ae7e8fa47acdcb0c1b",
+  "tasks_sha": "sha256:525a29f6eadab264d276e52b61be99d4279594f75a9f9fc2ed1cd9f9732a602e",
   "risk": "normal",
   "features": [
     "SESS-081"
@@ -27,10 +27,12 @@
         "app/src/features/av/Tiles.tsx",
         "app/src/features/av/CallPanel.tsx",
         "app/src/features/av/screen-stage.tsx",
-        "app/src/features/av/screen-stage.test.tsx",
+        "app/src/features/av/screen-stage-context.ts",
+        "app/src/surface/screen-stage.test.tsx",
         "app/src/features/av/video-visibility.ts",
         "app/src/features/av/av.module.css",
         "app/src/features/av/test-media.ts",
+        "app/src/features/av/icons.tsx",
         "app/src/features/shell/strings.ts",
         "e2e/screen-share.spec.ts",
         "docs/features/**"

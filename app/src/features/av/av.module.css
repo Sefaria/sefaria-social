@@ -371,3 +371,106 @@
   text-align: start;
   cursor: pointer;
 }
+
+/* Spec 074: the enlarged screen share. The Enlarge button sits in a screen tile's corner; the stage is a modal dialog that fills
+   the window (top layer, over Social and the reader), the share kept whole (contain) between a title bar and the controls. */
+.contain {
+  object-fit: contain;
+}
+
+.enlarge {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 6px;
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sefaria-radius-md, 8px);
+  background: rgb(0 0 0 / 0.55);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.enlarge:hover {
+  background: rgb(0 0 0 / 0.75);
+}
+
+.enlarge:focus-visible,
+.stageButton:focus-visible {
+  outline: 2px solid var(--sefaria-color-focus, #1976d2);
+  outline-offset: 2px;
+}
+
+.stage {
+  inline-size: 100vw;
+  max-inline-size: 100vw;
+  block-size: 100dvh;
+  max-block-size: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #0b0f16;
+  color: #ffffff;
+  font-family: var(--sefaria-font-ui, inherit);
+}
+
+.stage::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.stageContent {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  box-sizing: border-box;
+  block-size: 100%;
+  gap: 8px;
+  padding: 8px 12px 12px;
+  background: #0b0f16;
+}
+
+.stageBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stageTitle {
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stageButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 36px;
+  padding-inline: 12px;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  border-radius: var(--sefaria-radius-pill, 9999px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stageVideo {
+  min-block-size: 0;
+}
+
+.stageVideo video {
+  background: transparent;
+}
+
+.stageControls {
+  display: flex;
+  justify-content: center;
+}

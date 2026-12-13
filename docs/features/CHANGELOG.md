@@ -157,3 +157,4 @@ Newest first. Corrections made by a script in `docs/features/tools/` name the sc
 - 2026-11-27 — FEED-077 "Claude assets as post cards and on profile and shiur pages" and FEED-078 "A profile's public Claude assets": built (spec 063, T-002..T-003).
 - 2026-11-27 — IDENT-107 "Tokens issued through the MCP write Claude assets and nothing else": built (spec 064, T-001).
 - 2026-12-08 — FEED-080 "Post cards in the feed no longer show the reply action": built (spec 071, T-001); FEED-064 "Replies under a post" changed: list cards no longer show the reply count.
+- 2026-12-13 — SESS-081 "Anyone in a call can enlarge a shared screen to fill the window or the whole screen": built (spec 074, T-001).

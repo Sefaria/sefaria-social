@@ -14,7 +14,7 @@
 
 ## Files
 
-`app/src/features/av/{Tiles.tsx, CallPanel.tsx, screen-stage.tsx, video-visibility.ts, av.module.css, screen-stage.test.tsx}`,
+`app/src/features/av/{Tiles.tsx, CallPanel.tsx, screen-stage.tsx, screen-stage-context.ts, video-visibility.ts, icons.tsx, av.module.css}`, `app/src/surface/screen-stage.test.tsx`,
 `app/src/features/shell/strings.ts`, `e2e/screen-share.spec.ts`, `docs/features/**`.
 
 ## Risks
@@ -26,7 +26,7 @@
 
 ## Tests
 
-- `screen-stage.test.tsx` (jsdom, fake controller and media): Enlarge on a remote and the local screen tile (AC-001); opening
+- `app/src/surface/screen-stage.test.tsx` (jsdom, the persistent mount with the fake media engine): Enlarge on a remote and the local screen tile (AC-001); opening
   calls `showModal`, shows name, Back, Full screen, controls (AC-002); Full screen calls `requestFullscreen` and the label
   flips (AC-003); cancel closes and refocuses (AC-004); the participant's `screen` turning false closes and announces (AC-005);
   visibility union keeps the id with the tiles unmounted (AC-006); Hebrew labels and `dir` (AC-007).
