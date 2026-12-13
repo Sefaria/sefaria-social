@@ -74,6 +74,7 @@ describe("spec 007: API contract", () => {
       "GET /api/v1/claude-assets/content/{versionId}/shiur/{grant} getClaudeAssetShiurContent public",
       "GET /api/v1/claude-assets/ref/{ref} getClaudeAssetsForRef public",
       "GET /api/v1/claude-assets/{assetId} getClaudeAsset public",
+      "GET /api/v1/features getFeatures public",
       "GET /api/v1/feed getFeed secured",
       "GET /api/v1/health getHealth public",
       "GET /api/v1/live getLiveStatus public",

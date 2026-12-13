@@ -31,6 +31,8 @@ describe("spec 006: protect by default", () => {
     // The public list is short on purpose; each entry has its reason in public-routes.ts (a ready shiur asset: spec 051, D2).
     expect([...PUBLIC_ENDPOINTS]).toEqual([
       "GET /api/v1/health",
+      // spec 073: which switchable features are on; the same constant answer for everyone
+      "GET /api/v1/features",
       "GET /api/v1/assets/{assetId}",
       "GET /api/v1/assets/{assetId}/state",
       "GET /api/v1/assets/{assetId}/media",
