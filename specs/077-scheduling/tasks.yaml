@@ -26,7 +26,6 @@
     - "app/src/api.schedule.int.test.ts"
     - "app/src/api.routes.int.test.ts"
     - "app/src/api.contract.test.ts"
-    - "app/src/api.routes.int.test.ts"
     - "app/src/api.user-deleted.int.test.ts"
     - "app/src/db.int.test.ts"
     - "test/integration/**"
