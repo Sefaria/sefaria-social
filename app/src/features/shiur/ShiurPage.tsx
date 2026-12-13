@@ -9,6 +9,7 @@ import { ReaderRefLink } from "~/features/host/ReaderRefLink";
 import { besideTextHref } from "~/features/profile/beside-text";
 import { AssetItem } from "~/features/profile/ClaudeAssets";
 import assetStyles from "~/features/profile/claude-assets.module.css";
+import { ShareMenu } from "~/features/share/ShareMenu";
 import { useStrings } from "~/features/shell/use-strings";
 
 type State = { kind: "loading" } | { kind: "ready"; shiur: Shiur } | { kind: "missing" } | { kind: "error" };
@@ -53,6 +54,8 @@ export function ShiurPage({ shiurId }: { shiurId: string }) {
       <p className={assetStyles.muted} dir="auto">
         {t.assetBy(shiur.owner.name)}
       </p>
+      {/* Spec 078 AC-005: the shiur's own address, to send. */}
+      <ShareMenu path={`/social/s/${shiur.id}`} text={shiur.title} />
       {shiur.recordings.length ? (
         <section aria-labelledby="shiur-recordings" className={assetStyles.section}>
           <h2 id="shiur-recordings" className={assetStyles.heading}>

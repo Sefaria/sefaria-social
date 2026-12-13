@@ -30,4 +30,7 @@ export const PUBLIC_ENDPOINTS: ReadonlySet<string> = new Set([
   "GET /api/v1/profiles/{profileId}/claude-assets",
   // An unlisted or public shiur for anyone with its link (spec 063), as a ready recording is (decision 0011 D2); private: 404.
   "GET /api/v1/shiurim/{shiurId}",
+  // A person's public shiurim (spec 078 AC-003): only the ones their owner made public, which their profile page lists for
+  // anyone; unlisted and private shiurim never appear.
+  "GET /api/v1/profiles/{profileId}/shiurim",
 ]);

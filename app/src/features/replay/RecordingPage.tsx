@@ -4,6 +4,7 @@ import { useViewer } from "~/features/host/use-viewer";
 import { useRoomsApi } from "~/features/api/rooms-api";
 import { useWindowOwner } from "~/features/av/WindowPrompt";
 import { HostLink } from "~/features/host/HostLink";
+import { ShareMenu } from "~/features/share/ShareMenu";
 import { useStrings } from "~/features/shell/use-strings";
 import kit from "~/ui/kit.module.css";
 import { ReplayApiError, type RecordingMeta } from "./replay-api";
@@ -172,6 +173,8 @@ export function RecordingPage({ recordingId }: { recordingId: string }) {
           </>
         )}
       </dl>
+      {/* Spec 078 AC-005: the recording's own address, to send. */}
+      <ShareMenu path={`/social/rec/${recordingId}`} text={recording.title || t.recordingOf(date)} />
       <div className={styles.actions}>
         <button type="button" data-action="play-recording" disabled={busy} onClick={() => void play()}>
           {t.play}
