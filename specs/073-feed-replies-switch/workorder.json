@@ -5,7 +5,7 @@
   "approved": false,
   "spec_sha": "sha256:eb91cd22f120730befbdbf07a92b8186183b44ec48b736ae847591cd01aeee10",
   "feature_sha": "sha256:c1c6b3f52757e535e81e193d7a3aeb69e9a14aebca295544eb6f87ff1f1a6684",
-  "tasks_sha": "sha256:ed2cfdc0f7f1ec861dc32965dd4c944539b0e1ad5b5442ed34231a159080c16c",
+  "tasks_sha": "sha256:91fe3a291c0c19663d70c6643e4f0021f66c1e525f1c21c34e9dd69bc4e91ee7",
   "risk": "normal",
   "features": [
     "FEED-081"
@@ -31,6 +31,8 @@
         "app/src/routes/api/v1/features.ts",
         "app/src/routeTree.gen.ts",
         "app/src/api.features.int.test.ts",
+        "app/src/api.routes.int.test.ts",
+        "app/src/api.contract.test.ts",
         "packages/api-client/**",
         "app/src/features/api/social-api.ts",
         "app/src/features/api/feature-switches.ts",
