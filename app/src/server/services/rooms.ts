@@ -22,10 +22,16 @@ import { relayStatus, type RoomStatusDto } from "./relay";
 import { liveCalls, type CallStatusDto } from "./calls";
 import { recordingOf } from "./recordings";
 import { upsertDisplay } from "./users";
+import { acceptPendingOnJoin } from "./invitations";
+
+export type RoomKind = "session" | "chavruta" | "shiur";
+export const ROOM_KINDS: readonly RoomKind[] = ["session", "chavruta", "shiur"];
 
 export interface RoomDto {
   id: string;
   title: string;
+  /** Spec 076: what the room is for. */
+  kind: RoomKind;
   ownerUserId: number;
   role: "owner" | "member";
   createdAt: string;
@@ -55,17 +61,19 @@ async function recordingField(roomId: string, db: Db): Promise<{ recording?: tru
 const columns = {
   id: rooms.id,
   title: rooms.title,
+  kind: rooms.kind,
   ownerUserId: rooms.ownerUserId,
   role: roomMembers.role,
   createdAt: rooms.createdAt,
   updatedAt: rooms.updatedAt,
 };
 
-type Row = { id: string; title: string; ownerUserId: number; role: string; createdAt: Date; updatedAt: Date };
+type Row = { id: string; title: string; kind: string; ownerUserId: number; role: string; createdAt: Date; updatedAt: Date };
 
 const toDto = (r: Row): RoomDto => ({
   id: r.id,
   title: r.title,
+  kind: (ROOM_KINDS as readonly string[]).includes(r.kind) ? (r.kind as RoomKind) : "session",
   ownerUserId: r.ownerUserId,
   role: r.role === "owner" ? "owner" : "member",
   createdAt: r.createdAt.toISOString(),
@@ -73,10 +81,15 @@ const toDto = (r: Row): RoomDto => ({
   calls: { available: callsAvailable() },
 });
 
-export async function createRoom(identity: Identity, title: string, db: Db = getDb()): Promise<RoomDto> {
+export async function createRoom(
+  identity: Identity,
+  title: string,
+  db: Db = getDb(),
+  kind: RoomKind = "session",
+): Promise<RoomDto> {
   return db.transaction(async (tx) => {
     await upsertDisplay(tx, identity);
-    const [room] = await tx.insert(rooms).values({ ownerUserId: identity.userId, title }).returning();
+    const [room] = await tx.insert(rooms).values({ ownerUserId: identity.userId, title, kind }).returning();
     await tx.insert(roomMembers).values({ roomId: room!.id, userId: identity.userId, role: "owner" });
     return toDto({ ...room!, role: "owner" });
   });
@@ -135,13 +148,20 @@ export async function getRoom(identity: Identity, roomId: string, db: Db = getDb
   return { ...room, ...(await recordingField(roomId, db)), ...(await broadcastField(roomId, db)) };
 }
 
-export async function renameRoom(identity: Identity, roomId: string, title: string, db: Db = getDb()): Promise<RoomDto> {
+/** Rename a room, or change its kind (spec 076 AC-001). Owner only. */
+export async function renameRoom(
+  identity: Identity,
+  roomId: string,
+  change: string | { title?: string; kind?: RoomKind },
+  db: Db = getDb(),
+): Promise<RoomDto> {
+  const { title, kind } = typeof change === "string" ? { title: change, kind: undefined } : change;
   return db.transaction(async (tx) => {
     const m = await membership(tx, identity, roomId);
     if (m.role !== "owner") throw new ApiError(403, "room.forbidden");
     const [room] = await tx
       .update(rooms)
-      .set({ title, updatedAt: sql`now()` })
+      .set({ ...(title !== undefined ? { title } : {}), ...(kind !== undefined ? { kind } : {}), updatedAt: sql`now()` })
       .where(eq(rooms.id, roomId))
       .returning();
     return toDto({ ...room!, role: "owner" });
@@ -169,6 +189,7 @@ export async function joinRoom(identity: Identity, roomId: string, db: Db = getD
     if (!room) throw new ApiError(404, "room.not_found");
     await upsertDisplay(tx, identity);
     await tx.insert(roomMembers).values({ roomId, userId: identity.userId, role: "member" }).onConflictDoNothing();
+    await acceptPendingOnJoin(tx, roomId, identity.userId); // spec 076 AC-004
     return toDto(await membership(tx, identity, roomId));
   });
 }

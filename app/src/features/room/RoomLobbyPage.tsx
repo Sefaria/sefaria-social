@@ -129,6 +129,9 @@ export function RoomLobbyPage({ roomId }: { roomId: string }) {
     <main data-social-page="room" data-room-state={state.kind} className={styles.page}>
       {state.kind === "member" ? (
         <header className={styles.header}>
+          <p className={styles.kind} data-room-kind={state.room.kind ?? "session"}>
+            {t.roomKinds[state.room.kind ?? "session"]}
+          </p>
           <h1>
             <bdi dir="auto">{state.room.title}</bdi>
           </h1>

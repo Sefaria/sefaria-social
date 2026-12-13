@@ -31,10 +31,15 @@ export const rooms = pgTable(
       .default(sql`gen_random_uuid()`),
     ownerUserId: userId("owner_user_id").notNull(),
     title: text("title").notNull(),
+    /** Spec 076: what the room is for: a session (the default), a chavruta or a shiur. */
+    kind: text("kind").notNull().default("session"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("rooms_owner_user_id_idx").on(t.ownerUserId)],
+  (t) => [
+    index("rooms_owner_user_id_idx").on(t.ownerUserId),
+    check("rooms_kind_check", sql`${t.kind} in ('session', 'chavruta', 'shiur')`),
+  ],
 );
 
 export const roomMembers = pgTable(
@@ -487,6 +492,33 @@ export const roomInvites = pgTable(
       "room_invites_target_check",
       sql`(${t.inviteeUserId} is not null and ${t.emailSha256} is null) or (${t.inviteeUserId} is null and ${t.emailSha256} is not null)`,
     ),
+  ],
+);
+
+/**
+ * An invitation with its answer (spec 076): one per room and invitee, kept as long as the room. `room_invites` above stays the
+ * short-lived ledger the limits count; this is what the invitee answers and the inviter reads.
+ */
+export const roomInvitations = pgTable(
+  "room_invitations",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    inviteeUserId: userId("invitee_user_id").notNull(),
+    inviterUserId: userId("inviter_user_id").notNull(),
+    status: text("status").notNull().default("pending"),
+    createdAt: createdAt(),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("room_invitations_room_invitee_idx").on(t.roomId, t.inviteeUserId),
+    index("room_invitations_invitee_idx").on(t.inviteeUserId),
+    index("room_invitations_inviter_idx").on(t.inviterUserId),
+    check("room_invitations_status_check", sql`${t.status} in ('pending', 'accepted', 'declined')`),
   ],
 );
 

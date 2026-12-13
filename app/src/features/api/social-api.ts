@@ -11,6 +11,7 @@ import {
   type Profile,
   type ProfileWithPosts,
   type Reply,
+  type Room,
   type Timeline,
   type paths,
 } from "@sefaria-social/api-client";
@@ -64,6 +65,8 @@ export interface SocialApi {
   follow(profileId: string, on: boolean): Promise<{ following: boolean; followers: number }>;
   notifications(): Promise<NotificationList>;
   readNotifications(): Promise<void>;
+  /** Spec 076: accept an invitation (joins its room) or decline it. Optional so older fakes keep working. */
+  answerInvitation?(invitationId: string, answer: "accept" | "decline"): Promise<Room | null>;
   /** The live state of posted rooms, broadcasts and recordings (spec 056); public, sent without a token. */
   liveStatus(ids: string[]): Promise<LiveStatus[]>;
   /** A person's published Claude assets (spec 063); public. */
@@ -171,6 +174,12 @@ export function createSocialApi(host: SurfaceHost): SocialApi {
     },
     async readNotifications() {
       ok(await c.POST("/api/v1/notifications/read"));
+    },
+    async answerInvitation(invitationId, answer) {
+      const init = { params: { path: { invitationId } } };
+      if (answer === "accept") return unwrap(await c.POST("/api/v1/invitations/{invitationId}/accept", init));
+      ok(await c.POST("/api/v1/invitations/{invitationId}/decline", init));
+      return null;
     },
     async profileAssets(profileId) {
       return unwrap(await open.GET("/api/v1/profiles/{profileId}/claude-assets", { params: { path: { profileId } } })).assets;

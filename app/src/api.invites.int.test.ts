@@ -111,7 +111,7 @@ describe("spec 058: room invitations", () => {
       expect.objectContaining({
         kind: "room_invite",
         actor: expect.objectContaining({ name: "Rachel Cohen" }),
-        room: { id: roomId, title: `Daf Yomi ${w}` },
+        room: { id: roomId, title: `Daf Yomi ${w}`, kind: "session" },
         read: false,
       }),
     ]);

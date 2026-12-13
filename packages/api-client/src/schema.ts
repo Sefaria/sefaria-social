@@ -393,6 +393,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/invitations/{invitationId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept an invitation (the invitee only): join its room. Idempotent. */
+        post: operations["acceptInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/{invitationId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline an invitation (the invitee only). Idempotent; an accepted one is 409 (leave the room instead). */
+        post: operations["declineInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/live": {
         parameters: {
             query?: never;
@@ -807,7 +841,7 @@ export interface paths {
         delete: operations["deleteRoom"];
         options?: never;
         head?: never;
-        /** Rename a room. Owner only. */
+        /** Rename a room or change its kind. Owner only. */
         patch: operations["renameRoom"];
         trace?: never;
     };
@@ -873,6 +907,23 @@ export interface paths {
         put?: never;
         /** A 10-minute LiveKit token to join the room's call: identity u:<user id>, this room only, publish microphone, camera and screen share. Members only. */
         post: operations["getCallToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{roomId}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invitations to a room and their answers: all of them for the owner, those the caller sent for any other member. */
+        get: operations["listRoomInvitations"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3154,6 +3205,152 @@ export interface operations {
             };
         };
     };
+    acceptInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The room, which the caller is now a member of. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        broadcast?: {
+                            /** Format: uuid */
+                            id: string;
+                            link: string;
+                        };
+                        calls: {
+                            available: boolean;
+                        };
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind?: "session" | "chavruta" | "shiur";
+                        ownerUserId: number;
+                        /** @constant */
+                        recording?: true;
+                        /** @enum {string} */
+                        role: "owner" | "member";
+                        title: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description The request does not match the schema (request.invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid credentials (auth.missing_token, auth.invalid_token, auth.user_deleted, webhook.bad_signature). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not visible to this caller (for example room.not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A dependency is unavailable (auth.unavailable, webhook.unavailable). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    declineInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Declined. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request does not match the schema (request.invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid credentials (auth.missing_token, auth.invalid_token, auth.user_deleted, webhook.bad_signature). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not visible to this caller (for example room.not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A dependency is unavailable (auth.unavailable, webhook.unavailable). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getLiveStatus: {
         parameters: {
             query: {
@@ -3269,6 +3466,12 @@ export interface operations {
                             createdAt: string;
                             /** Format: uuid */
                             id: string;
+                            invitation?: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                status: "pending" | "accepted" | "declined";
+                            } | null;
                             /** @enum {string} */
                             kind: "follow" | "reply" | "reaction" | "post" | "room_invite";
                             post: {
@@ -3280,6 +3483,8 @@ export interface operations {
                             room: {
                                 /** Format: uuid */
                                 id: string;
+                                /** @enum {string} */
+                                kind?: "session" | "chavruta" | "shiur";
                                 title: string;
                             } | null;
                         }[];
@@ -5380,6 +5585,8 @@ export interface operations {
                             createdAt: string;
                             /** Format: uuid */
                             id: string;
+                            /** @enum {string} */
+                            kind?: "session" | "chavruta" | "shiur";
                             ownerUserId: number;
                             /** @constant */
                             recording?: true;
@@ -5422,6 +5629,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @enum {string} */
+                    kind?: "session" | "chavruta" | "shiur";
                     title: string;
                 };
             };
@@ -5446,6 +5655,8 @@ export interface operations {
                         createdAt: string;
                         /** Format: uuid */
                         id: string;
+                        /** @enum {string} */
+                        kind?: "session" | "chavruta" | "shiur";
                         ownerUserId: number;
                         /** @constant */
                         recording?: true;
@@ -5525,6 +5736,8 @@ export interface operations {
                         createdAt: string;
                         /** Format: uuid */
                         id: string;
+                        /** @enum {string} */
+                        kind?: "session" | "chavruta" | "shiur";
                         ownerUserId: number;
                         /** @constant */
                         recording?: true;
@@ -5651,7 +5864,9 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    title: string;
+                    /** @enum {string} */
+                    kind?: "session" | "chavruta" | "shiur";
+                    title?: string;
                 };
             };
         };
@@ -5675,6 +5890,8 @@ export interface operations {
                         createdAt: string;
                         /** Format: uuid */
                         id: string;
+                        /** @enum {string} */
+                        kind?: "session" | "chavruta" | "shiur";
                         ownerUserId: number;
                         /** @constant */
                         recording?: true;
@@ -6065,6 +6282,80 @@ export interface operations {
             };
         };
     };
+    listRoomInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first, at most 200. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        invitations: {
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            id: string;
+                            invitee: {
+                                handle: string;
+                                name: string;
+                                profileId: string | null;
+                            };
+                            inviterUserId: number;
+                            respondedAt: string | null;
+                            /** @enum {string} */
+                            status: "pending" | "accepted" | "declined";
+                        }[];
+                    };
+                };
+            };
+            /** @description The request does not match the schema (request.invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid credentials (auth.missing_token, auth.invalid_token, auth.user_deleted, webhook.bad_signature). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not visible to this caller (for example room.not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A dependency is unavailable (auth.unavailable, webhook.unavailable). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     inviteToRoom: {
         parameters: {
             query?: never;
@@ -6185,6 +6476,8 @@ export interface operations {
                         createdAt: string;
                         /** Format: uuid */
                         id: string;
+                        /** @enum {string} */
+                        kind?: "session" | "chavruta" | "shiur";
                         ownerUserId: number;
                         /** @constant */
                         recording?: true;

@@ -39,8 +39,12 @@ export interface RoomsApi {
   ): Promise<"ok" | "not-in-call" | "forbidden" | "unavailable">;
   /** Spec 044: the caller's rooms, newest first. Optional like the above, so older fakes keep working. */
   list?(): Promise<Room[]>;
-  /** Spec 044: create a room owned by the caller. */
-  create?(title: string): Promise<Room>;
+  /** Spec 044: create a room owned by the caller; spec 076: of a kind (a session when not given). */
+  create?(title: string, kind?: RoomKind): Promise<Room>;
+  /** Spec 076: change what the room is for (owner only). */
+  setKind?(roomId: string, kind: RoomKind): Promise<Room>;
+  /** Spec 076: the room's invitations and their answers (all for the owner, a member's own otherwise). */
+  invitations?(roomId: string): Promise<RoomInvitation[]>;
   /** Spec 044: rename a room (owner only). */
   rename?(roomId: string, title: string): Promise<Room>;
   /** Spec 044: delete a room and everything in it (owner only). */
@@ -62,6 +66,12 @@ export type InviteOutcome =
   | { kind: "limited"; retryAfterSeconds: number }
   | { kind: "not-found" };
 export type Person = { id: string; handle: string; name: string; kind: "person" };
+/** Spec 076: what a room is for. */
+export type RoomKind = "session" | "chavruta" | "shiur";
+export const ROOM_KINDS: readonly RoomKind[] = ["session", "chavruta", "shiur"];
+/** Spec 076: an invitation to the room and its answer. */
+export type RoomInvitation =
+  paths["/api/v1/rooms/{roomId}/invitations"]["get"]["responses"][200]["content"]["application/json"]["invitations"][number];
 
 /** A relay ticket for an ordinary room (spec 048). A bearer credential: kept in memory, never stored, logged or put in a URL. */
 export type RoomTicket = { ticket: string; role: "owner" | "member"; expiresAt: string };
@@ -120,14 +130,24 @@ export function createRoomsApi(host: SurfaceHost): RoomsApi {
       if (data) return data.rooms;
       throw new RoomsApiError(response.status);
     },
-    async create(title) {
-      const { data, response } = await client.POST("/api/v1/rooms", { body: { title } });
+    async create(title, kind) {
+      const { data, response } = await client.POST("/api/v1/rooms", { body: { title, ...(kind ? { kind } : {}) } });
       if (data) return data;
       throw new RoomsApiError(response.status);
     },
     async rename(roomId, title) {
       const { data, response } = await client.PATCH("/api/v1/rooms/{roomId}", { params: { path: { roomId } }, body: { title } });
       if (data) return data;
+      throw new RoomsApiError(response.status);
+    },
+    async setKind(roomId, kind) {
+      const { data, response } = await client.PATCH("/api/v1/rooms/{roomId}", { params: { path: { roomId } }, body: { kind } });
+      if (data) return data;
+      throw new RoomsApiError(response.status);
+    },
+    async invitations(roomId) {
+      const { data, response } = await client.GET("/api/v1/rooms/{roomId}/invitations", { params: { path: { roomId } } });
+      if (data) return data.invitations;
       throw new RoomsApiError(response.status);
     },
     async remove(roomId) {

@@ -16,6 +16,8 @@ export type ErrorCode =
   | "room.not_found"
   | "room.forbidden"
   | "room.owner_cannot_leave"
+  | "invitation.not_found"
+  | "invitation.already_accepted"
   | "call.unavailable"
   | "call.removed"
   | "call.participant_not_found"
@@ -66,6 +68,8 @@ const MESSAGES: Record<ErrorCode, string> = {
   "room.not_found": "Room not found.",
   "room.forbidden": "Only the room's owner can do that.",
   "room.owner_cannot_leave": "The owner cannot leave their own room; delete it instead.",
+  "invitation.not_found": "Invitation not found.",
+  "invitation.already_accepted": "This invitation was accepted; leave the room instead.",
   "call.unavailable": "Calls are not available right now.",
   "call.removed": "The room's owner removed you from this call. You can join again later.",
   "call.participant_not_found": "That person is not in this call.",

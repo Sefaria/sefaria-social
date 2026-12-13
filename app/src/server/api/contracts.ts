@@ -9,9 +9,14 @@ export const Health = z.object({
   database: z.enum(["ok", "unavailable"]),
 });
 
+/** Spec 076: what a room is for. */
+export const RoomKind = z.enum(["session", "chavruta", "shiur"]);
+
 export const Room = z.object({
   id: z.uuid(),
   title: z.string(),
+  /** Spec 076: what the room is for. Always sent; optional so older fixtures still parse. */
+  kind: RoomKind.optional(),
   ownerUserId: z.int().positive(),
   role: z.enum(["owner", "member"]),
   createdAt: z.iso.datetime({ offset: true }),
@@ -203,8 +208,13 @@ export const Notification = z.object({
   kind: z.enum(["follow", "reply", "reaction", "post", "room_invite"]),
   actor: z.object({ id: z.uuid(), name: z.string() }).nullable(),
   post: z.object({ id: z.uuid(), snippet: z.string() }).nullable(),
-  /** Spec 058: the room a room_invite is to. */
-  room: z.object({ id: z.uuid(), title: z.string() }).nullable(),
+  /** Spec 058: the room a room_invite is to; spec 076 adds its kind. */
+  room: z.object({ id: z.uuid(), title: z.string(), kind: RoomKind.optional() }).nullable(),
+  /** Spec 076: a room_invite's invitation and its answer, while it exists. Absent on other kinds. */
+  invitation: z
+    .object({ id: z.uuid(), status: z.enum(["pending", "accepted", "declined"]) })
+    .nullable()
+    .optional(),
   createdAt: Iso,
   read: z.boolean(),
 });
@@ -216,7 +226,12 @@ export const Me = z.object({ userId: z.int().positive(), name: z.string() });
 
 export const RoomList = z.object({ rooms: z.array(Room) });
 
-export const RoomInput = z.strictObject({ title: z.string().trim().min(1).max(120) });
+const RoomTitle = z.string().trim().min(1).max(120);
+export const RoomInput = z.strictObject({ title: RoomTitle, kind: RoomKind.optional() });
+/** Spec 076: a change to a room: its title, its kind, or both. */
+export const RoomChange = z
+  .strictObject({ title: RoomTitle.optional(), kind: RoomKind.optional() })
+  .refine((c) => c.title !== undefined || c.kind !== undefined, { message: "title or kind" });
 
 const RoomParams = z.object({ roomId: z.uuid() });
 
@@ -501,10 +516,10 @@ export const renameRoom = defineEndpoint({
   operationId: "renameRoom",
   method: "PATCH",
   path: "/api/v1/rooms/{roomId}",
-  summary: "Rename a room. Owner only.",
+  summary: "Rename a room or change its kind. Owner only.",
   tags: ["rooms"],
   params: RoomParams,
-  body: RoomInput,
+  body: RoomChange,
   errors: [403, 404],
   responses: { 200: { description: "The renamed room.", schema: Room } },
 });
@@ -1117,6 +1132,53 @@ export const inviteToRoom = defineEndpoint({
   responses: { 200: { description: "What happened to each entry, in order.", schema: RoomInviteResults } },
 });
 
+// ── Invitations with an answer (spec 076) ───────────────────────────────────────────────────────────────────────────────
+export const RoomInvitation = z.object({
+  id: z.uuid(),
+  invitee: z.object({ profileId: z.uuid().nullable(), name: z.string(), handle: z.string() }),
+  inviterUserId: z.int().positive(),
+  status: z.enum(["pending", "accepted", "declined"]),
+  createdAt: Iso,
+  respondedAt: Iso.nullable(),
+});
+
+const InvitationParams = z.object({ invitationId: z.uuid() });
+
+export const acceptInvitation = defineEndpoint({
+  operationId: "acceptInvitation",
+  method: "POST",
+  path: "/api/v1/invitations/{invitationId}/accept",
+  summary: "Accept an invitation (the invitee only): join its room. Idempotent.",
+  tags: ["rooms"],
+  params: InvitationParams,
+  errors: [404],
+  responses: { 200: { description: "The room, which the caller is now a member of.", schema: Room } },
+});
+
+export const declineInvitation = defineEndpoint({
+  operationId: "declineInvitation",
+  method: "POST",
+  path: "/api/v1/invitations/{invitationId}/decline",
+  summary: "Decline an invitation (the invitee only). Idempotent; an accepted one is 409 (leave the room instead).",
+  tags: ["rooms"],
+  params: InvitationParams,
+  errors: [404, 409],
+  responses: { 204: { description: "Declined." } },
+});
+
+export const listRoomInvitations = defineEndpoint({
+  operationId: "listRoomInvitations",
+  method: "GET",
+  path: "/api/v1/rooms/{roomId}/invitations",
+  summary: "Invitations to a room and their answers: all of them for the owner, those the caller sent for any other member.",
+  tags: ["rooms"],
+  params: RoomParams,
+  errors: [404],
+  responses: {
+    200: { description: "Newest first, at most 200.", schema: z.object({ invitations: z.array(RoomInvitation) }) },
+  },
+});
+
 export const Person = z.object({
   id: z.uuid(),
   handle: z.string(),
@@ -1510,6 +1572,9 @@ export const unpinShiurAsset = defineEndpoint({
 
 export const ENDPOINTS = [
   getHealth,
+  acceptInvitation,
+  declineInvitation,
+  listRoomInvitations,
   getMe,
   listRooms,
   createRoom,

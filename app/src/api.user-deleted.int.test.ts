@@ -73,6 +73,8 @@ describe("spec 008: user-deleted webhook", () => {
       "reactions.user_id: 1",
       "replies.created_by_user_id: 1",
       "reposts.created_by_user_id: 1",
+      "room_invitations.invitee_user_id: 2",
+      "room_invitations.inviter_user_id: 2",
       "room_invites.inviter_user_id: 3",
       "room_invites.invitee_user_id: 2",
       "room_members.user_id: 2",

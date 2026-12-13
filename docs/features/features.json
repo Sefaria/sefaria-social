@@ -263,6 +263,67 @@
       "changed": []
     },
     {
+      "id": "API-081",
+      "area": "api",
+      "name": "Invite people to a session, a chavruta or a shiur, and see who accepted or declined",
+      "description": "POST /api/v1/invitations/{id}/accept and /decline (the invitee only; anything else is 404 invitation.not_found), GET /api/v1/rooms/{roomId}/invitations, a room's kind on create, change and read, and the invitation with its answer on a room_invite notification. Invitations live in room_invitations (deleted with the room and with either person's account).",
+      "status": "built",
+      "spec": "076",
+      "acs": [
+        "076/AC-002",
+        "076/AC-004",
+        "076/AC-005",
+        "076/AC-006"
+      ],
+      "surfaces": [
+        "room-lobby",
+        "notifications",
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/api.invitations.int.test.ts"
+      ],
+      "since": "2026-12-14",
+      "changed": []
+    },
+    {
+      "id": "API-082",
+      "area": "api",
+      "name": "Schedule a room, add it to a calendar, and keep the owner's Google Calendar in step",
+      "description": "",
+      "status": "planned",
+      "spec": "077",
+      "acs": [],
+      "surfaces": [
+        "room-lobby",
+        "settings",
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "API-083",
+      "area": "api",
+      "name": "Schedule a room, add it to a calendar, and keep the owner's Google Calendar in step",
+      "description": "",
+      "status": "planned",
+      "spec": "077",
+      "acs": [],
+      "surfaces": [
+        "room-lobby",
+        "settings",
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "FEED-015",
       "area": "feed",
       "name": "Feed API: live, scheduled and recent for the viewer",
@@ -1981,7 +2042,9 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-087.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-087.test.mjs"
+      ],
       "since": null,
       "changed": []
     },
@@ -2348,7 +2411,12 @@
         "e2e/rooms.spec.ts"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "076",
+          "date": "2026-12-14"
+        }
+      ]
     },
     {
       "id": "ROOM-056",
@@ -2373,6 +2441,50 @@
         "app/src/api.email-invites.int.test.ts",
         "app/src/features/room/invite-bar.test.tsx"
       ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "ROOM-057",
+      "area": "room",
+      "name": "Invite people to a session, a chavruta or a shiur, and see who accepted or declined",
+      "description": "A room says what it is for (a session, a chavruta or a shiur), chosen when it is started and changed by its owner. An invitation by @handle (or an email that belongs to an account) is kept with the room as pending until the invitee answers in Activity: Join accepts and takes them into the room and its call, Decline answers without joining; joining by the link accepts too. The owner sees every invitation's answer in the Invite card, any other member those they sent.",
+      "status": "built",
+      "spec": "076",
+      "acs": [
+        "076/AC-001",
+        "076/AC-003",
+        "076/AC-007"
+      ],
+      "surfaces": [
+        "room-lobby",
+        "notifications",
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/api.invitations.int.test.ts",
+        "app/src/surface/invitations.test.tsx",
+        "e2e/invitations.spec.ts"
+      ],
+      "since": "2026-12-14",
+      "changed": []
+    },
+    {
+      "id": "ROOM-058",
+      "area": "room",
+      "name": "Schedule a room, add it to a calendar, and keep the owner's Google Calendar in step",
+      "description": "",
+      "status": "planned",
+      "spec": "077",
+      "acs": [],
+      "surfaces": [
+        "room-lobby",
+        "settings",
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [],
       "since": null,
       "changed": []
     },

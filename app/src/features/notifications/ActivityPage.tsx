@@ -1,6 +1,7 @@
 // `/social/notifications`, titled "Activity" (spec 026 AC-004): each notification as a sentence in the interface language,
 // unread ones marked with a dot and bold text, each opening straight to the post or profile it is about. Showing the page marks
-// everything read and clears the badge. A room invitation (spec 058) opens the room's lobby, with a Join button beside it.
+// everything read and clears the badge. A room invitation (spec 058) opens the room's lobby, with Join and Decline beside it
+// while it waits for an answer (spec 076).
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { Notification } from "~/features/api/social-api";
@@ -13,6 +14,7 @@ import { Avatar } from "~/ui/Avatar";
 import kit from "~/ui/kit.module.css";
 import { RelativeTime } from "~/ui/RelativeTime";
 import styles from "./activity.module.css";
+import { InvitationActions } from "./InvitationActions";
 import { setUnread } from "./use-unread";
 
 type State = { kind: "loading" } | { kind: "ready"; items: Notification[] } | { kind: "error" };
@@ -26,8 +28,13 @@ export function sentence(n: Notification, t: Strings): string {
       return t.nReply(who);
     case "reaction":
       return t.nReaction(who);
-    case "room_invite":
+    case "room_invite": {
+      // Spec 076: a chavruta or a shiur is named as one; a session reads as before.
+      const kind = n.room?.kind;
+      if (n.room && (kind === "chavruta" || kind === "shiur"))
+        return t.nRoomInviteKind(who, t.roomKindsInSentence[kind], n.room.title);
       return t.nRoomInvite(who, n.room?.title ?? t.aRoom);
+    }
     default:
       return t.nPost(who);
   }
@@ -100,15 +107,7 @@ export function ActivityPage() {
                     <Link to="/social/r/$roomId" params={{ roomId: n.room.id }} className={styles.link} dir="auto">
                       {sentence(n, t)}
                     </Link>
-                    <Link
-                      to="/social/r/$roomId"
-                      params={{ roomId: n.room.id }}
-                      className={`${kit.button} ${kit.primary}`}
-                      data-action="join-invited-room"
-                      aria-label={`${t.joinInvitedRoom}: ${n.room.title}`}
-                    >
-                      {t.joinInvitedRoom}
-                    </Link>
+                    <InvitationActions n={n} t={t} />
                   </span>
                 ) : n.post && n.kind !== "follow" ? (
                   <Link to="/social/p/$postId" params={{ postId: n.post.id }} className={styles.link}>

@@ -3,7 +3,7 @@
 // in this browser (the room controller's leave also ends its call, spec 034), then opens /social/rooms with a one-shot notice.
 import { useState, type FormEvent } from "react";
 import { useHost } from "~/features/host/host-context";
-import { useRoomsApi, type Room } from "~/features/api/rooms-api";
+import { ROOM_KINDS, useRoomsApi, type Room, type RoomKind } from "~/features/api/rooms-api";
 import { useRoomController } from "~/features/session/use-room-session";
 import { setRoomsNotice } from "~/features/rooms/notice";
 import { ROOM_NAME_MAX } from "~/features/rooms/StartRoom";
@@ -12,7 +12,7 @@ import kit from "~/ui/kit.module.css";
 import styles from "./lobby.module.css";
 
 type Confirming = null | "delete" | "leave";
-type Failure = null | "rename" | "delete" | "leave";
+type Failure = null | "rename" | "delete" | "leave" | "kind";
 
 export function RoomSettings({ room, onRenamed }: { room: Room; onRenamed: (room: Room) => void }) {
   const t = useStrings();
@@ -42,6 +42,20 @@ export function RoomSettings({ room, onRenamed }: { room: Room; onRenamed: (room
     }
   };
 
+  // Spec 076 AC-001: the owner changes what the room is for; saved as soon as it is chosen.
+  const changeKind = async (kind: RoomKind) => {
+    if (!api?.setKind || kind === (room.kind ?? "session")) return;
+    setBusy(true);
+    setFailed(null);
+    try {
+      onRenamed(await api.setKind(room.id, kind));
+    } catch {
+      setFailed("kind");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const finish = async (kind: "delete" | "leave") => {
     const call = kind === "delete" ? api?.remove : api?.leave;
     if (!call) return;
@@ -63,6 +77,24 @@ export function RoomSettings({ room, onRenamed }: { room: Room; onRenamed: (room
       <h2 id="social-room-settings" className={styles.cardTitle}>
         {t.roomSettings}
       </h2>
+      {owner && api?.setKind && (
+        <label className={kit.field}>
+          <span className={kit.label}>{t.roomKindLabel}</span>
+          <select
+            className={`${kit.input} ${styles.kindSelect}`}
+            value={room.kind ?? "session"}
+            disabled={busy}
+            onChange={(e) => void changeKind(e.target.value as RoomKind)}
+            data-room-kind-select=""
+          >
+            {ROOM_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {t.roomKinds[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {owner &&
         (editing ? (
           <form className={styles.renameForm} onSubmit={(e) => void rename(e)} data-rename-form="">
@@ -171,7 +203,13 @@ export function RoomSettings({ room, onRenamed }: { room: Room; onRenamed: (room
       )}
       {failed && (
         <p role="alert" className={styles.error}>
-          {failed === "rename" ? t.renameFailed : failed === "delete" ? t.deleteRoomFailed : t.leaveRoomFailed}
+          {failed === "rename"
+            ? t.renameFailed
+            : failed === "kind"
+              ? t.kindChangeFailed
+              : failed === "delete"
+                ? t.deleteRoomFailed
+                : t.leaveRoomFailed}
         </p>
       )}
       <p className={styles.roomId}>
