@@ -1,0 +1,46 @@
+- id: T-001
+  title: Invitations with an answer (pending, accepted, declined) and room kinds, on the server and in the surface
+  acs: [AC-001, AC-002, AC-003, AC-004, AC-005, AC-006, AC-007]
+  files:
+    - "app/src/server/db/schema.ts"
+    - "app/src/server/db/migrations/0017_room_invitations.sql"
+    - "app/src/server/db/migrations/meta/_journal.json"
+    - "app/src/server/db/migrations/meta/0017_snapshot.json"
+    - "app/src/server/services/invitations.ts"
+    - "app/src/server/services/invites.ts"
+    - "app/src/server/services/rooms.ts"
+    - "app/src/server/services/notifications.ts"
+    - "app/src/server/services/users.ts"
+    - "app/src/server/api/contracts.ts"
+    - "app/src/server/http/errors.ts"
+    - "app/src/routes/api/v1/invitations.*"
+    - "app/src/routes/api/v1/rooms.ts"
+    - "app/src/routes/api/v1/rooms.$roomId.ts"
+    - "app/src/routes/api/v1/rooms.$roomId.invitations.ts"
+    - "app/src/routeTree.gen.ts"
+    - "packages/api-client/openapi.json"
+    - "packages/api-client/src/schema.ts"
+    - "app/src/api.invitations.int.test.ts"
+    - "app/src/api.invites.int.test.ts"
+    - "app/src/api.rooms.int.test.ts"
+    - "app/src/api.routes.int.test.ts"
+    - "app/src/api.contract.test.ts"
+    - "app/src/api.user-deleted.int.test.ts"
+    - "app/src/db.int.test.ts"
+    - "test/integration/**"
+    - "app/src/features/api/rooms-api.ts"
+    - "app/src/features/api/social-api.ts"
+    - "app/src/features/notifications/**"
+    - "app/src/features/room/**"
+    - "app/src/features/rooms/**"
+    - "app/src/features/shell/strings.ts"
+    - "app/src/surface/invitations.test.tsx"
+    - "e2e/invitations.spec.ts"
+    - "e2e/rooms.spec.ts"
+    - "e2e/support/**"
+    - "docs/features/**"
+  depends_on: []
+  parallel: false
+  verify:
+    ["npm run typecheck", "npx vitest run --project integration app/src/api.invitations.int.test.ts", "npm test -- invitations"]
+  completes: [ROOM-057, API-081]
