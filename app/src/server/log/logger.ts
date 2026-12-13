@@ -28,6 +28,9 @@ export const LOG_EVENTS = [
   "invite.delivery_failed",
   "asset.refs_unavailable",
   "asset.import_refused",
+  "calendar.google_connect_failed",
+  "calendar.google_sync_failed",
+  "calendar.google_revoke_failed",
 ] as const;
 export type LogEvent = (typeof LOG_EVENTS)[number];
 export type LogLevel = "debug" | "info" | "warn" | "error";

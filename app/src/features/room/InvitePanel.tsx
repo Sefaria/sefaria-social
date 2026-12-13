@@ -1,6 +1,8 @@
 // Invite people (spec 044 AC-003): the room's full link, Copy (announced politely as "Copied") and the Share menu. Holding the
-// link is the invitation (spec 011); the invite bar (spec 058) also tells people by @handle or email.
+// link is the invitation (spec 011); the invite bar (spec 058) also tells people by @handle or email, and the people invited are
+// listed with their answers (spec 076).
 import { useState } from "react";
+import { InvitationList } from "./InvitationList";
 import { useHost } from "~/features/host/host-context";
 import { absoluteLink } from "~/features/share/share";
 import { ShareMenu } from "~/features/share/ShareMenu";
@@ -15,6 +17,7 @@ export function InvitePanel({ roomId, title }: { roomId: string; title: string }
   const path = `/social/r/${roomId}`;
   const link = absoluteLink(host, path);
   const [copied, setCopied] = useState(false);
+  const [round, setRound] = useState(0); // spec 076: each sent invitation reads the list again
 
   const copy = async () => {
     try {
@@ -55,7 +58,8 @@ export function InvitePanel({ roomId, title }: { roomId: string; title: string }
       <span className={kit.visuallyHidden} aria-live="polite">
         {copied ? t.copied : ""}
       </span>
-      <InviteBar roomId={roomId} />
+      <InviteBar roomId={roomId} onInvited={() => setRound((r) => r + 1)} />
+      <InvitationList roomId={roomId} round={round} />
     </section>
   );
 }

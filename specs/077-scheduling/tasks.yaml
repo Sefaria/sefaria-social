@@ -1,0 +1,77 @@
+- id: T-001
+  title: A room's time, the Google Calendar template link, the room's .ics and the personal calendar feed
+  acs: [AC-001, AC-002, AC-003, AC-004, AC-007]
+  files:
+    - "app/src/server/db/schema.ts"
+    - "app/src/server/config.ts"
+    - "deploy/helm/values.yaml"
+    - "docs/runbooks/server.md"
+    - "app/src/server/db/migrations/0018_room_schedule.sql"
+    - "app/src/server/db/migrations/meta/_journal.json"
+    - "app/src/server/db/migrations/meta/0018_snapshot.json"
+    - "app/src/lib/ical.ts"
+    - "app/src/lib/ical.test.ts"
+    - "app/src/server/services/schedule.ts"
+    - "app/src/server/services/rooms.ts"
+    - "app/src/server/services/users.ts"
+    - "app/src/server/api/contracts.ts"
+    - "app/src/server/http/public-routes.ts"
+    - "app/src/server/http/errors.ts"
+    - "app/src/routes/api/v1/rooms.$roomId.schedule.ts"
+    - "app/src/routes/api/v1/rooms.$roomId.calendar*.ts"
+    - "app/src/routes/api/v1/calendar.*"
+    - "app/src/routeTree.gen.ts"
+    - "packages/api-client/openapi.json"
+    - "packages/api-client/src/schema.ts"
+    - "app/src/api.schedule.int.test.ts"
+    - "app/src/api.routes.int.test.ts"
+    - "app/src/api.contract.test.ts"
+    - "app/src/api.user-deleted.int.test.ts"
+    - "app/src/db.int.test.ts"
+    - "test/integration/**"
+    - "app/src/features/api/rooms-api.ts"
+    - "app/src/features/api/social-api.ts"
+    - "app/src/features/room/**"
+    - "app/src/features/settings/**"
+    - "app/src/features/shell/strings.ts"
+    - "app/src/features/shell/social-routes.ts"
+    - "app/src/surface/schedule.test.tsx"
+    - "e2e/schedule.spec.ts"
+    - "docs/features/**"
+  depends_on: []
+  parallel: false
+  verify:
+    ["npm run typecheck", "npx vitest run --project integration app/src/api.schedule.int.test.ts", "npm test -- ical schedule"]
+  completes: [ROOM-058, API-082]
+- id: T-002
+  title: Connect Google Calendar (behind configuration, off by default) and keep the owner's event in step
+  acs: [AC-005, AC-006, AC-007]
+  files:
+    - "app/src/server/config.ts"
+    - "app/src/server/services/google-calendar.ts"
+    - "app/src/server/services/schedule.ts"
+    - "app/src/server/services/users.ts"
+    - "app/src/server/api/contracts.ts"
+    - "app/src/server/http/public-routes.ts"
+    - "app/src/server/http/errors.ts"
+    - "app/src/server/log/logger.ts"
+    - "app/src/routes/api/v1/calendar.*"
+    - "app/src/routeTree.gen.ts"
+    - "packages/api-client/openapi.json"
+    - "packages/api-client/src/schema.ts"
+    - "app/src/api.google-calendar.int.test.ts"
+    - "app/src/api.contract.test.ts"
+    - "app/src/api.routes.int.test.ts"
+    - "test/integration/**"
+    - "app/src/features/api/social-api.ts"
+    - "app/src/features/settings/**"
+    - "app/src/features/shell/strings.ts"
+    - "app/src/surface/schedule.test.tsx"
+    - "deploy/helm/values.yaml"
+    - "docs/runbooks/server.md"
+    - "docs/runbooks/setup-checklist.md"
+    - "docs/features/**"
+  depends_on: [T-001]
+  parallel: false
+  verify: ["npm run typecheck", "npx vitest run --project integration app/src/api.google-calendar.int.test.ts"]
+  completes: [API-083]

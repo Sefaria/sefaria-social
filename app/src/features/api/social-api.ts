@@ -11,6 +11,7 @@ import {
   type Profile,
   type ProfileWithPosts,
   type Reply,
+  type Room,
   type Timeline,
   type paths,
 } from "@sefaria-social/api-client";
@@ -64,6 +65,17 @@ export interface SocialApi {
   follow(profileId: string, on: boolean): Promise<{ following: boolean; followers: number }>;
   notifications(): Promise<NotificationList>;
   readNotifications(): Promise<void>;
+  /** Spec 077: the viewer's calendar feed: whether it is on; a new address (its path under the API); off. */
+  calendarFeed?(): Promise<{ enabled: boolean; createdAt: string | null }>;
+  newCalendarFeed?(): Promise<{ url: string; createdAt: string }>;
+  deleteCalendarFeed?(): Promise<void>;
+  /** Spec 077 AC-005: the viewer's Google Calendar connection; null when the server does not offer it (503). */
+  googleCalendar?(): Promise<{ connected: boolean; connectedAt: string | null } | null>;
+  /** Google's consent address for the viewer. */
+  connectGoogleCalendar?(): Promise<string>;
+  disconnectGoogleCalendar?(): Promise<void>;
+  /** Spec 076: accept an invitation (joins its room) or decline it. Optional so older fakes keep working. */
+  answerInvitation?(invitationId: string, answer: "accept" | "decline"): Promise<Room | null>;
   /** The live state of posted rooms, broadcasts and recordings (spec 056); public, sent without a token. */
   liveStatus(ids: string[]): Promise<LiveStatus[]>;
   /** A person's published Claude assets (spec 063); public. */
@@ -171,6 +183,33 @@ export function createSocialApi(host: SurfaceHost): SocialApi {
     },
     async readNotifications() {
       ok(await c.POST("/api/v1/notifications/read"));
+    },
+    async calendarFeed() {
+      return unwrap(await c.GET("/api/v1/calendar/feed"));
+    },
+    async newCalendarFeed() {
+      const made = unwrap(await c.POST("/api/v1/calendar/feed"));
+      return { url: new URL(made.path, host.config.apiOrigin).toString(), createdAt: made.createdAt };
+    },
+    async deleteCalendarFeed() {
+      ok(await c.DELETE("/api/v1/calendar/feed"));
+    },
+    async googleCalendar() {
+      const r = await c.GET("/api/v1/calendar/google");
+      if (r.response.status === 503) return null;
+      return unwrap(r);
+    },
+    async connectGoogleCalendar() {
+      return unwrap(await c.POST("/api/v1/calendar/google/connect")).url;
+    },
+    async disconnectGoogleCalendar() {
+      ok(await c.DELETE("/api/v1/calendar/google"));
+    },
+    async answerInvitation(invitationId, answer) {
+      const init = { params: { path: { invitationId } } };
+      if (answer === "accept") return unwrap(await c.POST("/api/v1/invitations/{invitationId}/accept", init));
+      ok(await c.POST("/api/v1/invitations/{invitationId}/decline", init));
+      return null;
     },
     async profileAssets(profileId) {
       return unwrap(await open.GET("/api/v1/profiles/{profileId}/claude-assets", { params: { path: { profileId } } })).assets;

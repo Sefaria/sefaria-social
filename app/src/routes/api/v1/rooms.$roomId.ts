@@ -9,7 +9,7 @@ export const Route = createFileRoute("/api/v1/rooms/$roomId")({
     handlers: serve({
       GET: bind(getRoom, async ({ identity, params }) => reply(200, await roomsService.getRoom(identity, params.roomId))),
       PATCH: bind(renameRoom, async ({ identity, params, body }) =>
-        reply(200, await roomsService.renameRoom(identity, params.roomId, body.title)),
+        reply(200, await roomsService.renameRoom(identity, params.roomId, body)),
       ),
       DELETE: bind(deleteRoom, async ({ identity, params }) => {
         await roomsService.deleteRoom(identity, params.roomId);

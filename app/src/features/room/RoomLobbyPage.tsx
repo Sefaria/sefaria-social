@@ -15,6 +15,7 @@ import { enterRoom, hasPendingJoinFlag, lobbyPath, markPendingJoin, takePendingJ
 import kit from "~/ui/kit.module.css";
 import { InvitePanel } from "./InvitePanel";
 import { RoomSettings } from "./RoomSettings";
+import { ScheduleCard } from "./ScheduleCard";
 import styles from "./lobby.module.css";
 
 type LobbyState =
@@ -129,6 +130,9 @@ export function RoomLobbyPage({ roomId }: { roomId: string }) {
     <main data-social-page="room" data-room-state={state.kind} className={styles.page}>
       {state.kind === "member" ? (
         <header className={styles.header}>
+          <p className={styles.kind} data-room-kind={state.room.kind ?? "session"}>
+            {t.roomKinds[state.room.kind ?? "session"]}
+          </p>
           <h1>
             <bdi dir="auto">{state.room.title}</bdi>
           </h1>
@@ -194,6 +198,7 @@ export function RoomLobbyPage({ roomId }: { roomId: string }) {
               )}
             </div>
           )}
+          <ScheduleCard room={state.room} onChanged={(room) => setState({ kind: "member", room })} />
           <InvitePanel roomId={roomId} title={state.room.title} />
           {owner && (
             <section className={styles.card} aria-labelledby="social-owner-tools" data-owner-tools="">

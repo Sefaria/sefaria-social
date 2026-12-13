@@ -31,10 +31,21 @@ export const rooms = pgTable(
       .default(sql`gen_random_uuid()`),
     ownerUserId: userId("owner_user_id").notNull(),
     title: text("title").notNull(),
+    /** Spec 076: what the room is for: a session (the default), a chavruta or a shiur. */
+    kind: text("kind").notNull().default("session"),
+    /** Spec 077: the room's time: when it starts, how long it is, whether it was cancelled, and a counter of changes. */
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    durationMinutes: integer("duration_minutes"),
+    scheduleCancelledAt: timestamp("schedule_cancelled_at", { withTimezone: true }),
+    scheduleSequence: integer("schedule_sequence").notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("rooms_owner_user_id_idx").on(t.ownerUserId)],
+  (t) => [
+    index("rooms_owner_user_id_idx").on(t.ownerUserId),
+    check("rooms_kind_check", sql`${t.kind} in ('session', 'chavruta', 'shiur')`),
+    check("rooms_duration_check", sql`${t.durationMinutes} is null or ${t.durationMinutes} between 15 and 480`),
+  ],
 );
 
 export const roomMembers = pgTable(
@@ -488,6 +499,62 @@ export const roomInvites = pgTable(
       sql`(${t.inviteeUserId} is not null and ${t.emailSha256} is null) or (${t.inviteeUserId} is null and ${t.emailSha256} is not null)`,
     ),
   ],
+);
+
+/**
+ * An invitation with its answer (spec 076): one per room and invitee, kept as long as the room. `room_invites` above stays the
+ * short-lived ledger the limits count; this is what the invitee answers and the inviter reads.
+ */
+export const roomInvitations = pgTable(
+  "room_invitations",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    inviteeUserId: userId("invitee_user_id").notNull(),
+    inviterUserId: userId("inviter_user_id").notNull(),
+    status: text("status").notNull().default("pending"),
+    createdAt: createdAt(),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("room_invitations_room_invitee_idx").on(t.roomId, t.inviteeUserId),
+    index("room_invitations_invitee_idx").on(t.inviteeUserId),
+    index("room_invitations_inviter_idx").on(t.inviterUserId),
+    check("room_invitations_status_check", sql`${t.status} in ('pending', 'accepted', 'declined')`),
+  ],
+);
+
+// ── Calendars (spec 077) ────────────────────────────────────────────────────────────────────────────────────────────────
+/** A person's private calendar feed: only the SHA-256 of its secret; a new secret replaces the row. */
+export const calendarFeeds = pgTable("calendar_feeds", {
+  userId: userId("user_id").primaryKey(),
+  tokenSha256: text("token_sha256").notNull().unique(),
+  createdAt: createdAt(),
+});
+
+/** A person's Google Calendar connection: the refresh token sealed with AES-256-GCM (spec 077 AC-005), never in clear. */
+export const googleCalendarLinks = pgTable("google_calendar_links", {
+  userId: userId("user_id").primaryKey(),
+  refreshTokenSealed: text("refresh_token_sealed").notNull(),
+  createdAt: createdAt(),
+});
+
+/** The Google event that mirrors a room's time in its owner's calendar (spec 077 AC-006). */
+export const googleCalendarEvents = pgTable(
+  "google_calendar_events",
+  {
+    roomId: uuid("room_id")
+      .primaryKey()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    userId: userId("user_id").notNull(),
+    eventId: text("event_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("google_calendar_events_user_idx").on(t.userId)],
 );
 
 // ── Claude assets (specs 060–063) ─────────────────────────────────────────────────────────────────────────────────────────

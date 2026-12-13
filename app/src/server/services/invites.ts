@@ -20,6 +20,7 @@ import { ApiError } from "../http/errors";
 import { log } from "../log/logger";
 import { canonicalHandle, handleProblem } from "./handles";
 import { emailConfigured, sendInviteEmail } from "./mailer";
+import { recordInvitation } from "./invitations";
 import { notify } from "./notifications";
 import { ensurePersonProfile } from "./person-profile";
 import { membership } from "./rooms";
@@ -90,7 +91,10 @@ async function count(tx: Tx | Db, where: SQL | undefined): Promise<number> {
   return row?.n ?? 0;
 }
 
-/** Tell a person (by user id) about the room: a room_invite notification, once a day per room and person. */
+/**
+ * Tell a person (by user id) about the room: a room_invite notification, once a day per room and person, and the invitation
+ * they answer (spec 076).
+ */
 async function tellPerson(
   tx: Tx,
   input: { roomId: string; inviter: Identity; inviterProfileId: string; invitee: number; record: boolean },
@@ -103,6 +107,8 @@ async function tellPerson(
     await tx
       .insert(roomInvites)
       .values({ roomId: input.roomId, inviterUserId: input.inviter.userId, inviteeUserId: input.invitee });
+  // Spec 076: the invitation the person answers, kept with the room (a declined one is pending again).
+  await recordInvitation(tx, { roomId: input.roomId, inviteeUserId: input.invitee, inviterUserId: input.inviter.userId });
   if (told) return;
   await notify(tx, {
     recipients: [input.invitee],

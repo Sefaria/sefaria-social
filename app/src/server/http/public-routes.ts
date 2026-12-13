@@ -30,4 +30,11 @@ export const PUBLIC_ENDPOINTS: ReadonlySet<string> = new Set([
   "GET /api/v1/profiles/{profileId}/claude-assets",
   // An unlisted or public shiur for anyone with its link (spec 063), as a ready recording is (decision 0011 D2); private: 404.
   "GET /api/v1/shiurim/{shiurId}",
+  // A person's calendar feed (spec 077 AC-004): calendar apps subscribe without a sign-in token, so the address carries a
+  // 256-bit random secret (only its SHA-256 is stored). The answer lists the person's scheduled rooms' titles, times and links
+  // and nothing about anyone else; a new address or turning the feed off makes the old one 404 at once.
+  "GET /api/v1/calendar/feed/{token}",
+  // Google's redirect after consent (spec 077 AC-005): the browser arrives from Google without a Social token. The signed,
+  // 10-minute state names the user; a forged, altered or expired state is refused before anything is stored.
+  "GET /api/v1/calendar/google/callback",
 ]);

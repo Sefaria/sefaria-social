@@ -19,7 +19,7 @@ interface Chip {
 
 const done = (s: InviteStatus | null) => s === "invited" || s === "member";
 
-export function InviteBar({ roomId }: { roomId: string }) {
+export function InviteBar({ roomId, onInvited }: { roomId: string; onInvited?: () => void }) {
   const t = useStrings();
   const api = useRoomsApi();
   const lang = useInterfaceLang() === "hebrew" ? "he" : "en";
@@ -117,6 +117,7 @@ export function InviteBar({ roomId }: { roomId: string }) {
         });
         const sent = outcome.results.filter((r) => r.status === "invited").length;
         setNotice(t.invitesSent(sent));
+        if (sent) onInvited?.(); // spec 076 AC-005: the list of invitations is read again
         if (outcome.results.some((r) => r.status === "unavailable")) setNotice(`${t.invitesSent(sent)} ${t.emailUnavailable}`);
       }
     } catch {

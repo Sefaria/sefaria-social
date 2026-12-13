@@ -34,6 +34,8 @@ import { Route as SocialSShiurIdRouteImport } from './routes/social.s.$shiurId'
 import { Route as SocialUProfileIdRouteImport } from './routes/social.u.$profileId'
 import { Route as ApiV1AssetsAssetIdRouteImport } from './routes/api/v1/assets.$assetId'
 import { Route as ApiV1BroadcastsBroadcastIdRouteImport } from './routes/api/v1/broadcasts.$broadcastId'
+import { Route as ApiV1CalendarFeedRouteImport } from './routes/api/v1/calendar.feed'
+import { Route as ApiV1CalendarGoogleRouteImport } from './routes/api/v1/calendar.google'
 import { Route as ApiV1ClaudeAssetsAssetIdRouteImport } from './routes/api/v1/claude-assets.$assetId'
 import { Route as ApiV1ClaudeAssetsImportRouteImport } from './routes/api/v1/claude-assets.import'
 import { Route as ApiV1InternalUserDeletedRouteImport } from './routes/api/v1/internal.user-deleted'
@@ -52,12 +54,17 @@ import { Route as ApiV1AssetsAssetIdStateRouteImport } from './routes/api/v1/ass
 import { Route as ApiV1AssetsAssetIdTranscriptRouteImport } from './routes/api/v1/assets.$assetId.transcript'
 import { Route as ApiV1BroadcastsBroadcastIdEndRouteImport } from './routes/api/v1/broadcasts.$broadcastId.end'
 import { Route as ApiV1BroadcastsBroadcastIdTicketRouteImport } from './routes/api/v1/broadcasts.$broadcastId.ticket'
+import { Route as ApiV1CalendarFeedTokenRouteImport } from './routes/api/v1/calendar.feed.$token'
+import { Route as ApiV1CalendarGoogleCallbackRouteImport } from './routes/api/v1/calendar.google.callback'
+import { Route as ApiV1CalendarGoogleConnectRouteImport } from './routes/api/v1/calendar.google.connect'
 import { Route as ApiV1ClaudeAssetsAssetIdPublishRouteImport } from './routes/api/v1/claude-assets.$assetId.publish'
 import { Route as ApiV1ClaudeAssetsAssetIdUnpublishRouteImport } from './routes/api/v1/claude-assets.$assetId.unpublish'
 import { Route as ApiV1ClaudeAssetsContentVersionIdRouteImport } from './routes/api/v1/claude-assets.content.$versionId'
 import { Route as ApiV1ClaudeAssetsRefRefRouteImport } from './routes/api/v1/claude-assets.ref.$ref'
 import { Route as ApiV1InternalLivekitWebhookRouteImport } from './routes/api/v1/internal.livekit.webhook'
 import { Route as ApiV1InternalRelayLiveRouteImport } from './routes/api/v1/internal.relay.live'
+import { Route as ApiV1InvitationsInvitationIdAcceptRouteImport } from './routes/api/v1/invitations.$invitationId.accept'
+import { Route as ApiV1InvitationsInvitationIdDeclineRouteImport } from './routes/api/v1/invitations.$invitationId.decline'
 import { Route as ApiV1PostsPostIdReactionRouteImport } from './routes/api/v1/posts.$postId.reaction'
 import { Route as ApiV1PostsPostIdRepliesRouteImport } from './routes/api/v1/posts.$postId.replies'
 import { Route as ApiV1PostsPostIdRepostRouteImport } from './routes/api/v1/posts.$postId.repost'
@@ -68,9 +75,12 @@ import { Route as ApiV1RecordingsRecordingIdFinishRouteImport } from './routes/a
 import { Route as ApiV1RecordingsRecordingIdMediaRouteImport } from './routes/api/v1/recordings.$recordingId.media'
 import { Route as ApiV1RecordingsRecordingIdStateRouteImport } from './routes/api/v1/recordings.$recordingId.state'
 import { Route as ApiV1RoomsRoomIdBroadcastsRouteImport } from './routes/api/v1/rooms.$roomId.broadcasts'
+import { Route as ApiV1RoomsRoomIdCalendarDoticsRouteImport } from './routes/api/v1/rooms.$roomId.calendar[.]ics'
+import { Route as ApiV1RoomsRoomIdInvitationsRouteImport } from './routes/api/v1/rooms.$roomId.invitations'
 import { Route as ApiV1RoomsRoomIdInvitesRouteImport } from './routes/api/v1/rooms.$roomId.invites'
 import { Route as ApiV1RoomsRoomIdMembersRouteImport } from './routes/api/v1/rooms.$roomId.members'
 import { Route as ApiV1RoomsRoomIdRecordingsRouteImport } from './routes/api/v1/rooms.$roomId.recordings'
+import { Route as ApiV1RoomsRoomIdScheduleRouteImport } from './routes/api/v1/rooms.$roomId.schedule'
 import { Route as ApiV1RoomsRoomIdStatusRouteImport } from './routes/api/v1/rooms.$roomId.status'
 import { Route as ApiV1RoomsRoomIdTicketRouteImport } from './routes/api/v1/rooms.$roomId.ticket'
 import { Route as ApiV1ShiurimShiurIdAssetsRouteImport } from './routes/api/v1/shiurim.$shiurId.assets'
@@ -209,6 +219,16 @@ const ApiV1BroadcastsBroadcastIdRoute =
     path: '/api/v1/broadcasts/$broadcastId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiV1CalendarFeedRoute = ApiV1CalendarFeedRouteImport.update({
+  id: '/api/v1/calendar/feed',
+  path: '/api/v1/calendar/feed',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1CalendarGoogleRoute = ApiV1CalendarGoogleRouteImport.update({
+  id: '/api/v1/calendar/google',
+  path: '/api/v1/calendar/google',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1ClaudeAssetsAssetIdRoute =
   ApiV1ClaudeAssetsAssetIdRouteImport.update({
     id: '/$assetId',
@@ -306,6 +326,23 @@ const ApiV1BroadcastsBroadcastIdTicketRoute =
     path: '/ticket',
     getParentRoute: () => ApiV1BroadcastsBroadcastIdRoute,
   } as any)
+const ApiV1CalendarFeedTokenRoute = ApiV1CalendarFeedTokenRouteImport.update({
+  id: '/$token',
+  path: '/$token',
+  getParentRoute: () => ApiV1CalendarFeedRoute,
+} as any)
+const ApiV1CalendarGoogleCallbackRoute =
+  ApiV1CalendarGoogleCallbackRouteImport.update({
+    id: '/callback',
+    path: '/callback',
+    getParentRoute: () => ApiV1CalendarGoogleRoute,
+  } as any)
+const ApiV1CalendarGoogleConnectRoute =
+  ApiV1CalendarGoogleConnectRouteImport.update({
+    id: '/connect',
+    path: '/connect',
+    getParentRoute: () => ApiV1CalendarGoogleRoute,
+  } as any)
 const ApiV1ClaudeAssetsAssetIdPublishRoute =
   ApiV1ClaudeAssetsAssetIdPublishRouteImport.update({
     id: '/publish',
@@ -340,6 +377,18 @@ const ApiV1InternalRelayLiveRoute = ApiV1InternalRelayLiveRouteImport.update({
   path: '/api/v1/internal/relay/live',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1InvitationsInvitationIdAcceptRoute =
+  ApiV1InvitationsInvitationIdAcceptRouteImport.update({
+    id: '/api/v1/invitations/$invitationId/accept',
+    path: '/api/v1/invitations/$invitationId/accept',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1InvitationsInvitationIdDeclineRoute =
+  ApiV1InvitationsInvitationIdDeclineRouteImport.update({
+    id: '/api/v1/invitations/$invitationId/decline',
+    path: '/api/v1/invitations/$invitationId/decline',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiV1PostsPostIdReactionRoute =
   ApiV1PostsPostIdReactionRouteImport.update({
     id: '/reaction',
@@ -398,6 +447,18 @@ const ApiV1RoomsRoomIdBroadcastsRoute =
     path: '/broadcasts',
     getParentRoute: () => ApiV1RoomsRoomIdRoute,
   } as any)
+const ApiV1RoomsRoomIdCalendarDoticsRoute =
+  ApiV1RoomsRoomIdCalendarDoticsRouteImport.update({
+    id: '/calendar.ics',
+    path: '/calendar.ics',
+    getParentRoute: () => ApiV1RoomsRoomIdRoute,
+  } as any)
+const ApiV1RoomsRoomIdInvitationsRoute =
+  ApiV1RoomsRoomIdInvitationsRouteImport.update({
+    id: '/invitations',
+    path: '/invitations',
+    getParentRoute: () => ApiV1RoomsRoomIdRoute,
+  } as any)
 const ApiV1RoomsRoomIdInvitesRoute = ApiV1RoomsRoomIdInvitesRouteImport.update({
   id: '/invites',
   path: '/invites',
@@ -412,6 +473,12 @@ const ApiV1RoomsRoomIdRecordingsRoute =
   ApiV1RoomsRoomIdRecordingsRouteImport.update({
     id: '/recordings',
     path: '/recordings',
+    getParentRoute: () => ApiV1RoomsRoomIdRoute,
+  } as any)
+const ApiV1RoomsRoomIdScheduleRoute =
+  ApiV1RoomsRoomIdScheduleRouteImport.update({
+    id: '/schedule',
+    path: '/schedule',
     getParentRoute: () => ApiV1RoomsRoomIdRoute,
   } as any)
 const ApiV1RoomsRoomIdStatusRoute = ApiV1RoomsRoomIdStatusRouteImport.update({
@@ -505,6 +572,8 @@ export interface FileRoutesByFullPath {
   '/social/u/$profileId': typeof SocialUProfileIdRoute
   '/api/v1/assets/$assetId': typeof ApiV1AssetsAssetIdRouteWithChildren
   '/api/v1/broadcasts/$broadcastId': typeof ApiV1BroadcastsBroadcastIdRouteWithChildren
+  '/api/v1/calendar/feed': typeof ApiV1CalendarFeedRouteWithChildren
+  '/api/v1/calendar/google': typeof ApiV1CalendarGoogleRouteWithChildren
   '/api/v1/claude-assets/$assetId': typeof ApiV1ClaudeAssetsAssetIdRouteWithChildren
   '/api/v1/claude-assets/import': typeof ApiV1ClaudeAssetsImportRoute
   '/api/v1/internal/user-deleted': typeof ApiV1InternalUserDeletedRoute
@@ -523,12 +592,17 @@ export interface FileRoutesByFullPath {
   '/api/v1/assets/$assetId/transcript': typeof ApiV1AssetsAssetIdTranscriptRoute
   '/api/v1/broadcasts/$broadcastId/end': typeof ApiV1BroadcastsBroadcastIdEndRoute
   '/api/v1/broadcasts/$broadcastId/ticket': typeof ApiV1BroadcastsBroadcastIdTicketRoute
+  '/api/v1/calendar/feed/$token': typeof ApiV1CalendarFeedTokenRoute
+  '/api/v1/calendar/google/callback': typeof ApiV1CalendarGoogleCallbackRoute
+  '/api/v1/calendar/google/connect': typeof ApiV1CalendarGoogleConnectRoute
   '/api/v1/claude-assets/$assetId/publish': typeof ApiV1ClaudeAssetsAssetIdPublishRoute
   '/api/v1/claude-assets/$assetId/unpublish': typeof ApiV1ClaudeAssetsAssetIdUnpublishRoute
   '/api/v1/claude-assets/content/$versionId': typeof ApiV1ClaudeAssetsContentVersionIdRouteWithChildren
   '/api/v1/claude-assets/ref/$ref': typeof ApiV1ClaudeAssetsRefRefRoute
   '/api/v1/internal/livekit/webhook': typeof ApiV1InternalLivekitWebhookRoute
   '/api/v1/internal/relay/live': typeof ApiV1InternalRelayLiveRoute
+  '/api/v1/invitations/$invitationId/accept': typeof ApiV1InvitationsInvitationIdAcceptRoute
+  '/api/v1/invitations/$invitationId/decline': typeof ApiV1InvitationsInvitationIdDeclineRoute
   '/api/v1/posts/$postId/reaction': typeof ApiV1PostsPostIdReactionRoute
   '/api/v1/posts/$postId/replies': typeof ApiV1PostsPostIdRepliesRoute
   '/api/v1/posts/$postId/repost': typeof ApiV1PostsPostIdRepostRoute
@@ -539,9 +613,12 @@ export interface FileRoutesByFullPath {
   '/api/v1/recordings/$recordingId/media': typeof ApiV1RecordingsRecordingIdMediaRouteWithChildren
   '/api/v1/recordings/$recordingId/state': typeof ApiV1RecordingsRecordingIdStateRoute
   '/api/v1/rooms/$roomId/broadcasts': typeof ApiV1RoomsRoomIdBroadcastsRoute
+  '/api/v1/rooms/$roomId/calendar.ics': typeof ApiV1RoomsRoomIdCalendarDoticsRoute
+  '/api/v1/rooms/$roomId/invitations': typeof ApiV1RoomsRoomIdInvitationsRoute
   '/api/v1/rooms/$roomId/invites': typeof ApiV1RoomsRoomIdInvitesRoute
   '/api/v1/rooms/$roomId/members': typeof ApiV1RoomsRoomIdMembersRouteWithChildren
   '/api/v1/rooms/$roomId/recordings': typeof ApiV1RoomsRoomIdRecordingsRoute
+  '/api/v1/rooms/$roomId/schedule': typeof ApiV1RoomsRoomIdScheduleRoute
   '/api/v1/rooms/$roomId/status': typeof ApiV1RoomsRoomIdStatusRoute
   '/api/v1/rooms/$roomId/ticket': typeof ApiV1RoomsRoomIdTicketRoute
   '/api/v1/shiurim/$shiurId/assets': typeof ApiV1ShiurimShiurIdAssetsRouteWithChildren
@@ -580,6 +657,8 @@ export interface FileRoutesByTo {
   '/social/u/$profileId': typeof SocialUProfileIdRoute
   '/api/v1/assets/$assetId': typeof ApiV1AssetsAssetIdRouteWithChildren
   '/api/v1/broadcasts/$broadcastId': typeof ApiV1BroadcastsBroadcastIdRouteWithChildren
+  '/api/v1/calendar/feed': typeof ApiV1CalendarFeedRouteWithChildren
+  '/api/v1/calendar/google': typeof ApiV1CalendarGoogleRouteWithChildren
   '/api/v1/claude-assets/$assetId': typeof ApiV1ClaudeAssetsAssetIdRouteWithChildren
   '/api/v1/claude-assets/import': typeof ApiV1ClaudeAssetsImportRoute
   '/api/v1/internal/user-deleted': typeof ApiV1InternalUserDeletedRoute
@@ -598,12 +677,17 @@ export interface FileRoutesByTo {
   '/api/v1/assets/$assetId/transcript': typeof ApiV1AssetsAssetIdTranscriptRoute
   '/api/v1/broadcasts/$broadcastId/end': typeof ApiV1BroadcastsBroadcastIdEndRoute
   '/api/v1/broadcasts/$broadcastId/ticket': typeof ApiV1BroadcastsBroadcastIdTicketRoute
+  '/api/v1/calendar/feed/$token': typeof ApiV1CalendarFeedTokenRoute
+  '/api/v1/calendar/google/callback': typeof ApiV1CalendarGoogleCallbackRoute
+  '/api/v1/calendar/google/connect': typeof ApiV1CalendarGoogleConnectRoute
   '/api/v1/claude-assets/$assetId/publish': typeof ApiV1ClaudeAssetsAssetIdPublishRoute
   '/api/v1/claude-assets/$assetId/unpublish': typeof ApiV1ClaudeAssetsAssetIdUnpublishRoute
   '/api/v1/claude-assets/content/$versionId': typeof ApiV1ClaudeAssetsContentVersionIdRouteWithChildren
   '/api/v1/claude-assets/ref/$ref': typeof ApiV1ClaudeAssetsRefRefRoute
   '/api/v1/internal/livekit/webhook': typeof ApiV1InternalLivekitWebhookRoute
   '/api/v1/internal/relay/live': typeof ApiV1InternalRelayLiveRoute
+  '/api/v1/invitations/$invitationId/accept': typeof ApiV1InvitationsInvitationIdAcceptRoute
+  '/api/v1/invitations/$invitationId/decline': typeof ApiV1InvitationsInvitationIdDeclineRoute
   '/api/v1/posts/$postId/reaction': typeof ApiV1PostsPostIdReactionRoute
   '/api/v1/posts/$postId/replies': typeof ApiV1PostsPostIdRepliesRoute
   '/api/v1/posts/$postId/repost': typeof ApiV1PostsPostIdRepostRoute
@@ -614,9 +698,12 @@ export interface FileRoutesByTo {
   '/api/v1/recordings/$recordingId/media': typeof ApiV1RecordingsRecordingIdMediaRouteWithChildren
   '/api/v1/recordings/$recordingId/state': typeof ApiV1RecordingsRecordingIdStateRoute
   '/api/v1/rooms/$roomId/broadcasts': typeof ApiV1RoomsRoomIdBroadcastsRoute
+  '/api/v1/rooms/$roomId/calendar.ics': typeof ApiV1RoomsRoomIdCalendarDoticsRoute
+  '/api/v1/rooms/$roomId/invitations': typeof ApiV1RoomsRoomIdInvitationsRoute
   '/api/v1/rooms/$roomId/invites': typeof ApiV1RoomsRoomIdInvitesRoute
   '/api/v1/rooms/$roomId/members': typeof ApiV1RoomsRoomIdMembersRouteWithChildren
   '/api/v1/rooms/$roomId/recordings': typeof ApiV1RoomsRoomIdRecordingsRoute
+  '/api/v1/rooms/$roomId/schedule': typeof ApiV1RoomsRoomIdScheduleRoute
   '/api/v1/rooms/$roomId/status': typeof ApiV1RoomsRoomIdStatusRoute
   '/api/v1/rooms/$roomId/ticket': typeof ApiV1RoomsRoomIdTicketRoute
   '/api/v1/shiurim/$shiurId/assets': typeof ApiV1ShiurimShiurIdAssetsRouteWithChildren
@@ -656,6 +743,8 @@ export interface FileRoutesById {
   '/social/u/$profileId': typeof SocialUProfileIdRoute
   '/api/v1/assets/$assetId': typeof ApiV1AssetsAssetIdRouteWithChildren
   '/api/v1/broadcasts/$broadcastId': typeof ApiV1BroadcastsBroadcastIdRouteWithChildren
+  '/api/v1/calendar/feed': typeof ApiV1CalendarFeedRouteWithChildren
+  '/api/v1/calendar/google': typeof ApiV1CalendarGoogleRouteWithChildren
   '/api/v1/claude-assets/$assetId': typeof ApiV1ClaudeAssetsAssetIdRouteWithChildren
   '/api/v1/claude-assets/import': typeof ApiV1ClaudeAssetsImportRoute
   '/api/v1/internal/user-deleted': typeof ApiV1InternalUserDeletedRoute
@@ -674,12 +763,17 @@ export interface FileRoutesById {
   '/api/v1/assets/$assetId/transcript': typeof ApiV1AssetsAssetIdTranscriptRoute
   '/api/v1/broadcasts/$broadcastId/end': typeof ApiV1BroadcastsBroadcastIdEndRoute
   '/api/v1/broadcasts/$broadcastId/ticket': typeof ApiV1BroadcastsBroadcastIdTicketRoute
+  '/api/v1/calendar/feed/$token': typeof ApiV1CalendarFeedTokenRoute
+  '/api/v1/calendar/google/callback': typeof ApiV1CalendarGoogleCallbackRoute
+  '/api/v1/calendar/google/connect': typeof ApiV1CalendarGoogleConnectRoute
   '/api/v1/claude-assets/$assetId/publish': typeof ApiV1ClaudeAssetsAssetIdPublishRoute
   '/api/v1/claude-assets/$assetId/unpublish': typeof ApiV1ClaudeAssetsAssetIdUnpublishRoute
   '/api/v1/claude-assets/content/$versionId': typeof ApiV1ClaudeAssetsContentVersionIdRouteWithChildren
   '/api/v1/claude-assets/ref/$ref': typeof ApiV1ClaudeAssetsRefRefRoute
   '/api/v1/internal/livekit/webhook': typeof ApiV1InternalLivekitWebhookRoute
   '/api/v1/internal/relay/live': typeof ApiV1InternalRelayLiveRoute
+  '/api/v1/invitations/$invitationId/accept': typeof ApiV1InvitationsInvitationIdAcceptRoute
+  '/api/v1/invitations/$invitationId/decline': typeof ApiV1InvitationsInvitationIdDeclineRoute
   '/api/v1/posts/$postId/reaction': typeof ApiV1PostsPostIdReactionRoute
   '/api/v1/posts/$postId/replies': typeof ApiV1PostsPostIdRepliesRoute
   '/api/v1/posts/$postId/repost': typeof ApiV1PostsPostIdRepostRoute
@@ -690,9 +784,12 @@ export interface FileRoutesById {
   '/api/v1/recordings/$recordingId/media': typeof ApiV1RecordingsRecordingIdMediaRouteWithChildren
   '/api/v1/recordings/$recordingId/state': typeof ApiV1RecordingsRecordingIdStateRoute
   '/api/v1/rooms/$roomId/broadcasts': typeof ApiV1RoomsRoomIdBroadcastsRoute
+  '/api/v1/rooms/$roomId/calendar.ics': typeof ApiV1RoomsRoomIdCalendarDoticsRoute
+  '/api/v1/rooms/$roomId/invitations': typeof ApiV1RoomsRoomIdInvitationsRoute
   '/api/v1/rooms/$roomId/invites': typeof ApiV1RoomsRoomIdInvitesRoute
   '/api/v1/rooms/$roomId/members': typeof ApiV1RoomsRoomIdMembersRouteWithChildren
   '/api/v1/rooms/$roomId/recordings': typeof ApiV1RoomsRoomIdRecordingsRoute
+  '/api/v1/rooms/$roomId/schedule': typeof ApiV1RoomsRoomIdScheduleRoute
   '/api/v1/rooms/$roomId/status': typeof ApiV1RoomsRoomIdStatusRoute
   '/api/v1/rooms/$roomId/ticket': typeof ApiV1RoomsRoomIdTicketRoute
   '/api/v1/shiurim/$shiurId/assets': typeof ApiV1ShiurimShiurIdAssetsRouteWithChildren
@@ -733,6 +830,8 @@ export interface FileRouteTypes {
     | '/social/u/$profileId'
     | '/api/v1/assets/$assetId'
     | '/api/v1/broadcasts/$broadcastId'
+    | '/api/v1/calendar/feed'
+    | '/api/v1/calendar/google'
     | '/api/v1/claude-assets/$assetId'
     | '/api/v1/claude-assets/import'
     | '/api/v1/internal/user-deleted'
@@ -751,12 +850,17 @@ export interface FileRouteTypes {
     | '/api/v1/assets/$assetId/transcript'
     | '/api/v1/broadcasts/$broadcastId/end'
     | '/api/v1/broadcasts/$broadcastId/ticket'
+    | '/api/v1/calendar/feed/$token'
+    | '/api/v1/calendar/google/callback'
+    | '/api/v1/calendar/google/connect'
     | '/api/v1/claude-assets/$assetId/publish'
     | '/api/v1/claude-assets/$assetId/unpublish'
     | '/api/v1/claude-assets/content/$versionId'
     | '/api/v1/claude-assets/ref/$ref'
     | '/api/v1/internal/livekit/webhook'
     | '/api/v1/internal/relay/live'
+    | '/api/v1/invitations/$invitationId/accept'
+    | '/api/v1/invitations/$invitationId/decline'
     | '/api/v1/posts/$postId/reaction'
     | '/api/v1/posts/$postId/replies'
     | '/api/v1/posts/$postId/repost'
@@ -767,9 +871,12 @@ export interface FileRouteTypes {
     | '/api/v1/recordings/$recordingId/media'
     | '/api/v1/recordings/$recordingId/state'
     | '/api/v1/rooms/$roomId/broadcasts'
+    | '/api/v1/rooms/$roomId/calendar.ics'
+    | '/api/v1/rooms/$roomId/invitations'
     | '/api/v1/rooms/$roomId/invites'
     | '/api/v1/rooms/$roomId/members'
     | '/api/v1/rooms/$roomId/recordings'
+    | '/api/v1/rooms/$roomId/schedule'
     | '/api/v1/rooms/$roomId/status'
     | '/api/v1/rooms/$roomId/ticket'
     | '/api/v1/shiurim/$shiurId/assets'
@@ -808,6 +915,8 @@ export interface FileRouteTypes {
     | '/social/u/$profileId'
     | '/api/v1/assets/$assetId'
     | '/api/v1/broadcasts/$broadcastId'
+    | '/api/v1/calendar/feed'
+    | '/api/v1/calendar/google'
     | '/api/v1/claude-assets/$assetId'
     | '/api/v1/claude-assets/import'
     | '/api/v1/internal/user-deleted'
@@ -826,12 +935,17 @@ export interface FileRouteTypes {
     | '/api/v1/assets/$assetId/transcript'
     | '/api/v1/broadcasts/$broadcastId/end'
     | '/api/v1/broadcasts/$broadcastId/ticket'
+    | '/api/v1/calendar/feed/$token'
+    | '/api/v1/calendar/google/callback'
+    | '/api/v1/calendar/google/connect'
     | '/api/v1/claude-assets/$assetId/publish'
     | '/api/v1/claude-assets/$assetId/unpublish'
     | '/api/v1/claude-assets/content/$versionId'
     | '/api/v1/claude-assets/ref/$ref'
     | '/api/v1/internal/livekit/webhook'
     | '/api/v1/internal/relay/live'
+    | '/api/v1/invitations/$invitationId/accept'
+    | '/api/v1/invitations/$invitationId/decline'
     | '/api/v1/posts/$postId/reaction'
     | '/api/v1/posts/$postId/replies'
     | '/api/v1/posts/$postId/repost'
@@ -842,9 +956,12 @@ export interface FileRouteTypes {
     | '/api/v1/recordings/$recordingId/media'
     | '/api/v1/recordings/$recordingId/state'
     | '/api/v1/rooms/$roomId/broadcasts'
+    | '/api/v1/rooms/$roomId/calendar.ics'
+    | '/api/v1/rooms/$roomId/invitations'
     | '/api/v1/rooms/$roomId/invites'
     | '/api/v1/rooms/$roomId/members'
     | '/api/v1/rooms/$roomId/recordings'
+    | '/api/v1/rooms/$roomId/schedule'
     | '/api/v1/rooms/$roomId/status'
     | '/api/v1/rooms/$roomId/ticket'
     | '/api/v1/shiurim/$shiurId/assets'
@@ -883,6 +1000,8 @@ export interface FileRouteTypes {
     | '/social/u/$profileId'
     | '/api/v1/assets/$assetId'
     | '/api/v1/broadcasts/$broadcastId'
+    | '/api/v1/calendar/feed'
+    | '/api/v1/calendar/google'
     | '/api/v1/claude-assets/$assetId'
     | '/api/v1/claude-assets/import'
     | '/api/v1/internal/user-deleted'
@@ -901,12 +1020,17 @@ export interface FileRouteTypes {
     | '/api/v1/assets/$assetId/transcript'
     | '/api/v1/broadcasts/$broadcastId/end'
     | '/api/v1/broadcasts/$broadcastId/ticket'
+    | '/api/v1/calendar/feed/$token'
+    | '/api/v1/calendar/google/callback'
+    | '/api/v1/calendar/google/connect'
     | '/api/v1/claude-assets/$assetId/publish'
     | '/api/v1/claude-assets/$assetId/unpublish'
     | '/api/v1/claude-assets/content/$versionId'
     | '/api/v1/claude-assets/ref/$ref'
     | '/api/v1/internal/livekit/webhook'
     | '/api/v1/internal/relay/live'
+    | '/api/v1/invitations/$invitationId/accept'
+    | '/api/v1/invitations/$invitationId/decline'
     | '/api/v1/posts/$postId/reaction'
     | '/api/v1/posts/$postId/replies'
     | '/api/v1/posts/$postId/repost'
@@ -917,9 +1041,12 @@ export interface FileRouteTypes {
     | '/api/v1/recordings/$recordingId/media'
     | '/api/v1/recordings/$recordingId/state'
     | '/api/v1/rooms/$roomId/broadcasts'
+    | '/api/v1/rooms/$roomId/calendar.ics'
+    | '/api/v1/rooms/$roomId/invitations'
     | '/api/v1/rooms/$roomId/invites'
     | '/api/v1/rooms/$roomId/members'
     | '/api/v1/rooms/$roomId/recordings'
+    | '/api/v1/rooms/$roomId/schedule'
     | '/api/v1/rooms/$roomId/status'
     | '/api/v1/rooms/$roomId/ticket'
     | '/api/v1/shiurim/$shiurId/assets'
@@ -959,11 +1086,15 @@ export interface RootRouteChildren {
   SocialUProfileIdRoute: typeof SocialUProfileIdRoute
   ApiV1AssetsAssetIdRoute: typeof ApiV1AssetsAssetIdRouteWithChildren
   ApiV1BroadcastsBroadcastIdRoute: typeof ApiV1BroadcastsBroadcastIdRouteWithChildren
+  ApiV1CalendarFeedRoute: typeof ApiV1CalendarFeedRouteWithChildren
+  ApiV1CalendarGoogleRoute: typeof ApiV1CalendarGoogleRouteWithChildren
   ApiV1InternalUserDeletedRoute: typeof ApiV1InternalUserDeletedRoute
   ApiV1RecordingsRecordingIdRoute: typeof ApiV1RecordingsRecordingIdRouteWithChildren
   ApiV1RepliesReplyIdRoute: typeof ApiV1RepliesReplyIdRoute
   ApiV1InternalLivekitWebhookRoute: typeof ApiV1InternalLivekitWebhookRoute
   ApiV1InternalRelayLiveRoute: typeof ApiV1InternalRelayLiveRoute
+  ApiV1InvitationsInvitationIdAcceptRoute: typeof ApiV1InvitationsInvitationIdAcceptRoute
+  ApiV1InvitationsInvitationIdDeclineRoute: typeof ApiV1InvitationsInvitationIdDeclineRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1143,6 +1274,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1BroadcastsBroadcastIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/calendar/feed': {
+      id: '/api/v1/calendar/feed'
+      path: '/api/v1/calendar/feed'
+      fullPath: '/api/v1/calendar/feed'
+      preLoaderRoute: typeof ApiV1CalendarFeedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/calendar/google': {
+      id: '/api/v1/calendar/google'
+      path: '/api/v1/calendar/google'
+      fullPath: '/api/v1/calendar/google'
+      preLoaderRoute: typeof ApiV1CalendarGoogleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/claude-assets/$assetId': {
       id: '/api/v1/claude-assets/$assetId'
       path: '/$assetId'
@@ -1269,6 +1414,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1BroadcastsBroadcastIdTicketRouteImport
       parentRoute: typeof ApiV1BroadcastsBroadcastIdRoute
     }
+    '/api/v1/calendar/feed/$token': {
+      id: '/api/v1/calendar/feed/$token'
+      path: '/$token'
+      fullPath: '/api/v1/calendar/feed/$token'
+      preLoaderRoute: typeof ApiV1CalendarFeedTokenRouteImport
+      parentRoute: typeof ApiV1CalendarFeedRoute
+    }
+    '/api/v1/calendar/google/callback': {
+      id: '/api/v1/calendar/google/callback'
+      path: '/callback'
+      fullPath: '/api/v1/calendar/google/callback'
+      preLoaderRoute: typeof ApiV1CalendarGoogleCallbackRouteImport
+      parentRoute: typeof ApiV1CalendarGoogleRoute
+    }
+    '/api/v1/calendar/google/connect': {
+      id: '/api/v1/calendar/google/connect'
+      path: '/connect'
+      fullPath: '/api/v1/calendar/google/connect'
+      preLoaderRoute: typeof ApiV1CalendarGoogleConnectRouteImport
+      parentRoute: typeof ApiV1CalendarGoogleRoute
+    }
     '/api/v1/claude-assets/$assetId/publish': {
       id: '/api/v1/claude-assets/$assetId/publish'
       path: '/publish'
@@ -1309,6 +1475,20 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/internal/relay/live'
       fullPath: '/api/v1/internal/relay/live'
       preLoaderRoute: typeof ApiV1InternalRelayLiveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/invitations/$invitationId/accept': {
+      id: '/api/v1/invitations/$invitationId/accept'
+      path: '/api/v1/invitations/$invitationId/accept'
+      fullPath: '/api/v1/invitations/$invitationId/accept'
+      preLoaderRoute: typeof ApiV1InvitationsInvitationIdAcceptRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/invitations/$invitationId/decline': {
+      id: '/api/v1/invitations/$invitationId/decline'
+      path: '/api/v1/invitations/$invitationId/decline'
+      fullPath: '/api/v1/invitations/$invitationId/decline'
+      preLoaderRoute: typeof ApiV1InvitationsInvitationIdDeclineRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/posts/$postId/reaction': {
@@ -1381,6 +1561,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1RoomsRoomIdBroadcastsRouteImport
       parentRoute: typeof ApiV1RoomsRoomIdRoute
     }
+    '/api/v1/rooms/$roomId/calendar.ics': {
+      id: '/api/v1/rooms/$roomId/calendar.ics'
+      path: '/calendar.ics'
+      fullPath: '/api/v1/rooms/$roomId/calendar.ics'
+      preLoaderRoute: typeof ApiV1RoomsRoomIdCalendarDoticsRouteImport
+      parentRoute: typeof ApiV1RoomsRoomIdRoute
+    }
+    '/api/v1/rooms/$roomId/invitations': {
+      id: '/api/v1/rooms/$roomId/invitations'
+      path: '/invitations'
+      fullPath: '/api/v1/rooms/$roomId/invitations'
+      preLoaderRoute: typeof ApiV1RoomsRoomIdInvitationsRouteImport
+      parentRoute: typeof ApiV1RoomsRoomIdRoute
+    }
     '/api/v1/rooms/$roomId/invites': {
       id: '/api/v1/rooms/$roomId/invites'
       path: '/invites'
@@ -1400,6 +1594,13 @@ declare module '@tanstack/react-router' {
       path: '/recordings'
       fullPath: '/api/v1/rooms/$roomId/recordings'
       preLoaderRoute: typeof ApiV1RoomsRoomIdRecordingsRouteImport
+      parentRoute: typeof ApiV1RoomsRoomIdRoute
+    }
+    '/api/v1/rooms/$roomId/schedule': {
+      id: '/api/v1/rooms/$roomId/schedule'
+      path: '/schedule'
+      fullPath: '/api/v1/rooms/$roomId/schedule'
+      preLoaderRoute: typeof ApiV1RoomsRoomIdScheduleRouteImport
       parentRoute: typeof ApiV1RoomsRoomIdRoute
     }
     '/api/v1/rooms/$roomId/status': {
@@ -1619,9 +1820,12 @@ const ApiV1RoomsRoomIdMembersRouteWithChildren =
 
 interface ApiV1RoomsRoomIdRouteChildren {
   ApiV1RoomsRoomIdBroadcastsRoute: typeof ApiV1RoomsRoomIdBroadcastsRoute
+  ApiV1RoomsRoomIdCalendarDoticsRoute: typeof ApiV1RoomsRoomIdCalendarDoticsRoute
+  ApiV1RoomsRoomIdInvitationsRoute: typeof ApiV1RoomsRoomIdInvitationsRoute
   ApiV1RoomsRoomIdInvitesRoute: typeof ApiV1RoomsRoomIdInvitesRoute
   ApiV1RoomsRoomIdMembersRoute: typeof ApiV1RoomsRoomIdMembersRouteWithChildren
   ApiV1RoomsRoomIdRecordingsRoute: typeof ApiV1RoomsRoomIdRecordingsRoute
+  ApiV1RoomsRoomIdScheduleRoute: typeof ApiV1RoomsRoomIdScheduleRoute
   ApiV1RoomsRoomIdStatusRoute: typeof ApiV1RoomsRoomIdStatusRoute
   ApiV1RoomsRoomIdTicketRoute: typeof ApiV1RoomsRoomIdTicketRoute
   ApiV1RoomsRoomIdCallMuteRoute: typeof ApiV1RoomsRoomIdCallMuteRoute
@@ -1631,9 +1835,12 @@ interface ApiV1RoomsRoomIdRouteChildren {
 
 const ApiV1RoomsRoomIdRouteChildren: ApiV1RoomsRoomIdRouteChildren = {
   ApiV1RoomsRoomIdBroadcastsRoute: ApiV1RoomsRoomIdBroadcastsRoute,
+  ApiV1RoomsRoomIdCalendarDoticsRoute: ApiV1RoomsRoomIdCalendarDoticsRoute,
+  ApiV1RoomsRoomIdInvitationsRoute: ApiV1RoomsRoomIdInvitationsRoute,
   ApiV1RoomsRoomIdInvitesRoute: ApiV1RoomsRoomIdInvitesRoute,
   ApiV1RoomsRoomIdMembersRoute: ApiV1RoomsRoomIdMembersRouteWithChildren,
   ApiV1RoomsRoomIdRecordingsRoute: ApiV1RoomsRoomIdRecordingsRoute,
+  ApiV1RoomsRoomIdScheduleRoute: ApiV1RoomsRoomIdScheduleRoute,
   ApiV1RoomsRoomIdStatusRoute: ApiV1RoomsRoomIdStatusRoute,
   ApiV1RoomsRoomIdTicketRoute: ApiV1RoomsRoomIdTicketRoute,
   ApiV1RoomsRoomIdCallMuteRoute: ApiV1RoomsRoomIdCallMuteRoute,
@@ -1733,6 +1940,30 @@ const ApiV1BroadcastsBroadcastIdRouteWithChildren =
     ApiV1BroadcastsBroadcastIdRouteChildren,
   )
 
+interface ApiV1CalendarFeedRouteChildren {
+  ApiV1CalendarFeedTokenRoute: typeof ApiV1CalendarFeedTokenRoute
+}
+
+const ApiV1CalendarFeedRouteChildren: ApiV1CalendarFeedRouteChildren = {
+  ApiV1CalendarFeedTokenRoute: ApiV1CalendarFeedTokenRoute,
+}
+
+const ApiV1CalendarFeedRouteWithChildren =
+  ApiV1CalendarFeedRoute._addFileChildren(ApiV1CalendarFeedRouteChildren)
+
+interface ApiV1CalendarGoogleRouteChildren {
+  ApiV1CalendarGoogleCallbackRoute: typeof ApiV1CalendarGoogleCallbackRoute
+  ApiV1CalendarGoogleConnectRoute: typeof ApiV1CalendarGoogleConnectRoute
+}
+
+const ApiV1CalendarGoogleRouteChildren: ApiV1CalendarGoogleRouteChildren = {
+  ApiV1CalendarGoogleCallbackRoute: ApiV1CalendarGoogleCallbackRoute,
+  ApiV1CalendarGoogleConnectRoute: ApiV1CalendarGoogleConnectRoute,
+}
+
+const ApiV1CalendarGoogleRouteWithChildren =
+  ApiV1CalendarGoogleRoute._addFileChildren(ApiV1CalendarGoogleRouteChildren)
+
 interface ApiV1RecordingsRecordingIdMediaRouteChildren {
   ApiV1RecordingsRecordingIdMediaSeqRoute: typeof ApiV1RecordingsRecordingIdMediaSeqRoute
 }
@@ -1794,11 +2025,17 @@ const rootRouteChildren: RootRouteChildren = {
   SocialUProfileIdRoute: SocialUProfileIdRoute,
   ApiV1AssetsAssetIdRoute: ApiV1AssetsAssetIdRouteWithChildren,
   ApiV1BroadcastsBroadcastIdRoute: ApiV1BroadcastsBroadcastIdRouteWithChildren,
+  ApiV1CalendarFeedRoute: ApiV1CalendarFeedRouteWithChildren,
+  ApiV1CalendarGoogleRoute: ApiV1CalendarGoogleRouteWithChildren,
   ApiV1InternalUserDeletedRoute: ApiV1InternalUserDeletedRoute,
   ApiV1RecordingsRecordingIdRoute: ApiV1RecordingsRecordingIdRouteWithChildren,
   ApiV1RepliesReplyIdRoute: ApiV1RepliesReplyIdRoute,
   ApiV1InternalLivekitWebhookRoute: ApiV1InternalLivekitWebhookRoute,
   ApiV1InternalRelayLiveRoute: ApiV1InternalRelayLiveRoute,
+  ApiV1InvitationsInvitationIdAcceptRoute:
+    ApiV1InvitationsInvitationIdAcceptRoute,
+  ApiV1InvitationsInvitationIdDeclineRoute:
+    ApiV1InvitationsInvitationIdDeclineRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

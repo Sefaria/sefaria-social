@@ -44,3 +44,28 @@
   font-size: 17px;
   font-weight: 700;
 }
+
+/* Spec 077: the Calendar tab's sections. */
+.section {
+  display: grid;
+  gap: var(--sefaria-space-3, 12px);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 18px;
+}
+
+.section p {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sefaria-space-2, 8px);
+}
+
+.error {
+  color: var(--sefaria-color-danger, #c03522);
+}

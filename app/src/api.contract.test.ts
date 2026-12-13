@@ -52,6 +52,8 @@ describe("spec 007: API contract", () => {
       ),
     );
     expect(ops.sort()).toEqual([
+      "DELETE /api/v1/calendar/feed deleteCalendarFeed secured",
+      "DELETE /api/v1/calendar/google disconnectGoogleCalendar secured",
       "DELETE /api/v1/claude-assets/{assetId} deleteClaudeAsset secured",
       "DELETE /api/v1/posts/{postId} deletePost secured",
       "DELETE /api/v1/posts/{postId}/reaction removeReaction secured",
@@ -61,6 +63,7 @@ describe("spec 007: API contract", () => {
       "DELETE /api/v1/replies/{replyId} deleteReply secured",
       "DELETE /api/v1/rooms/{roomId} deleteRoom secured",
       "DELETE /api/v1/rooms/{roomId}/members/me leaveRoom secured",
+      "DELETE /api/v1/rooms/{roomId}/schedule cancelRoomSchedule secured",
       "DELETE /api/v1/shiurim/{shiurId}/assets/{assetId} unpinShiurAsset secured",
       "GET /api/v1/assets/{assetId} getAsset public",
       "GET /api/v1/assets/{assetId}/audio getAssetAudio public",
@@ -69,6 +72,10 @@ describe("spec 007: API contract", () => {
       "GET /api/v1/assets/{assetId}/state getAssetState public",
       "GET /api/v1/assets/{assetId}/transcript getAssetTranscript public",
       "GET /api/v1/broadcasts/{broadcastId} getBroadcast secured",
+      "GET /api/v1/calendar/feed getCalendarFeed secured",
+      "GET /api/v1/calendar/feed/{token} readCalendarFeed public",
+      "GET /api/v1/calendar/google getGoogleCalendar secured",
+      "GET /api/v1/calendar/google/callback googleCalendarCallback public",
       "GET /api/v1/claude-assets listMyClaudeAssets secured",
       "GET /api/v1/claude-assets/content/{versionId} getClaudeAssetContent public",
       "GET /api/v1/claude-assets/content/{versionId}/shiur/{grant} getClaudeAssetShiurContent public",
@@ -91,6 +98,8 @@ describe("spec 007: API contract", () => {
       "GET /api/v1/recordings/{recordingId}/state getRecordingState secured",
       "GET /api/v1/rooms listRooms secured",
       "GET /api/v1/rooms/{roomId} getRoom secured",
+      "GET /api/v1/rooms/{roomId}/calendar.ics getRoomCalendar secured",
+      "GET /api/v1/rooms/{roomId}/invitations listRoomInvitations secured",
       "GET /api/v1/rooms/{roomId}/recordings listRecordings secured",
       "GET /api/v1/rooms/{roomId}/status getRoomStatus secured",
       "GET /api/v1/shiurim listMyShiurim secured",
@@ -101,6 +110,8 @@ describe("spec 007: API contract", () => {
       "POST /api/v1/broadcasts/{broadcastId}/call/token getBroadcastCallToken secured",
       "POST /api/v1/broadcasts/{broadcastId}/end endBroadcast secured",
       "POST /api/v1/broadcasts/{broadcastId}/ticket getBroadcastTicket secured",
+      "POST /api/v1/calendar/feed createCalendarFeed secured",
+      "POST /api/v1/calendar/google/connect connectGoogleCalendar secured",
       "POST /api/v1/claude-assets saveClaudeAsset secured",
       "POST /api/v1/claude-assets/import importClaudeAsset secured",
       "POST /api/v1/claude-assets/{assetId}/publish publishClaudeAsset secured",
@@ -108,6 +119,8 @@ describe("spec 007: API contract", () => {
       "POST /api/v1/internal/livekit/webhook livekitWebhook secured",
       "POST /api/v1/internal/relay/live relayLiveReport secured",
       "POST /api/v1/internal/user-deleted userDeletedWebhook secured",
+      "POST /api/v1/invitations/{invitationId}/accept acceptInvitation secured",
+      "POST /api/v1/invitations/{invitationId}/decline declineInvitation secured",
       "POST /api/v1/notifications/read readNotifications secured",
       "POST /api/v1/posts createPost secured",
       "POST /api/v1/posts/{postId}/replies createReply secured",
@@ -128,6 +141,7 @@ describe("spec 007: API contract", () => {
       "PUT /api/v1/posts/{postId}/repost addRepost secured",
       "PUT /api/v1/profiles/{profileId}/follow followProfile secured",
       "PUT /api/v1/recordings/{recordingId}/media/{seq} putRecordingMedia secured",
+      "PUT /api/v1/rooms/{roomId}/schedule setRoomSchedule secured",
     ]);
   });
 

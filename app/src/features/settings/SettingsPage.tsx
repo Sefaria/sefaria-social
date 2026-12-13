@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ProfileForm } from "~/features/profile/ProfileForm";
+import { CalendarSettings } from "./CalendarSettings";
 import { SETTINGS_TABS, type SettingsTab } from "~/features/shell/social-routes";
 import { useStrings } from "~/features/shell/use-strings";
 import styles from "./settings.module.css";
@@ -28,7 +29,7 @@ export function SettingsPage({ tab }: { tab: SettingsTab | undefined }) {
       <p data-settings-tab={current} className={styles.current}>
         {t.tabs[current]}
       </p>
-      {current === "profile" ? <ProfileForm /> : <p>{t.placeholder}</p>}
+      {current === "profile" ? <ProfileForm /> : current === "calendar" ? <CalendarSettings /> : <p>{t.placeholder}</p>}
     </main>
   );
 }

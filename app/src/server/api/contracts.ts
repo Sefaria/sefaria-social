@@ -9,9 +9,23 @@ export const Health = z.object({
   database: z.enum(["ok", "unavailable"]),
 });
 
+/** Spec 076: what a room is for. */
+export const RoomKind = z.enum(["session", "chavruta", "shiur"]);
+
 export const Room = z.object({
   id: z.uuid(),
   title: z.string(),
+  /** Spec 076: what the room is for. Always sent; optional so older fixtures still parse. */
+  kind: RoomKind.optional(),
+  /** Spec 077: the room's time, once its owner has set one. */
+  schedule: z
+    .object({
+      startsAt: z.iso.datetime({ offset: true }),
+      durationMinutes: z.int().min(15).max(480),
+      cancelledAt: z.iso.datetime({ offset: true }).nullable(),
+      sequence: z.int().nonnegative(),
+    })
+    .optional(),
   ownerUserId: z.int().positive(),
   role: z.enum(["owner", "member"]),
   createdAt: z.iso.datetime({ offset: true }),
@@ -203,8 +217,13 @@ export const Notification = z.object({
   kind: z.enum(["follow", "reply", "reaction", "post", "room_invite"]),
   actor: z.object({ id: z.uuid(), name: z.string() }).nullable(),
   post: z.object({ id: z.uuid(), snippet: z.string() }).nullable(),
-  /** Spec 058: the room a room_invite is to. */
-  room: z.object({ id: z.uuid(), title: z.string() }).nullable(),
+  /** Spec 058: the room a room_invite is to; spec 076 adds its kind. */
+  room: z.object({ id: z.uuid(), title: z.string(), kind: RoomKind.optional() }).nullable(),
+  /** Spec 076: a room_invite's invitation and its answer, while it exists. Absent on other kinds. */
+  invitation: z
+    .object({ id: z.uuid(), status: z.enum(["pending", "accepted", "declined"]) })
+    .nullable()
+    .optional(),
   createdAt: Iso,
   read: z.boolean(),
 });
@@ -216,7 +235,12 @@ export const Me = z.object({ userId: z.int().positive(), name: z.string() });
 
 export const RoomList = z.object({ rooms: z.array(Room) });
 
-export const RoomInput = z.strictObject({ title: z.string().trim().min(1).max(120) });
+const RoomTitle = z.string().trim().min(1).max(120);
+export const RoomInput = z.strictObject({ title: RoomTitle, kind: RoomKind.optional() });
+/** Spec 076: a change to a room: its title, its kind, or both. */
+export const RoomChange = z
+  .strictObject({ title: RoomTitle.optional(), kind: RoomKind.optional() })
+  .refine((c) => c.title !== undefined || c.kind !== undefined, { message: "title or kind" });
 
 const RoomParams = z.object({ roomId: z.uuid() });
 
@@ -501,10 +525,10 @@ export const renameRoom = defineEndpoint({
   operationId: "renameRoom",
   method: "PATCH",
   path: "/api/v1/rooms/{roomId}",
-  summary: "Rename a room. Owner only.",
+  summary: "Rename a room or change its kind. Owner only.",
   tags: ["rooms"],
   params: RoomParams,
-  body: RoomInput,
+  body: RoomChange,
   errors: [403, 404],
   responses: { 200: { description: "The renamed room.", schema: Room } },
 });
@@ -1117,6 +1141,188 @@ export const inviteToRoom = defineEndpoint({
   responses: { 200: { description: "What happened to each entry, in order.", schema: RoomInviteResults } },
 });
 
+// ── Invitations with an answer (spec 076) ───────────────────────────────────────────────────────────────────────────────
+export const RoomInvitation = z.object({
+  id: z.uuid(),
+  invitee: z.object({ profileId: z.uuid().nullable(), name: z.string(), handle: z.string() }),
+  inviterUserId: z.int().positive(),
+  status: z.enum(["pending", "accepted", "declined"]),
+  createdAt: Iso,
+  respondedAt: Iso.nullable(),
+});
+
+const InvitationParams = z.object({ invitationId: z.uuid() });
+
+export const acceptInvitation = defineEndpoint({
+  operationId: "acceptInvitation",
+  method: "POST",
+  path: "/api/v1/invitations/{invitationId}/accept",
+  summary: "Accept an invitation (the invitee only): join its room. Idempotent.",
+  tags: ["rooms"],
+  params: InvitationParams,
+  errors: [404],
+  responses: { 200: { description: "The room, which the caller is now a member of.", schema: Room } },
+});
+
+export const declineInvitation = defineEndpoint({
+  operationId: "declineInvitation",
+  method: "POST",
+  path: "/api/v1/invitations/{invitationId}/decline",
+  summary: "Decline an invitation (the invitee only). Idempotent; an accepted one is 409 (leave the room instead).",
+  tags: ["rooms"],
+  params: InvitationParams,
+  errors: [404, 409],
+  responses: { 204: { description: "Declined." } },
+});
+
+export const listRoomInvitations = defineEndpoint({
+  operationId: "listRoomInvitations",
+  method: "GET",
+  path: "/api/v1/rooms/{roomId}/invitations",
+  summary: "Invitations to a room and their answers: all of them for the owner, those the caller sent for any other member.",
+  tags: ["rooms"],
+  params: RoomParams,
+  errors: [404],
+  responses: {
+    200: { description: "Newest first, at most 200.", schema: z.object({ invitations: z.array(RoomInvitation) }) },
+  },
+});
+
+// ── A room's time and calendars (spec 077) ──────────────────────────────────────────────────────────────────────────────
+export const ScheduleInput = z.strictObject({
+  startsAt: Iso,
+  durationMinutes: z.int().min(15).max(480),
+});
+
+export const setRoomSchedule = defineEndpoint({
+  operationId: "setRoomSchedule",
+  method: "PUT",
+  path: "/api/v1/rooms/{roomId}/schedule",
+  summary: "Set or move the room's time (owner only). A cancelled time is set again.",
+  tags: ["rooms"],
+  params: RoomParams,
+  body: ScheduleInput,
+  errors: [403, 404],
+  responses: { 200: { description: "The room with its time.", schema: Room } },
+});
+
+export const cancelRoomSchedule = defineEndpoint({
+  operationId: "cancelRoomSchedule",
+  method: "DELETE",
+  path: "/api/v1/rooms/{roomId}/schedule",
+  summary: "Cancel the room's time (owner only); it stays, marked cancelled, until a new one is set.",
+  tags: ["rooms"],
+  params: RoomParams,
+  errors: [403, 404],
+  responses: { 200: { description: "The room, its time cancelled.", schema: Room } },
+});
+
+export const getRoomCalendar = defineEndpoint({
+  operationId: "getRoomCalendar",
+  method: "GET",
+  path: "/api/v1/rooms/{roomId}/calendar.ics",
+  summary: "The room's time as an iCalendar file (members only); 404 when it has none.",
+  tags: ["rooms"],
+  params: RoomParams,
+  errors: [404],
+  responses: { 200: { description: "text/calendar with one event.", binary: true } },
+});
+
+export const CalendarFeedStatus = z.object({ enabled: z.boolean(), createdAt: Iso.nullable() });
+
+export const getCalendarFeed = defineEndpoint({
+  operationId: "getCalendarFeed",
+  method: "GET",
+  path: "/api/v1/calendar/feed",
+  summary: "Whether the caller's calendar feed is on (its address is shown only when made).",
+  tags: ["calendar"],
+  responses: { 200: { description: "The feed's state.", schema: CalendarFeedStatus } },
+});
+
+export const createCalendarFeed = defineEndpoint({
+  operationId: "createCalendarFeed",
+  method: "POST",
+  path: "/api/v1/calendar/feed",
+  summary: "Make a new private feed address for the caller; the old one, if any, stops at once. Shown only now.",
+  tags: ["calendar"],
+  responses: {
+    201: {
+      description: "The feed's path under the API's origin (a secret; keep it private).",
+      schema: z.object({ path: z.string().startsWith("/api/v1/calendar/feed/"), createdAt: Iso }),
+    },
+  },
+});
+
+export const deleteCalendarFeed = defineEndpoint({
+  operationId: "deleteCalendarFeed",
+  method: "DELETE",
+  path: "/api/v1/calendar/feed",
+  summary: "Turn the caller's calendar feed off; its address answers 404 from now on.",
+  tags: ["calendar"],
+  responses: { 204: { description: "Off." } },
+});
+
+export const readCalendarFeed = defineEndpoint({
+  operationId: "readCalendarFeed",
+  method: "GET",
+  path: "/api/v1/calendar/feed/{token}",
+  summary: "A person's calendar feed, for calendar apps (no token: the address is the secret). 404 when unknown.",
+  tags: ["calendar"],
+  access: "public",
+  params: z.object({ token: z.string().min(1).max(100) }),
+  errors: [404],
+  responses: { 200: { description: "text/calendar with the person's scheduled rooms.", binary: true } },
+});
+
+// ── Google Calendar (spec 077 AC-005): off unless configured; then 503 calendar.unavailable ─────────────────────────────────
+export const GoogleCalendarStatus = z.object({ connected: z.boolean(), connectedAt: Iso.nullable() });
+
+export const getGoogleCalendar = defineEndpoint({
+  operationId: "getGoogleCalendar",
+  method: "GET",
+  path: "/api/v1/calendar/google",
+  summary: "Whether the caller's Google Calendar is connected. 503 calendar.unavailable when the server is not configured.",
+  tags: ["calendar"],
+  errors: [503],
+  responses: { 200: { description: "The connection's state.", schema: GoogleCalendarStatus } },
+});
+
+export const connectGoogleCalendar = defineEndpoint({
+  operationId: "connectGoogleCalendar",
+  method: "POST",
+  path: "/api/v1/calendar/google/connect",
+  summary: "Google's consent address for the caller (calendar.events only, offline; the signed state lasts 10 minutes).",
+  tags: ["calendar"],
+  errors: [503],
+  responses: { 200: { description: "Where to send the person.", schema: z.object({ url: z.url() }) } },
+});
+
+export const disconnectGoogleCalendar = defineEndpoint({
+  operationId: "disconnectGoogleCalendar",
+  method: "DELETE",
+  path: "/api/v1/calendar/google",
+  summary: "Revoke the caller's Google token at Google and forget it and the events it made.",
+  tags: ["calendar"],
+  errors: [503],
+  responses: { 204: { description: "Disconnected (or was not connected)." } },
+});
+
+export const googleCalendarCallback = defineEndpoint({
+  operationId: "googleCalendarCallback",
+  method: "GET",
+  path: "/api/v1/calendar/google/callback",
+  summary: "Google's redirect after consent: checks the signed state, keeps the sealed token, sends the person to settings.",
+  tags: ["calendar"],
+  access: "public",
+  query: z.object({
+    state: z.string().max(1000).optional(),
+    code: z.string().max(2000).optional(),
+    error: z.string().max(200).optional(),
+  }),
+  errors: [400, 503],
+  responses: { 200: { description: "A small HTML page that returns the person to Social settings.", binary: true } },
+});
+
 export const Person = z.object({
   id: z.uuid(),
   handle: z.string(),
@@ -1510,6 +1716,20 @@ export const unpinShiurAsset = defineEndpoint({
 
 export const ENDPOINTS = [
   getHealth,
+  acceptInvitation,
+  declineInvitation,
+  listRoomInvitations,
+  setRoomSchedule,
+  cancelRoomSchedule,
+  getRoomCalendar,
+  getCalendarFeed,
+  createCalendarFeed,
+  deleteCalendarFeed,
+  readCalendarFeed,
+  getGoogleCalendar,
+  connectGoogleCalendar,
+  disconnectGoogleCalendar,
+  googleCalendarCallback,
   getMe,
   listRooms,
   createRoom,

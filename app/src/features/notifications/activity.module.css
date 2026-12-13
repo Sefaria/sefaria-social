@@ -78,3 +78,22 @@
   align-items: center;
   gap: 8px 12px;
 }
+
+/* Spec 076: an invitation's answer: Join and Decline, then what was answered. */
+.answer {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.answered {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--sefaria-color-text-muted, #6f6f6f);
+}
+
+.failed {
+  font-size: 13px;
+  color: var(--sefaria-color-danger, #b3261e);
+}

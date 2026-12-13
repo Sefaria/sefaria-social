@@ -15,7 +15,11 @@ import {
   reactions,
   replies,
   reposts,
+  roomInvitations,
   roomInvites,
+  calendarFeeds,
+  googleCalendarEvents,
+  googleCalendarLinks,
   roomMembers,
   rooms,
   shiurim,
@@ -85,6 +89,14 @@ export async function deleteUserData(tx: Executor, userId: number, eventId: stri
   await tx.delete(assets).where(eq(assets.ownerUserId, userId));
   // spec 058: invitations the user sent or was sent, in other people's rooms (those of the user's own rooms went with them)
   await tx.delete(roomInvites).where(or(eq(roomInvites.inviterUserId, userId), eq(roomInvites.inviteeUserId, userId)));
+  // spec 077: their calendar feed, Google Calendar connection and the Google events of their rooms
+  await tx.delete(calendarFeeds).where(eq(calendarFeeds.userId, userId));
+  await tx.delete(googleCalendarLinks).where(eq(googleCalendarLinks.userId, userId));
+  await tx.delete(googleCalendarEvents).where(eq(googleCalendarEvents.userId, userId));
+  // spec 076: the invitations they sent or received
+  await tx
+    .delete(roomInvitations)
+    .where(or(eq(roomInvitations.inviterUserId, userId), eq(roomInvitations.inviteeUserId, userId)));
   // Social graph and posts (specs 023-026). The person profile's cascade removes its posts, replies, followers and the
   // notifications it caused; posts and replies the user wrote as an institution go too.
   const notified = await tx

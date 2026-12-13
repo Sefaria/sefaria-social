@@ -5,7 +5,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useHost } from "~/features/host/host-context";
 import { useViewer } from "~/features/host/use-viewer";
-import { useRoomsApi } from "~/features/api/rooms-api";
+import { ROOM_KINDS, useRoomsApi, type RoomKind } from "~/features/api/rooms-api";
 import { useCallController } from "~/features/av/use-call";
 import { broadcastControllerFor } from "~/features/broadcast/broadcast-controller";
 import { recordingControllerFor } from "~/features/recording/recording-controller";
@@ -32,6 +32,8 @@ export function StartRoom({ variant = "primary" }: { variant?: "primary" | "seco
   // Spec 050 AC-006: what the session is, and whether to record it (on by default for a broadcast and for just me).
   const [kind, setKind] = useState<SessionKind>("room");
   const [record, setRecord] = useState(false);
+  // Spec 076 AC-001: what the room is for (a session unless chosen).
+  const [roomKind, setRoomKind] = useState<RoomKind>("session");
   const chooseKind = (k: SessionKind) => {
     setKind(k);
     setRecord(k !== "room");
@@ -59,6 +61,7 @@ export function StartRoom({ variant = "primary" }: { variant?: "primary" | "seco
     setFailed(false);
     setKind("room");
     setRecord(false);
+    setRoomKind("session");
     button.current?.focus();
   }
 
@@ -69,7 +72,8 @@ export function StartRoom({ variant = "primary" }: { variant?: "primary" | "seco
     setBusy(true);
     setFailed(false);
     try {
-      const room = await api.create(title);
+      const room = roomKind === "session" ? await api.create(title) : await api.create(title, roomKind);
+      setRoomKind("session");
       setOpen(false);
       setName("");
       if (!rooms || !host) {
@@ -133,6 +137,21 @@ export function StartRoom({ variant = "primary" }: { variant?: "primary" | "seco
                 onChange={(e) => setName(e.target.value)}
                 data-room-name=""
               />
+            </label>
+            <label className={kit.field}>
+              <span className={kit.label}>{t.roomKindLabel}</span>
+              <select
+                className={kit.input}
+                value={roomKind}
+                onChange={(e) => setRoomKind(e.target.value as RoomKind)}
+                data-room-kind-choice=""
+              >
+                {ROOM_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {t.roomKinds[k]}
+                  </option>
+                ))}
+              </select>
             </label>
             <fieldset className={styles.kinds} data-session-kinds="">
               <legend className={kit.label}>{t.sessionKind}</legend>

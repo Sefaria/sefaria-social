@@ -274,3 +274,13 @@ These are proposals by the F2 worker for a human to rewrite and own. Once real, 
       down with `npm run asset-takedown -- <asset id>` (`--restore` undoes it).
 - [ ] **Have the Claude asset design reviewed for security** before it reaches real users (plan section 9): sandbox, content
       origin, CSP, the shiur grant's residual risk (decision 0015 point 6), import's address checks.
+- [ ] **Approve specs 076 (invitations) and 077 (scheduling)** after review: `npm run factory -- approve NNN --by YOUR_EMAIL`,
+      then `npm run factory -- compile NNN`, and commit `specs/approvals.json` and the work orders. Added by specs 076–077.
+- [ ] **Google Calendar** (spec 077, optional; off until all four are set): 1. In Google Cloud, create (or pick) a project for Sefaria Social and enable the **Google Calendar API**. 2. **OAuth consent screen**: user type External; app name, support email, the app's home page and privacy policy links,
+      and the authorised domain of the Social server. Add one scope only:
+      `https://www.googleapis.com/auth/calendar.events`. It is a sensitive scope: until Google verifies the app, only test
+      users you list can connect, and they see an "unverified app" screen. Submit for verification before opening it to
+      everyone (Google asks for a short video of the consent flow and a privacy-policy statement about calendar data). 3. **Credentials → OAuth client ID**, type Web application. Authorised redirect URI, one per environment:
+      `https://<social server>/api/v1/calendar/google/callback`. No JavaScript origins are needed. 4. Set `GOOGLE_CALENDAR_CLIENT_ID` and `GOOGLE_CALENDAR_REDIRECT_URI` (ConfigMap), and `GOOGLE_CALENDAR_CLIENT_SECRET`
+      and `GOOGLE_CALENDAR_TOKEN_KEY` (`openssl rand -base64 32`, one per environment) in the Secret. 5. Check: Social settings → Calendar shows "Connect Google Calendar"; connecting returns to settings as connected; a
+      scheduled room appears in that Google calendar. Added by spec 077.
