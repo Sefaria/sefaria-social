@@ -113,7 +113,19 @@ test.describe("the call window over the page", () => {
     await page.mouse.up();
     expect(await box(page, "[data-call-window]")).toEqual(start);
 
-    // by the handle, dropped with the window's centre just left of the viewport's and low down: bottom left, 16px in
+    // by the handle, dropped with the window's centre just left of the viewport's and low down: bottom left, 16px in. The
+    // page's text is selected first (the tile drag above may leave a selection over the handle's label, as it did in CI): a
+    // press on selected text must still move the window, not start the browser's drag of that text.
+    await page.locator('[data-action="call-window-handle"]').evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el.closest("[data-call-window]") ?? el);
+      document.getSelection()?.removeAllRanges();
+      document.getSelection()?.addRange(range);
+    });
+    expect(
+      await page.evaluate(() => (document.getSelection()?.toString().length ?? 0) > 0),
+      "the window's text is selected",
+    ).toBe(true);
     const handle = await box(page, '[data-action="call-window-handle"]');
     const grabX = handle.left + 20;
     const dropX = grabX + (600 - (start.left + start.width / 2)); // window centre at x = 600
