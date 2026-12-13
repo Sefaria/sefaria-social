@@ -108,7 +108,12 @@ describe("the reply action on a post card (spec 073)", () => {
 
   // @ac 073/AC-003
   // @ac 073/AC-006
-  it("with the switch off a list card has no reply action and keeps its time link, as spec 071 drew it", async () => {
+  it("the switch alone decides: on, the list card has the reply action; off, none and the time link stays, as spec 071 drew it", async () => {
+    const on = fakeApi();
+    const shown = await mount(createElement(PostCard, { post: POST }), on.api);
+    await on.resolve({ feedReplies: true });
+    expect(shown.querySelector("a[data-reply-count]")?.textContent).toBe("2 replies");
+
     const f = fakeApi();
     const list = await mount(createElement(PostCard, { post: POST }), f.api);
     await f.resolve({ feedReplies: false });
