@@ -3303,8 +3303,8 @@
       "id": "SESS-082",
       "area": "sess",
       "name": "Choose the microphone, camera and speaker from the call, mid-call, and keep the choice",
-      "description": "",
-      "status": "planned",
+      "description": "A Devices button in the call's controls opens a panel to switch microphone, camera and (where setSinkId exists) speaker mid-call through LiveKit's switchActiveDevice; a view-only viewer gets the speaker only. Picks (here or in the pre-join step) are remembered by device id for the next call; an unplugged device gives way to the default with a notice; a blocked or busy device keeps the one in use with a notice saying how to allow it. Reports name the kind of device and failure only.",
+      "status": "built",
       "spec": "075",
       "acs": [
         "075/AC-001",
@@ -3320,8 +3320,11 @@
         "call"
       ],
       "depends_on": {},
-      "tests": [],
-      "since": null,
+      "tests": [
+        "app/src/surface/device-menu.test.tsx",
+        "e2e/devices.spec.ts"
+      ],
+      "since": "2026-12-13",
       "changed": []
     },
     {

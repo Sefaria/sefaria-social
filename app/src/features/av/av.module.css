@@ -371,3 +371,46 @@
   text-align: start;
   cursor: pointer;
 }
+
+/* Spec 075: the Devices panel opens above its button, inside the call window; the notice is a line above the controls. */
+.deviceMenu {
+  position: relative;
+}
+
+.devicePanel {
+  position: absolute;
+  inset-block-end: calc(100% + 6px);
+  inset-inline-end: 0;
+  z-index: 2;
+  display: grid;
+  gap: 8px;
+  inline-size: max-content;
+  max-inline-size: min(280px, 80vw);
+  padding: 10px;
+  border: 1px solid var(--sefaria-color-border, #dddddd);
+  border-radius: var(--sefaria-radius-md, 8px);
+  background: var(--sefaria-color-surface, #ffffff);
+  color: var(--sefaria-color-text, inherit);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+}
+
+.deviceChooser {
+  display: grid;
+  gap: 4px;
+  font-size: 0.8125rem;
+}
+
+.deviceChooser select {
+  max-inline-size: 100%;
+  min-block-size: 32px;
+  font: inherit;
+}
+
+.deviceNotice {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: var(--sefaria-radius-md, 8px);
+  background: var(--sefaria-color-highlight-soft, #fff4d6);
+  color: var(--sefaria-color-text, #1b2233);
+  font-size: 0.8125rem;
+}

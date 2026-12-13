@@ -30,3 +30,30 @@ export function rememberChoice(patch: Partial<CallChoice>): void {
     // the choice lasts for this call only
   }
 }
+
+// Spec 075: the devices the viewer picked (microphone, camera, speaker), for every call in this browser. Only the browser's
+// opaque per-site device ids are kept, never their names. A remembered device the browser no longer lists is ignored.
+const DEVICES_KEY = "social.callDeviceIds";
+
+export type RememberedDevices = Partial<Record<"audioinput" | "videoinput" | "audiooutput", string>>;
+
+export function rememberedDevices(): RememberedDevices {
+  try {
+    const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(DEVICES_KEY);
+    const v = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    const out: RememberedDevices = {};
+    for (const k of ["audioinput", "videoinput", "audiooutput"] as const)
+      if (typeof v[k] === "string" && v[k]) out[k] = v[k] as string;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function rememberDevice(kind: "audioinput" | "videoinput" | "audiooutput", deviceId: string): void {
+  try {
+    localStorage.setItem(DEVICES_KEY, JSON.stringify({ ...rememberedDevices(), [kind]: deviceId }));
+  } catch {
+    // remembered for this call only
+  }
+}
