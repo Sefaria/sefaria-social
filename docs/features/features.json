@@ -263,6 +263,25 @@
       "changed": []
     },
     {
+      "id": "API-084",
+      "area": "api",
+      "name": "A recorded session becomes a shiur that its recorder finds on their profile, shares by link, and anyone replays",
+      "description": "",
+      "status": "planned",
+      "spec": "078",
+      "acs": [
+        "078/AC-002",
+        "078/AC-003"
+      ],
+      "surfaces": [
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "FEED-015",
       "area": "feed",
       "name": "Feed API: live, scheduled and recent for the viewer",
@@ -1981,7 +2000,9 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-087.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-087.test.mjs"
+      ],
       "since": null,
       "changed": []
     },
@@ -3612,6 +3633,30 @@
       "tests": [
         "app/src/features/profile/beside-text.test.tsx"
       ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SHIUR-014",
+      "area": "shiur",
+      "name": "A recorded session becomes a shiur that its recorder finds on their profile, shares by link, and anyone replays",
+      "description": "",
+      "status": "planned",
+      "spec": "078",
+      "acs": [
+        "078/AC-001",
+        "078/AC-004",
+        "078/AC-005",
+        "078/AC-006",
+        "078/AC-007"
+      ],
+      "surfaces": [
+        "profile",
+        "shiur-page",
+        "recording-page"
+      ],
+      "depends_on": {},
+      "tests": [],
       "since": null,
       "changed": []
     }
