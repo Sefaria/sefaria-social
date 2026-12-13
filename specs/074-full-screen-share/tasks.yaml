@@ -13,6 +13,10 @@
     - "app/src/features/av/icons.tsx"
     - "app/src/features/shell/strings.ts"
     - "e2e/screen-share.spec.ts"
+    - "app/src/features/av/CallWindow.tsx"
+    - "app/src/features/av/window.module.css"
+    - "e2e/call-window.spec.ts"
+    - "app/src/surface/call-window.test.tsx"
     - "docs/features/**"
   depends_on: []
   parallel: false

@@ -5,7 +5,7 @@
   "approved": false,
   "spec_sha": "sha256:704e418dc8951361c26c89ea37942e2d9e013ccf16e9de425d45a2cfc6eb2b0a",
   "feature_sha": "sha256:319ebbff5fc27347c0f4d4aab63b3aceca48e0c492105b24841c63460d821e50",
-  "tasks_sha": "sha256:525a29f6eadab264d276e52b61be99d4279594f75a9f9fc2ed1cd9f9732a602e",
+  "tasks_sha": "sha256:0ee57f799835c325e1551960aab446054430d33e169b15005d9555c90f279d74",
   "risk": "normal",
   "features": [
     "SESS-081"
@@ -35,6 +35,10 @@
         "app/src/features/av/icons.tsx",
         "app/src/features/shell/strings.ts",
         "e2e/screen-share.spec.ts",
+        "app/src/features/av/CallWindow.tsx",
+        "app/src/features/av/window.module.css",
+        "e2e/call-window.spec.ts",
+        "app/src/surface/call-window.test.tsx",
         "docs/features/**"
       ],
       "depends_on": [],
