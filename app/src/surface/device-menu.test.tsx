@@ -246,8 +246,8 @@ describe("choosing devices in a call (spec 075)", () => {
   it("works by keyboard: focus goes to the first chooser, Escape closes the panel and returns to the button, in Hebrew", async () => {
     const t = await mounted({ lang: "hebrew" });
     await join(t);
+    expect($('[data-action="devices"]')?.getAttribute("title")).toBe("התקנים");
     const button = $<HTMLButtonElement>('[data-action="devices"]')!;
-    expect(button.getAttribute("title")).toBe("התקנים");
     await act(async () => button.click());
     await vi.waitFor(() => expect(document.activeElement?.getAttribute("data-device-kind")).toBe("audioinput"));
     expect([...document.querySelectorAll("[data-device-panel] label > span")].map((s) => s.textContent)).toEqual([
