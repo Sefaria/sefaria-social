@@ -5,7 +5,7 @@
   "approved": false,
   "spec_sha": "sha256:dda99bf1075be5b5b6c962e3d1d76c96700c9384fb6544283748b8f4bf4a0fc9",
   "feature_sha": "sha256:9cba669e37a96944acf2d7a0839beb0fb9b414df858414d0dcb8a8b9ac8889ca",
-  "tasks_sha": "sha256:4ca49e371518aa925858da0aafcc246e0c8139eb75b64b54794791d64d5228c8",
+  "tasks_sha": "sha256:9799e47f087bbb174d8505231ecaebb0a311db6b2537c9bc59739c4727c711af",
   "risk": "high",
   "features": [
     "ROOM-058",
@@ -25,6 +25,9 @@
       ],
       "files": [
         "app/src/server/db/schema.ts",
+        "app/src/server/config.ts",
+        "deploy/helm/values.yaml",
+        "docs/runbooks/server.md",
         "app/src/server/db/migrations/0018_room_schedule.sql",
         "app/src/server/db/migrations/meta/_journal.json",
         "app/src/server/db/migrations/meta/0018_snapshot.json",
@@ -53,6 +56,7 @@
         "app/src/features/room/**",
         "app/src/features/settings/**",
         "app/src/features/shell/strings.ts",
+        "app/src/features/shell/social-routes.ts",
         "app/src/surface/schedule.test.tsx",
         "e2e/schedule.spec.ts",
         "docs/features/**"

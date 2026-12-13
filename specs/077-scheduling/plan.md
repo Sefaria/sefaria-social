@@ -2,8 +2,10 @@
 
 ## Approach
 
-- Migration `0018_room_schedule.sql`: schedule columns on `rooms`; `calendar_feeds`, `google_calendar_links`,
-  `google_calendar_events`.
+- Migration `0018_room_schedule.sql` (T-001, all of 077's tables at once so T-002 needs no migration): schedule columns on
+  `rooms`; `calendar_feeds`, `google_calendar_links`, `google_calendar_events`.
+- `CALENDAR_LINK_ORIGIN` (default `https://www.sefaria.org`): where an event's room link points. A new name rather than
+  `ROOM_LINK_ORIGIN`, which open PR #46 removes.
 - `services/schedule.ts` (new): `setSchedule`, `cancelSchedule` (owner only; bump `schedule_sequence`), `scheduleOf` for the DTO,
   `roomCalendar` (member), `feed` management (`randomBytes(32)` base64url, SHA-256 stored), `feedCalendar(token)`.
 - `lib/ical.ts` (new, pure): VCALENDAR/VEVENT text with RFC 5545 escaping and 75-octet folding; and the Google Calendar template

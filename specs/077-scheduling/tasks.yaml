@@ -3,6 +3,9 @@
   acs: [AC-001, AC-002, AC-003, AC-004, AC-007]
   files:
     - "app/src/server/db/schema.ts"
+    - "app/src/server/config.ts"
+    - "deploy/helm/values.yaml"
+    - "docs/runbooks/server.md"
     - "app/src/server/db/migrations/0018_room_schedule.sql"
     - "app/src/server/db/migrations/meta/_journal.json"
     - "app/src/server/db/migrations/meta/0018_snapshot.json"
@@ -23,6 +26,7 @@
     - "app/src/api.schedule.int.test.ts"
     - "app/src/api.routes.int.test.ts"
     - "app/src/api.contract.test.ts"
+    - "app/src/api.routes.int.test.ts"
     - "app/src/api.user-deleted.int.test.ts"
     - "app/src/db.int.test.ts"
     - "test/integration/**"
@@ -31,6 +35,7 @@
     - "app/src/features/room/**"
     - "app/src/features/settings/**"
     - "app/src/features/shell/strings.ts"
+    - "app/src/features/shell/social-routes.ts"
     - "app/src/surface/schedule.test.tsx"
     - "e2e/schedule.spec.ts"
     - "docs/features/**"
