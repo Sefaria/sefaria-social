@@ -103,6 +103,9 @@ configMap:
     # cloud bucket adapter replaces the filesystem object store (spec 051): pod-local disks would split a recording's media
     # across the replicas.
     RECORDINGS_ENABLED: "false"
+    # Feature switches turned off, comma-separated (spec 073): empty means everything is on. "feed-replies" hides the reply
+    # action on post cards in lists; a change takes a restart, no build.
+    SOCIAL_FEATURES_OFF: ""
     # The filesystem object store's directory (spec 051), the image's default; only used once recordings are on.
     ASSET_STORE_DIR: /srv/.data/assets
     # The processing worker (spec 052) runs in every server process; "off" would stop it.
@@ -163,6 +166,8 @@ env:
     valueFrom: { configMapKeyRef: { name: sefaria-social-config, key: CALLS_ENABLED } }
   - name: RECORDINGS_ENABLED
     valueFrom: { configMapKeyRef: { name: sefaria-social-config, key: RECORDINGS_ENABLED } }
+  - name: SOCIAL_FEATURES_OFF
+    valueFrom: { configMapKeyRef: { name: sefaria-social-config, key: SOCIAL_FEATURES_OFF } }
   - name: ASSET_STORE_DIR
     valueFrom: { configMapKeyRef: { name: sefaria-social-config, key: ASSET_STORE_DIR } }
   - name: ASSET_WORKER

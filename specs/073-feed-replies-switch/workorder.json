@@ -5,7 +5,7 @@
   "approved": false,
   "spec_sha": "sha256:eb91cd22f120730befbdbf07a92b8186183b44ec48b736ae847591cd01aeee10",
   "feature_sha": "sha256:c1c6b3f52757e535e81e193d7a3aeb69e9a14aebca295544eb6f87ff1f1a6684",
-  "tasks_sha": "sha256:03ca0f102fb974d2f551df13124a4fbbbfb7c585bb2eb2644152615af3911519",
+  "tasks_sha": "sha256:ed2cfdc0f7f1ec861dc32965dd4c944539b0e1ad5b5442ed34231a159080c16c",
   "risk": "normal",
   "features": [
     "FEED-081"
@@ -38,7 +38,8 @@
         "app/src/features/post/reply-action.test.tsx",
         "e2e/social.spec.ts",
         "docs/features/**",
-        "docs/runbooks/server.md"
+        "docs/runbooks/server.md",
+        "deploy/helm/values.yaml"
       ],
       "depends_on": [],
       "parallel": false,

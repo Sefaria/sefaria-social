@@ -20,7 +20,7 @@ Server: `app/src/server/config.ts`, `app/src/server/services/features.ts` (+ tes
 `app/src/server/http/public-routes.ts`, `app/src/routes/api/v1/features.ts`, `app/src/routeTree.gen.ts`,
 `app/src/api.features.int.test.ts`, `packages/api-client/**`. Surface: `app/src/features/api/social-api.ts`,
 `app/src/features/api/feature-switches.ts`, `app/src/features/post/PostCard.tsx`, `app/src/features/post/reply-action.test.tsx`.
-E2E: `e2e/social.spec.ts`. Docs: `docs/features/**`, `docs/runbooks/server.md`.
+E2E: `e2e/social.spec.ts`. Docs: `docs/features/**`, `docs/runbooks/server.md`. Deploy: `deploy/helm/values.yaml` (the variable, empty).
 
 ## Risks
 

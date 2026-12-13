@@ -18,6 +18,7 @@
     - "e2e/social.spec.ts"
     - "docs/features/**"
     - "docs/runbooks/server.md"
+    - "deploy/helm/values.yaml"
   depends_on: []
   parallel: false
   verify: ["npm run typecheck", "npm run lint", "npm test -- reply-action features"]
