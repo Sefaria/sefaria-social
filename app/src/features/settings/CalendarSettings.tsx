@@ -79,7 +79,7 @@ function FeedSection() {
   return (
     <section className={styles.section} aria-labelledby="social-calendar-feed" data-calendar-feed={feed?.enabled ? "on" : "off"}>
       <h2 id="social-calendar-feed" className={styles.sectionTitle}>
-        {t.calendarTitle}
+        {t.calendarFeedTitle}
       </h2>
       <p className={kit.hint}>{t.calendarFeedHint}</p>
       {feed?.enabled && since && !address && <p data-calendar-feed-since="">{t.calendarFeedSince(since)}</p>}

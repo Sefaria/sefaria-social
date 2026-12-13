@@ -209,7 +209,7 @@ const STRINGS = {
     scheduleZone: (zone: string) => `Times are shown in your time zone (${zone}).`,
     addToGoogleCalendar: "Add to Google Calendar",
     downloadIcs: "Download .ics",
-    calendarTitle: "Calendar",
+    calendarFeedTitle: "Calendar feed",
     calendarFeedHint:
       "Subscribe to your scheduled rooms from any calendar app. The address is private: anyone who has it can see your rooms' times.",
     calendarFeedOn: "Turn on the calendar feed",
@@ -683,7 +683,7 @@ const STRINGS = {
     scheduleZone: (zone: string) => `השעות מוצגות לפי אזור הזמן שלך (${zone}).`,
     addToGoogleCalendar: "הוספה ליומן Google",
     downloadIcs: "הורדת קובץ ‎.ics",
-    calendarTitle: "יומן",
+    calendarFeedTitle: "הזנת יומן",
     calendarFeedHint:
       "אפשר להירשם לחדרים שנקבע להם מועד מכל אפליקציית יומן. הכתובת פרטית: כל מי שמחזיק בה רואה את מועדי החדרים שלך.",
     calendarFeedOn: "הפעלת הזנת היומן",
