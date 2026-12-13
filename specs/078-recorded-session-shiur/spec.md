@@ -4,7 +4,7 @@ title: A recorded session becomes a shiur that its recorder finds on their profi
 status: proposed
 features: [SHIUR-014, API-084]
 owner: "@Sefaria/sefaria-social-owners"
-surfaces: [profile, shiur-page, recording-page, api]
+surfaces: [profile, shiur, recording, api]
 risk: normal
 contract_impact: api-minor
 ---

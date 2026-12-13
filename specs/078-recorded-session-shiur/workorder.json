@@ -3,7 +3,7 @@
   "spec": "078",
   "title": "A recorded session becomes a shiur that its recorder finds on their profile, shares by link, and anyone replays",
   "approved": false,
-  "spec_sha": "sha256:ba25fed213e3df5d5ac151668d98a518692b22efb5cde98f88a13c0791def3f5",
+  "spec_sha": "sha256:844c4448619e069112ccd73419f450ebdc5542d9f41a5e5e2c62ca7e28115761",
   "feature_sha": "sha256:95029eaa3a02b52de6bfe76d15be3785881bfb97bf2c5e6c3be2064ae9b12f7d",
   "tasks_sha": "sha256:1c6882e6b8500b995c78eac732bcd0a3e110604376c2d8709a511f1ec2597f71",
   "risk": "normal",
