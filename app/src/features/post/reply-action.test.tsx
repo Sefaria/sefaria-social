@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
-// Spec 071: a post card in a list (the feed's timeline, a profile's posts) draws no reply action; the post's own page keeps its
-// reply count, and the time on a list card stays the link to that page. Lists render the card without `standalone`, the post
-// page with it. On a base where list cards still carry the reply link, the first assertion fails.
+// Spec 073 (superseding spec 071): a post card in a list (the feed's timeline, a profile's posts) draws the reply action again
+// while the server's feed-replies switch is on, and none while it is off or not yet known; the post's own page keeps its reply
+// count whatever the switch says, and the time on a list card stays the link to that page. Lists render the card without
+// `standalone`, the post page with it.
+// @feature FEED-081 Replies come back to feed post cards, behind an on/off switch
 // @feature FEED-080 Post cards in the feed no longer show the reply action
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFakeHost } from "@sefaria-social/host-contract/fake-host";
-import type { Post } from "~/features/api/social-api";
+import type { FeatureSwitches, Post, SocialApi } from "~/features/api/social-api";
+import { SocialApiContext } from "~/features/api/social-api";
 import { HostContext } from "~/features/host/host-context";
 import { PostCard } from "./PostCard";
 
@@ -35,10 +38,13 @@ const POST = {
 } as unknown as Post;
 
 /** The card inside the fake host and a router, as a page would hold it. */
-async function mount(card: ReactElement): Promise<HTMLElement> {
+async function mount(card: ReactElement, api: SocialApi): Promise<HTMLElement> {
   const fake = createFakeHost();
   const router = createRouter({
-    routeTree: createRootRoute({ component: () => createElement(HostContext.Provider, { value: fake.host }, card) }),
+    routeTree: createRootRoute({
+      component: () =>
+        createElement(HostContext.Provider, { value: fake.host }, createElement(SocialApiContext.Provider, { value: api }, card)),
+    }),
     history: createMemoryHistory({ initialEntries: ["/social"] }),
   });
   await router.load();
@@ -63,29 +69,66 @@ function actions(box: HTMLElement): string[] {
   });
 }
 
-describe("the reply action on a post card (spec 071)", () => {
-  // @ac 071/AC-001
-  // @ac 071/AC-002
-  // @ac 071/AC-003
-  it("a card in a list has no reply action and keeps its time link; the post's page keeps the reply count", async () => {
-    const list = await mount(createElement(PostCard, { post: POST }));
-    expect(list.querySelector("article[data-post]")).not.toBeNull();
-    // AC-001: no reply icon, count or link on a list card
+/** A fake API whose only working call is the switches read; `answer` is resolved or rejected by the test. */
+function fakeApi(): { api: SocialApi; resolve: (s: FeatureSwitches) => Promise<void>; reject: () => Promise<void> } {
+  let settle!: { ok: (s: FeatureSwitches) => void; fail: (e: Error) => void };
+  const read = new Promise<FeatureSwitches>((ok, fail) => (settle = { ok, fail }));
+  const api = { features: () => read } as unknown as SocialApi;
+  return {
+    api,
+    resolve: async (s) => act(async () => settle.ok(s)),
+    reject: async () => act(async () => settle.fail(new Error("offline"))),
+  };
+}
+
+describe("the reply action on a post card (spec 073)", () => {
+  // @ac 073/AC-001
+  // @ac 073/AC-005
+  // @ac 073/AC-006
+  it("a card in a list shows the reply link first once the switch is known to be on; the post's page keeps its count", async () => {
+    const f = fakeApi();
+    const list = await mount(createElement(PostCard, { post: POST }), f.api);
+    // AC-005: unknown yet, so nothing that could flash
+    expect(list.querySelectorAll("[data-reply-count]").length).toBe(0);
+    await f.resolve({ feedReplies: true });
+    // AC-001: the reply icon and count, as one link to the post's page, first among the actions
+    const link = list.querySelector("a[data-reply-count]");
+    expect(link?.getAttribute("href")).toBe(`/social/p/${POST.id}`);
+    expect(link?.textContent).toBe("2 replies");
+    expect(link?.querySelector("svg[data-icon=reply]")).not.toBeNull();
+    expect(actions(list).slice(0, 4)).toEqual(["reply", "repost", "quote", "react"]);
+    expect(actions(list).length).toBe(5); // reply, repost, quote, Yasher koach, share
+
+    // AC-006: on its own page the card shows the count the page keeps current
+    const page = await mount(createElement(PostCard, { post: POST, standalone: true, replyCount: 3 }), f.api);
+    const count = page.querySelector("[data-reply-count]");
+    expect(count?.tagName).toBe("SPAN");
+    expect(count?.textContent).toBe("3 replies");
+  });
+
+  // @ac 073/AC-003
+  // @ac 073/AC-006
+  it("with the switch off a list card has no reply action and keeps its time link, as spec 071 drew it", async () => {
+    const f = fakeApi();
+    const list = await mount(createElement(PostCard, { post: POST }), f.api);
+    await f.resolve({ feedReplies: false });
     expect(list.querySelectorAll("[data-reply-count]").length).toBe(0);
     expect(list.querySelector("svg[data-icon=reply]")).toBeNull();
     expect(list.querySelector("footer")!.textContent).not.toContain("replies");
-    // AC-001: the other actions stay, in the same order
     expect(actions(list).slice(0, 3)).toEqual(["repost", "quote", "react"]);
-    expect(actions(list)).not.toContain("reply");
-    expect(actions(list).length).toBe(4); // repost, quote, Yasher koach, share
-    // AC-003: the time is still the link to the post's page
+    expect(actions(list).length).toBe(4);
     expect(list.querySelector("a[data-post-link]")?.getAttribute("href")).toBe(`/social/p/${POST.id}`);
 
-    // AC-002: on its own page the card shows the count the page keeps current
-    const page = await mount(createElement(PostCard, { post: POST, standalone: true, replyCount: 3 }));
-    const count = page.querySelector("[data-reply-count]");
-    expect(count?.textContent).toBe("3 replies");
-    expect(count?.querySelector("svg[data-icon=reply]")).not.toBeNull();
-    expect(actions(page).slice(0, 4)).toEqual(["reply", "repost", "quote", "react"]);
+    const page = await mount(createElement(PostCard, { post: POST, standalone: true, replyCount: 1 }), f.api);
+    expect(page.querySelector("[data-reply-count]")?.textContent).toBe("1 reply");
+  });
+
+  // @ac 073/AC-005
+  it("when the switches cannot be read the reply action appears (every switch defaults to on)", async () => {
+    const f = fakeApi();
+    const list = await mount(createElement(PostCard, { post: POST }), f.api);
+    expect(list.querySelectorAll("[data-reply-count]").length).toBe(0);
+    await f.reject();
+    expect(list.querySelector("a[data-reply-count]")?.textContent).toBe("2 replies");
   });
 });

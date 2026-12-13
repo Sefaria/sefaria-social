@@ -141,6 +141,37 @@
         ]
       }
     },
+    "/api/v1/features": {
+      "get": {
+        "operationId": "getFeatures",
+        "summary": "Which switchable features are on (spec 073). Public; no user data; cacheable for a minute.",
+        "tags": [
+          "ops"
+        ],
+        "responses": {
+          "200": {
+            "description": "The switches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "feedReplies": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "feedReplies"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
     "/api/v1/rooms": {
       "get": {
         "operationId": "listRooms",

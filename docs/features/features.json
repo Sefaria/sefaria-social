@@ -512,7 +512,7 @@
       "id": "FEED-064",
       "area": "feed",
       "name": "Replies under a post",
-      "description": "POST /api/v1/posts/{postId}/replies and DELETE /api/v1/replies/{replyId} (author only); the post page lists replies oldest first with a reply box and the reply count (not shown on cards in lists since spec 071).",
+      "description": "POST /api/v1/posts/{postId}/replies and DELETE /api/v1/replies/{replyId} (author only); the post page lists replies oldest first with a reply box and the reply count, and the timeline shows reply counts on its cards (hidden by spec 071, back behind the feed-replies switch since spec 073).",
       "status": "built",
       "spec": "024",
       "acs": [
@@ -533,6 +533,10 @@
         {
           "spec": "071",
           "date": "2026-12-08"
+        },
+        {
+          "spec": "073",
+          "date": "2026-12-13"
         }
       ]
     },
@@ -900,7 +904,7 @@
       "id": "FEED-080",
       "area": "feed",
       "name": "Post cards in the feed no longer show the reply action",
-      "description": "A post card in a list (the feed's timeline in both tabs, a profile's posts) draws no reply icon, count or link; the post's own page keeps its reply count, replies and reply box, and the time on a list card is the link to it.",
+      "description": "Superseded by spec 073 (FEED-081): this is now what a list card draws while the feed-replies switch is off. A post card in a list draws no reply icon, count or link; the post's own page keeps its reply count, replies and reply box, and the time on a list card is the link to it.",
       "status": "built",
       "spec": "071",
       "acs": [
@@ -915,18 +919,22 @@
       ],
       "depends_on": {},
       "tests": [
-        "app/src/features/post/reply-action.test.tsx",
-        "e2e/social.spec.ts"
+        "app/src/features/post/reply-action.test.tsx"
       ],
       "since": "2026-12-08",
-      "changed": []
+      "changed": [
+        {
+          "spec": "073",
+          "date": "2026-12-13"
+        }
+      ]
     },
     {
       "id": "FEED-081",
       "area": "feed",
       "name": "Replies come back to feed post cards, behind an on/off switch",
-      "description": "",
-      "status": "planned",
+      "description": "GET /api/v1/features (public, cached a minute) reports the server's feature switches from SOCIAL_FEATURES_OFF (comma-separated, unset = all on). Post cards in lists (the feed's timeline in both tabs, a profile's posts) show the reply icon and count as a link to the post's page again while the feed-replies switch is on, nothing while it is off or not yet known; the post page keeps its replies whatever the switch says.",
+      "status": "built",
       "spec": "073",
       "acs": [
         "073/AC-001",
@@ -943,8 +951,13 @@
         "api"
       ],
       "depends_on": {},
-      "tests": [],
-      "since": null,
+      "tests": [
+        "app/src/server/services/features.test.ts",
+        "app/src/api.features.int.test.ts",
+        "app/src/features/post/reply-action.test.tsx",
+        "e2e/social.spec.ts"
+      ],
+      "since": "2026-12-13",
       "changed": []
     },
     {
