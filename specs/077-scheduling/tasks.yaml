@@ -60,6 +60,7 @@
     - "packages/api-client/openapi.json"
     - "packages/api-client/src/schema.ts"
     - "app/src/api.google-calendar.int.test.ts"
+    - "app/src/api.contract.test.ts"
     - "app/src/api.routes.int.test.ts"
     - "test/integration/**"
     - "app/src/features/api/social-api.ts"
