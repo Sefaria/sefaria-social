@@ -201,3 +201,18 @@
   color: var(--sefaria-color-danger, #c03522);
   font-size: 14px;
 }
+
+.railTitle,
+.postsTitle {
+  color: var(--rooms-label);
+  letter-spacing: 0.12em;
+}
+.hero {
+  padding-block: 20px 32px;
+}
+.bio {
+  font-size: 21px;
+}
+.counts {
+  margin-block-start: 8px;
+}

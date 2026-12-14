@@ -922,6 +922,32 @@
       "changed": []
     },
     {
+      "id": "FEED-190",
+      "area": "feed",
+      "name": "Rooms visual identity across Social",
+      "description": "Use the Rooms lockup and product tokens in Social.",
+      "status": "built",
+      "spec": "090",
+      "acs": [
+        "090/AC-001",
+        "090/AC-002"
+      ],
+      "surfaces": [
+        "feed",
+        "post",
+        "profile",
+        "rooms",
+        "settings"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/ui/brand.test.ts",
+        "app/src/features/shell/SocialLayout.test.tsx"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "HOST-000",
       "area": "host",
       "name": "Social page shows the surface name and contract version",
@@ -1981,7 +2007,9 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-087.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-087.test.mjs"
+      ],
       "since": null,
       "changed": []
     },

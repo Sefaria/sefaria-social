@@ -1,0 +1,22 @@
+{
+  "name": "Sefaria Rooms",
+  "source": "Ellie Ohiso, December launch artwork, Main.html",
+  "night": {
+    "canvas": "#0D1E3B",
+    "ink": "#F2EDE3",
+    "rule": "#24365A",
+    "label": "#66B4B2",
+    "credit": "#9B8DAD",
+    "accent": "#E8B49F"
+  },
+  "light": {
+    "canvas": "#F7F4EC",
+    "ink": "#0D1E3B",
+    "rule": "#D9D0BE",
+    "label": "#00827F",
+    "credit": "#594176",
+    "accent": "#18345D"
+  },
+  "clay": "#D4896C",
+  "coral": "#CB6158"
+}

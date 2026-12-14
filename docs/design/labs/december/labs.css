@@ -1,0 +1,44 @@
+@import "./fonts.css";
+.labs {
+  --paper: #f7f4ec;
+  --ink: #0d1e3b;
+  --teal: #00827f;
+  --purple: #594176;
+  --logo-ink: #18345d;
+  --clay: #d4896c;
+  --rule: #d9d0be;
+  --display: "AGaramond Pro", Georgia, serif;
+  --label: Roboto, "Helvetica Neue", Arial, sans-serif;
+  --hebrew: "Taamey Frank CLM", serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--display);
+}
+.labs[data-theme="night"] {
+  --paper: #0d1e3b;
+  --ink: #f2ede3;
+  --teal: #66b4b2;
+  --purple: #9b8dad;
+  --logo-ink: #ffffff;
+  --rule: #24365a;
+}
+.labs .labs-title {
+  font: 400 1em/1.04 var(--display);
+  font-size: var(--title-size, 5.5rem);
+}
+.labs .labs-kicker,
+.labs .labs-credit {
+  font: 500 1em/1.4 var(--label);
+  text-transform: uppercase;
+  color: var(--teal);
+  letter-spacing: 0.12em;
+}
+.labs .labs-credit {
+  color: var(--purple);
+  letter-spacing: 0.08em;
+}
+.labs .labs-source:lang(he) {
+  font-family: var(--hebrew);
+  line-height: 1.5;
+  letter-spacing: normal;
+}

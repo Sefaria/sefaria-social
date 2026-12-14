@@ -78,3 +78,13 @@
   align-items: center;
   gap: 8px 12px;
 }
+
+.item {
+  padding: 20px 12px;
+}
+.link {
+  font: 20px/1.35 var(--labs-font-serif);
+}
+.unread {
+  border-inline-start: 3px solid var(--rooms-clay);
+}

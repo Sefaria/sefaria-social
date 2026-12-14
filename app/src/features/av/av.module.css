@@ -46,7 +46,7 @@
   inline-size: 100%;
   aspect-ratio: 16 / 10;
   border-radius: var(--sefaria-radius-md, 8px);
-  background: #1d2430;
+  background: var(--rooms-media);
   color: rgb(255 255 255 / 75%);
 }
 
@@ -147,7 +147,7 @@
 
 .round[aria-pressed="false"] {
   border-color: transparent;
-  background: #fde8e6;
+  background: var(--sefaria-color-highlight-soft);
   color: var(--sefaria-color-danger, #c03522);
 }
 
@@ -180,8 +180,8 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--sefaria-color-danger, #c03522);
-  color: #ffffff;
+  background: var(--sefaria-color-danger);
+  color: var(--sefaria-color-on-danger);
   cursor: pointer;
 }
 
@@ -215,8 +215,8 @@
   min-block-size: 30px;
   border: 1px solid var(--sefaria-color-warning, #b26a00);
   border-radius: var(--sefaria-radius-md, 8px);
-  background: #fff4e0;
-  color: #6b4000;
+  background: var(--sefaria-color-highlight);
+  color: var(--sefaria-color-text);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -242,14 +242,14 @@
   overflow: hidden;
   min-block-size: 0;
   border-radius: var(--sefaria-radius-md, 8px);
-  background: #1d2430;
+  background: var(--rooms-media);
   color: #ffffff;
   outline: 3px solid transparent;
   outline-offset: -3px;
 }
 
 .speaking {
-  outline-color: #3fb950;
+  outline-color: var(--rooms-label);
 }
 
 /* Spec 048: the whole tile follows its person; the name and the owner's menu sit above it. */
@@ -274,8 +274,8 @@
   inline-size: 44px;
   block-size: 44px;
   border-radius: 50%;
-  background: var(--sefaria-color-brand, #18345d);
-  color: #ffffff;
+  background: var(--sefaria-color-brand);
+  color: var(--sefaria-color-on-brand);
   font-size: 1.125rem;
   font-weight: 600;
 }
@@ -300,7 +300,7 @@
 
 .mutedIcon {
   display: inline-flex;
-  color: #ff8a80;
+  color: var(--rooms-peach);
 }
 
 .mutedIcon svg {

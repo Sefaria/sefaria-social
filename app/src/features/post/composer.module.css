@@ -113,3 +113,27 @@
   color: var(--sefaria-color-danger, #c03522);
   font-size: 14px;
 }
+
+.composer {
+  padding: 20px;
+  border-radius: 10px;
+  background: var(--sefaria-color-surface);
+  border: 1px solid var(--sefaria-color-border);
+  margin-bottom: 16px;
+}
+.ref {
+  border-radius: 6px;
+  border-color: var(--sefaria-color-border-strong);
+}
+.composer:focus-within {
+  border-color: var(--sefaria-color-brand);
+}
+@container social (max-width:500px) {
+  .composer {
+    padding: 12px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .composer > [data-avatar] {
+    display: none;
+  }
+}

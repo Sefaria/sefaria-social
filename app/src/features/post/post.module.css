@@ -310,3 +310,21 @@ a.quoted:focus-visible {
   white-space: nowrap;
   min-width: 0;
 }
+
+.post {
+  padding-block: 24px;
+}
+.author {
+  font-size: 20px;
+}
+.body {
+  font-size: 20px;
+  line-height: 1.5;
+}
+.sourceRef {
+  color: var(--rooms-label);
+  letter-spacing: 0.12em;
+}
+.time {
+  letter-spacing: 0.08em;
+}

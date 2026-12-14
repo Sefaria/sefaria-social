@@ -1,3 +1,5 @@
+> **Sefaria Rooms** · [Design guide](Rooms.md) · [Ellie Ohiso’s artwork and templates](december/README.md) · [Palette](rooms-tokens.json). Daylight below is the earlier preview.
+
 <!--
 The Sefaria Labs design system, as context for anyone (person or agent) building Labs products in this repo.
 This is a copy of Zohar's design system on claude.ai (https://claude.ai/artifact/Kvv5SDmwdyhoy8VpevxSKD; ask Zohar for access),

@@ -1,0 +1,19 @@
+/* Use installed fonts. The launch templates provide the fallback stacks. */
+@font-face {
+  font-family: "AGaramond Pro";
+  src: local("Adobe Garamond Pro"), local("AGaramondPro-Regular"), local("Georgia");
+}
+@font-face {
+  font-family: "AGaramond Pro";
+  font-style: italic;
+  src: local("AGaramondPro-Italic"), local("Georgia Italic");
+}
+@font-face {
+  font-family: "AGaramond Pro";
+  font-weight: 600;
+  src: local("AGaramondPro-Semibold"), local("Georgia Bold");
+}
+@font-face {
+  font-family: "Taamey Frank CLM";
+  src: local("Taamey Frank CLM"), local("Frank Ruhl Libre");
+}
