@@ -1,8 +1,57 @@
 <!doctype html>
 <html lang="en">
-  <title>Rooms visual identity across Social</title>
-  <main style="color: var(--sefaria-color-text); background: var(--sefaria-color-page)">
-    <h1>Rooms visual identity across Social</h1>
-    <p>Sefaria Rooms · Feed · Rooms · My profile</p>
-  </main>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sefaria Rooms appearance</title>
+  <style>
+    body {
+      margin: auto;
+      max-width: 980px;
+      background: #0d1e3b;
+      color: #f2ede3;
+      font:
+        20px Georgia,
+        serif;
+    }
+    section {
+      padding: 5%;
+      border-bottom: 1px solid #24365a;
+    }
+    section + section {
+      background: #f7f4ec;
+      color: #0d1e3b;
+    }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 22px;
+      font:
+        16px Arial,
+        sans-serif;
+    }
+    strong {
+      margin-inline-end: auto;
+      font:
+        32px Georgia,
+        serif;
+      color: #e8b49f;
+    }
+    section + section strong {
+      color: #18345d;
+    }
+    h1 {
+      font-weight: 400;
+    }
+  </style>
+  <section>
+    <nav><strong>Sefaria Rooms</strong> Feed · Rooms · My profile <span>☼ Light mode</span></nav>
+    <h1>Live now</h1>
+    <p>Close reading · Genesis 1</p>
+  </section>
+  <section>
+    <nav><strong>Sefaria Rooms</strong> Feed · Rooms · My profile <span>☾ Night mode</span></nav>
+    <h1>Live now</h1>
+    <p>Close reading · Genesis 1</p>
+  </section>
 </html>
