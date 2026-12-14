@@ -1,65 +1,56 @@
-/* Spec 066 (preview): social in the Sefaria Labs brand. Social's mood is joy, curiosity, discovery and connection, so it takes
-   the Labs family's daylight side: white paper with sunny gold under the reader's light and sepia themes ("Daylight", white since the first review), deep
-   blue under its dark theme ("Night"). The one place with literal colours: the palette is defined here once and mapped onto the
-   reader's --sefaria-* tokens inside social's root, so every module keeps reading reader tokens and the reader's own page is
-   untouched. The source of these values is the Sefaria Labs design system, section "Sefaria Social: Daylight". */
-
-@font-face {
-  font-family: "JetBrains Mono";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("./fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2");
-}
-
+/* Ellie Ohiso, Sefaria Rooms. Rooms artwork and December palette. Secondary surfaces mix the canvas with the ink. */
+.floating,
 .labs {
-  /* Daylight */
-  --labs-day-page: #ffffff;
-  --labs-day-surface: #ffffff;
-  --labs-day-sunken: #f7f5f0;
-  --labs-day-line: #e6e8ee;
-  --labs-day-line-strong: #9a907c;
-  --labs-day-ink: #1b2233;
-  --labs-day-muted: #545b6a;
-  --labs-day-brand: #1e3f73;
-  --labs-day-brand-hover: #152f57;
-  --labs-day-highlight: #f6e7b8;
-  --labs-day-gold: #7a5d0e;
-  --labs-day-sun: #e6c873;
-  --labs-day-live: #00796f;
-  --labs-day-spark: #6b3a8e;
-  --labs-day-danger: #a8322a;
+  color-scheme: dark;
+
+  box-sizing: border-box;
+  /* Parchment */
+  --labs-day-page: #f7f4ec;
+  --labs-day-surface: color-mix(in srgb, #f7f4ec 55%, white);
+  --labs-day-sunken: color-mix(in srgb, #f7f4ec 65%, #d9d0be);
+  --labs-day-line: #d9d0be;
+  --labs-day-line-strong: #594176;
+  --labs-day-ink: #0d1e3b;
+  --labs-day-muted: #594176;
+  --labs-day-brand: #18345d;
+  --labs-day-brand-hover: #0d1e3b;
+  --labs-day-highlight: #e8b49f;
+  --labs-day-gold: #594176;
+  --labs-day-sun: #d4896c;
+  --labs-day-live: #18345d;
+  --labs-day-spark: #594176;
+  --labs-day-danger: #594176;
 
   /* Night */
-  --labs-night-page: #0b1426;
-  --labs-night-surface: #13213a;
-  --labs-night-sunken: #1b2b48;
+  --labs-night-page: #0d1e3b;
+  --labs-night-surface: color-mix(in srgb, #0d1e3b 96%, #f2ede3);
+  --labs-night-sunken: #24365a;
   --labs-night-line: #24365a;
-  --labs-night-line-strong: #5a6e92;
+  --labs-night-line-strong: #9b8dad;
   --labs-night-ink: #f2ede3;
-  --labs-night-muted: #a9b4c8;
-  --labs-night-brand: #8fb0e8;
-  --labs-night-brand-hover: #b3cdee;
-  --labs-night-highlight: #3a3524;
-  --labs-night-gold: #e6c873;
-  --labs-night-sun: #e6c873;
-  --labs-on-sun: #0b1426;
-  --labs-night-live: #3ce0c4;
-  --labs-night-spark: #b98cf0;
-  --labs-night-danger: #f08a7e;
+  --labs-night-muted: #f2ede3;
+  --labs-night-brand: #e8b49f;
+  --labs-night-brand-hover: #f2ede3;
+  --labs-night-highlight: #24365a;
+  --labs-night-gold: #e8b49f;
+  --labs-night-sun: #e8b49f;
+  --labs-on-sun: #0d1e3b;
+  --labs-night-live: #66b4b2;
+  --labs-night-spark: #9b8dad;
+  --labs-night-danger: #e8b49f;
 
-  /* The signals and the machine face, for social's modules: teal = live now, gold = warmth, violet = a model wrote it */
+  /* Shared aliases for existing Rooms components. */
   --labs-live: light-dark(var(--labs-day-live), var(--labs-night-live));
   --labs-gold: light-dark(var(--labs-day-gold), var(--labs-night-gold));
-  --labs-on-gold: light-dark(#ffffff, var(--labs-night-page));
-  /* the sun: the bright gold of a primary action, ink on it (the reader skin's Sign Up) */
+  --labs-on-gold: light-dark(#f7f4ec, var(--labs-night-page));
+  /* Legacy accent token for active tabs and navigation. */
   --labs-sun: light-dark(var(--labs-day-sun), var(--labs-night-sun));
   --labs-spark: light-dark(var(--labs-day-spark), var(--labs-night-spark));
-  --labs-font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --labs-font-mono: var(--sefaria-font-ui-en, Roboto, sans-serif);
   /* what people wrote: the reader's text face for the interface language (set again under :lang(he) below) */
-  --labs-font-serif: var(--sefaria-font-text-en, Georgia, serif);
+  --labs-font-serif: var(--sefaria-font-text-en, "Adobe Garamond Pro", Georgia, serif);
 
-  /* The reader's tokens, re-mapped inside social only */
+  /* The reader's tokens, re-mapped inside Rooms only */
   --sefaria-color-page: light-dark(var(--labs-day-page), var(--labs-night-page));
   --sefaria-color-surface: light-dark(var(--labs-day-surface), var(--labs-night-surface));
   --sefaria-color-surface-subtle: light-dark(var(--labs-day-surface), var(--labs-night-surface));
@@ -67,7 +58,7 @@
   --sefaria-color-text: light-dark(var(--labs-day-ink), var(--labs-night-ink));
   --sefaria-color-text-strong: light-dark(var(--labs-day-ink), var(--labs-night-ink));
   --sefaria-color-text-secondary: light-dark(var(--labs-day-muted), var(--labs-night-muted));
-  --sefaria-color-text-muted: light-dark(var(--labs-day-muted), var(--labs-night-muted));
+  --sefaria-color-text-muted: light-dark(var(--labs-day-muted), color-mix(in srgb, #f2ede3 78%, #0d1e3b));
   --sefaria-color-text-dark-grey: light-dark(var(--labs-day-muted), var(--labs-night-muted));
   --sefaria-color-border: light-dark(var(--labs-day-line), var(--labs-night-line));
   --sefaria-color-border-light: light-dark(var(--labs-day-line), var(--labs-night-line));
@@ -83,6 +74,24 @@
   --sefaria-color-skeleton-shimmer: light-dark(var(--labs-day-line), var(--labs-night-line));
   --sefaria-color-danger: light-dark(var(--labs-day-danger), var(--labs-night-danger));
 
+  --rooms-label: light-dark(color-mix(in srgb, #00827f 85%, #0d1e3b), #66b4b2);
+  --rooms-credit: light-dark(#594176, #9b8dad);
+  --rooms-clay: #d4896c;
+  --rooms-coral: #cb6158;
+  --rooms-media: #0d1e3b;
+  --rooms-peach: #e8b49f;
+  --sefaria-color-success: var(--rooms-label);
+  --sefaria-color-warning: var(--sefaria-color-danger);
+  --sefaria-color-attention: var(--sefaria-color-brand);
+  --sefaria-color-voices: var(--sefaria-color-brand);
+  --sefaria-color-danger-bg: var(--sefaria-color-highlight-soft);
+  --sefaria-color-on-danger: var(--sefaria-color-page);
+  --sefaria-radius-md: 6px;
+  --sefaria-radius-lg: 10px;
+  --sefaria-font-ui: var(--labs-font-mono);
+}
+.labs {
+  min-block-size: calc(100vh - 64px);
   background: var(--sefaria-color-page);
   color: var(--sefaria-color-text);
 }
@@ -97,25 +106,84 @@
 /* Hebrew interface: the Hebrew text face first, then the English text stack for Latin titles. Not --sefaria-font-text-he:
    it starts with "Noto Color Emoji", whose wide space glyph pulls Latin words apart where that font is installed. */
 .labs:lang(he) {
+  --labs-font-mono: var(--sefaria-font-ui-he, Heebo, sans-serif);
   --labs-font-serif: "Taamey Frank", var(--sefaria-font-text-en, Georgia, serif);
 }
 
-/* The mark and byline at the end of social's nav */
-.mark {
-  display: inline-flex;
+.floating[data-rooms-theme="light"],
+.labs[data-rooms-theme="light"] {
+  color-scheme: light;
+}
+.lockup {
+  display: inline-block;
+  flex: none;
+  width: 170px;
+  height: 34px;
+  margin-inline-end: 16px;
+  background: url("./rooms-dark.svg") center/contain no-repeat;
+}
+.labs[data-rooms-theme="light"] .lockup {
+  background-image: url("./rooms-light.svg");
+}
+.mode {
+  display: flex;
   align-items: center;
-  gap: var(--sefaria-space-2, 8px);
+  justify-content: center;
+  gap: 7px;
+  color: var(--sefaria-color-text);
+  cursor: pointer;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--sefaria-color-border-strong);
+  border-radius: 6px;
+  background: var(--sefaria-color-surface);
   margin-inline-start: auto;
-  font-family: var(--labs-font-mono, ui-monospace, monospace);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--sefaria-color-text-muted, #6f6f6f);
-  white-space: nowrap;
+  font: 500 14px var(--labs-font-mono);
+}
+.mode span {
+  font-size: 21px;
+  line-height: 1;
+}
+.mode:focus-visible {
+  outline: 2px solid var(--sefaria-color-focus);
+  outline-offset: 2px;
+}
+.labs:lang(he) :where(button, a, span, h2) {
+  letter-spacing: normal;
+}
+@container social (max-width:820px) {
+  .lockup,
+  .mode {
+    order: -2;
+  }
+  .lockup {
+    width: 143px;
+    margin: 0;
+  }
+  .mode {
+    padding-inline: 7px;
+    font-size: 13px;
+  }
 }
 
-.mark svg {
-  color: var(--sefaria-color-text, #121212);
-  flex: none;
+.labs > main {
+  margin-inline: auto;
+  max-inline-size: 1060px;
+}
+.labs > main h1 {
+  font: 400 clamp(31px, 4cqi, 46px)/1.13 var(--labs-font-serif);
+  letter-spacing: -0.015em;
+  color: var(--sefaria-color-text);
+}
+.labs :where(input, textarea, select)::placeholder {
+  color: var(--sefaria-color-text-muted);
+  opacity: 1;
+}
+.labs:lang(he) h1 {
+  letter-spacing: normal;
+  line-height: 1.5;
+}
+.floating {
+  font-family: var(--labs-font-mono);
+  color: var(--sefaria-color-text);
 }

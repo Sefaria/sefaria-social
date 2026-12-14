@@ -6,13 +6,15 @@ import { createRoot, type Root } from "react-dom/client";
 import { RouterProvider } from "@tanstack/react-router";
 import { surfaceHostShapeSchema, type Surface, type SurfaceHost } from "@sefaria-social/host-contract";
 import { registerMountHost } from "~/features/host/document-host";
+import brand from "~/ui/brand.module.css";
+import { roomsTheme, observeTheme } from "~/ui/rooms-theme";
 import { SURFACE } from "~/lib/surface-info";
 import { SurfaceHostProvider } from "./host-context";
 import { PersistentView } from "./persistent";
 import { createSurfaceRouter } from "./router";
 
 /** Shown when the reader hands us a host we were not built for (another major, or members missing). */
-const RELOAD_MESSAGE = "Sefaria was updated. Please reload the page to use Social.";
+const RELOAD_MESSAGE = "Sefaria was updated. Please reload the page to use Sefaria Rooms.";
 
 /**
  * Checks the host before anything touches it (plan 4.2: the surface checks host.contract.major on mount). A host that fails
@@ -73,6 +75,13 @@ function mountPage(el: HTMLElement, host: SurfaceHost) {
 function mountPersistent(el: HTMLElement, host: SurfaceHost) {
   if (!checkHost(el, host)) return () => el.replaceChildren();
   registerMountHost(host, "persistent");
+  const apply = () => {
+    el.dataset.roomsTheme = roomsTheme();
+  };
+  const floating = brand.floating;
+  if (floating) el.classList.add(floating);
+  apply();
+  const unsubscribe = observeTheme(apply);
   const root = createRoot(el);
   root.render(
     createElement(
@@ -81,7 +90,12 @@ function mountPersistent(el: HTMLElement, host: SurfaceHost) {
       createElement(SurfaceHostProvider, { host, children: createElement(PersistentView, { host }) }),
     ),
   );
-  return () => root.unmount();
+  return () => {
+    unsubscribe();
+    if (floating) el.classList.remove(floating);
+    delete el.dataset.roomsTheme;
+    root.unmount();
+  };
 }
 
 const surface: Surface = {

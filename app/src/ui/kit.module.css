@@ -7,10 +7,10 @@
   align-items: center;
   justify-content: center;
   gap: var(--sefaria-space-2, 8px);
-  min-block-size: 40px;
+  min-block-size: 44px;
   padding-inline: var(--sefaria-space-4, 16px);
   border: 1px solid transparent;
-  border-radius: var(--sefaria-radius-pill, 9999px);
+  border-radius: var(--sefaria-radius-md, 6px);
   font: inherit;
   font-family: var(--labs-font-mono, inherit);
   font-size: 13px;
@@ -44,9 +44,8 @@
 }
 
 .primary {
-  /* the one primary action: a gold pill with ink on it (spec 066 AC-004) */
-  background: var(--labs-sun, var(--sefaria-color-brand, #18345d));
-  color: var(--labs-on-sun, var(--sefaria-color-on-brand, #ffffff));
+  background: var(--sefaria-color-brand);
+  color: var(--sefaria-color-on-brand);
 }
 
 .primary:hover:not(:disabled) {
@@ -54,7 +53,7 @@
 }
 
 .ink {
-  /* a strong secondary (Follow): an ink pill */
+  /* Follow */
   background: var(--sefaria-color-text, #121212);
   color: var(--sefaria-color-surface, #ffffff);
 }
@@ -91,7 +90,7 @@
 
 .danger {
   background: var(--sefaria-color-danger, #c03522);
-  color: #ffffff;
+  color: var(--sefaria-color-on-danger);
 }
 
 .small {

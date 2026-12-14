@@ -115,3 +115,14 @@
   gap: var(--sefaria-space-2, 8px);
   font-size: 0.875rem;
 }
+
+.rowLink,
+.dialogTitle {
+  font: 400 24px/1.3 var(--labs-font-serif);
+}
+.row {
+  padding-block: 20px;
+}
+.notice {
+  border-inline-start: 3px solid var(--rooms-clay);
+}

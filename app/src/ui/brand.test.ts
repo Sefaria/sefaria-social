@@ -1,4 +1,4 @@
-// Spec 066: social in the Sefaria Labs brand (Daylight and Night). The layer is CSS, so these tests read the stylesheets
+// Spec 066: social in the Sefaria Labs brand (Parchment and Night). The layer is CSS, so these tests read the stylesheets
 // themselves: the palette's contrast, where the signal colours may appear, which classes take the mono face, and the motion.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -50,16 +50,20 @@ const uses = (token: string) =>
 
 describe("social in the Sefaria Labs brand (spec 066)", () => {
   // @feature FEED-079 Social wears the Sefaria Labs brand — a visual preview
+  // @feature FEED-190 Rooms visual identity across Social
+  // @ac 090/AC-001
   // @ac 066/AC-001
-  it("defines Daylight and Night, re-maps the reader's tokens, keeps text at 4.5:1 or more, and sets headings in the serif", () => {
+  it("defines Parchment and Night, re-maps the reader's tokens, keeps text at 4.5:1 or more, and sets headings in the serif", () => {
     const t = labsTokens();
     expect([t["labs-day-page"], t["labs-day-ink"], t["labs-day-brand"], t["labs-day-highlight"]]).toEqual([
-      "#FFFFFF",
-      "#1B2233",
-      "#1E3F73",
-      "#F6E7B8",
+      "#F7F4EC",
+      "#0D1E3B",
+      "#18345D",
+      "#E8B49F",
     ]);
-    expect([t["labs-night-page"], t["labs-night-ink"], t["labs-night-brand"]]).toEqual(["#0B1426", "#F2EDE3", "#8FB0E8"]);
+    expect([t["labs-night-page"], t["labs-night-ink"], t["labs-night-brand"]]).toEqual(["#0D1E3B", "#F2EDE3", "#E8B49F"]);
+    expect(rule(css("ui/brand.module.css"), ".labs")).toContain("color-scheme: dark");
+    expect(rule(css("ui/brand.module.css"), '.labs[data-rooms-theme="light"]')).toContain("color-scheme: light");
     const low: string[] = [];
     for (const theme of ["day", "night"]) {
       for (const ink of ["ink", "muted", "brand", "gold", "live", "spark"]) {
@@ -68,6 +72,7 @@ describe("social in the Sefaria Labs brand (spec 066)", () => {
       }
     }
     expect(low).toEqual([]);
+    expect(css("ui/brand.module.css")).toContain("--labs-font-mono: var(--sefaria-font-ui-en");
     const brand = css("ui/brand.module.css");
     for (const token of ["--sefaria-color-text", "--sefaria-color-surface", "--sefaria-color-brand", "--sefaria-color-page"]) {
       expect(rule(brand, ".labs")).toContain(`${token}: light-dark(`);
@@ -82,7 +87,8 @@ describe("social in the Sefaria Labs brand (spec 066)", () => {
 
   // @feature FEED-079 Social wears the Sefaria Labs brand — a visual preview
   // @ac 066/AC-003
-  it("speaks in three voices: the system in the mono, people in the serif", () => {
+  it("speaks in three voices: the system in the interface sans, people in the serif", () => {
+    expect(css("ui/brand.module.css")).toContain("--labs-font-mono: var(--sefaria-font-ui-he");
     const MONO: [string, string][] = [
       ["features/post/post.module.css", ".sourceRef"],
       ["features/post/post.module.css", ".time"],
@@ -98,8 +104,6 @@ describe("social in the Sefaria Labs brand (spec 066)", () => {
       ["features/feed/card.module.css", ".status"],
       ["features/profile/profile.module.css", ".railTitle"],
       ["features/profile/profile.module.css", ".postsTitle"],
-      ["features/feed/home.module.css", "main:has(> .home) > h1 + p"],
-      ["ui/brand.module.css", ".mark"],
     ];
     const SERIF: [string, string][] = [
       ["features/post/post.module.css", ".body"],
@@ -116,7 +120,7 @@ describe("social in the Sefaria Labs brand (spec 066)", () => {
 
   // @feature FEED-079 Social wears the Sefaria Labs brand — a visual preview
   // @ac 066/AC-004
-  it("uses the teal only for live things, the gold for warmth and action, and the violet nowhere", () => {
+  it("uses the teal only for live things, the accent for active states, and the violet nowhere", () => {
     expect(uses("labs-live")).toEqual([
       'features/feed/card.module.css .card[data-feed-card="live"]',
       "features/feed/card.module.css .dot",
@@ -128,9 +132,10 @@ describe("social in the Sefaria Labs brand (spec 066)", () => {
       'features/post/post.module.css .reaction[aria-pressed="true"] svg',
       "ui/kit.module.css .count",
     ]);
+    expect(rule(css("ui/kit.module.css"), ".primary")).toContain("background: var(--sefaria-color-brand)");
     expect(uses("labs-sun")).toEqual([
       'features/shell/shell.module.css .navLink[data-status="active"]',
-      "ui/kit.module.css .primary",
+
       'ui/kit.module.css .tab[aria-selected="true"]::after',
     ]);
     expect(uses("labs-spark")).toEqual([]);

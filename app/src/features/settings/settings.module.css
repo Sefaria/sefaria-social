@@ -44,3 +44,10 @@
   font-size: 17px;
   font-weight: 700;
 }
+
+.current {
+  font: 400 27px/1.3 var(--labs-font-serif);
+}
+.tab[aria-current="page"] {
+  box-shadow: inset 0 -3px 0 var(--rooms-clay);
+}

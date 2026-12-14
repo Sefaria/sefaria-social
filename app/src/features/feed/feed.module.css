@@ -40,3 +40,12 @@
   justify-items: start;
   gap: var(--sefaria-space-3, 0.75rem);
 }
+
+.sectionTitle {
+  color: var(--rooms-label);
+  letter-spacing: 0.12em;
+  font-size: 12px;
+}
+.signedOut p {
+  font: 26px/1.35 var(--labs-font-serif);
+}
