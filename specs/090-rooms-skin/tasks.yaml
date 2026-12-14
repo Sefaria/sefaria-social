@@ -21,6 +21,8 @@
         "app/src/lib/surface-info.ts",
         "app/src/surface/mount.contract.test.tsx",
         "e2e/harness.spec.ts",
+        "e2e/feed-visual.spec.ts",
+        "e2e/feed-visual.spec.ts-snapshots/*.png",
         "e2e/release.spec.ts",
         "app/src/features/**/*.module.css",
         "app/src/ui/rooms-theme.ts",

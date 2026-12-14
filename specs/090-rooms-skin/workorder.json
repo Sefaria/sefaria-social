@@ -5,7 +5,7 @@
   "approved": false,
   "spec_sha": "sha256:2ec75b76e04ebec7d3d510a616583658cfb91d94d76d88b558209e0f11ddff5d",
   "feature_sha": "sha256:2f79e11e87af4d5fcc52c09d6b1f5d6589aa103b5dda21bf46a03e35d20a3740",
-  "tasks_sha": "sha256:c4be4a09f8ae5cf1ac693c79417191d1d22f976120ec3c383d83d28da9b4595a",
+  "tasks_sha": "sha256:916f8cbc99c5d51b2e06d839b8722835112e58dbe2001326962877847751742d",
   "risk": "normal",
   "features": [
     "FEED-190"
@@ -35,6 +35,8 @@
         "app/src/lib/surface-info.ts",
         "app/src/surface/mount.contract.test.tsx",
         "e2e/harness.spec.ts",
+        "e2e/feed-visual.spec.ts",
+        "e2e/feed-visual.spec.ts-snapshots/*.png",
         "e2e/release.spec.ts",
         "app/src/features/**/*.module.css",
         "app/src/ui/rooms-theme.ts",
