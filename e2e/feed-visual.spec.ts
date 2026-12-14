@@ -54,9 +54,14 @@ test.describe("feed visual checks", () => {
       });
       const page = await context.newPage();
       await page.goto("/social");
+      // Rooms has its own remembered mode. Exercise the actual switch in both languages.
+      const light = page.getByRole("button", { name: v.interfaceLang === "hebrew" ? "מצב בהיר" : "Light mode", exact: true });
+      await expect(light).toBeVisible();
+      if (v.theme === "light") await light.click();
+      await expect(page.locator("[data-social-root]")).toHaveAttribute("data-rooms-theme", v.theme);
       const feed = page.locator("[data-social-page=feed]");
       await expect(feed.locator("[data-source-text=ready]")).toHaveCount(2);
-      await expect(feed).toHaveScreenshot(`feed-${v.name}.png`, { animations: "disabled", maxDiffPixelRatio: 0.01 });
+      await expect.soft(feed).toHaveScreenshot(`feed-${v.name}.png`, { animations: "disabled", maxDiffPixelRatio: 0.01 });
       await context.close();
     }
     await publisher.close();
