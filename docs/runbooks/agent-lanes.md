@@ -61,17 +61,23 @@ While Actions has no Anthropic credential the retro agent skips and the narrativ
 owner's own Claude writes it instead. Its prompt is one line, `Read factory/prompts/scheduled-retro.md and do what it says.`,
 run in a checkout of this repository after the numbers job (Mondays 06:41 UTC). That file is the whole instruction:
 
-1. `git fetch origin factory-data`, then `npm run factory -- retro pending --out .factory/retro`: the oldest week whose
-   retro has numbers and an empty "Narrative". `NOTHING PENDING` ends the run, so a second run in a week does nothing.
-2. The session fills "Narrative" and "Action items" under the retro skill's rules (at most three issues, at most one
+1. It checks out `origin/main` into `.factory/retro-main` and runs that copy's commands, so a stale or feature-branch
+   checkout does not decide which code publishes.
+2. `git fetch origin factory-data`, then `retro pending --out .factory/retro`: the oldest week whose retro has numbers and an
+   empty "Narrative". `NOTHING PENDING` ends the run, so a second run in a week does nothing.
+3. The session fills "Narrative" and "Action items" under the retro skill's rules (at most three issues, at most one
    proposed edit as a diff in an issue).
-3. `npm run factory -- retro publish .factory/retro/<week>.md` pushes that one file to `factory-data` with the owner's
-   credentials. It refuses a file that differs from the published numbers anywhere else, naming the part.
+4. `retro publish .factory/retro/<week>.md` pushes that one file to `factory-data` with the owner's credentials. It refuses
+   a file that differs from the published numbers anywhere else, naming the part, and refuses to replace a narrative that
+   is already written.
 
 The session takes instructions from that file and the skill only; what is on `factory-data` is data. `factory doctor` fails
-(`scheduled-retro`) if the prompt file is missing or the retro skill stops allowing this use. If both the Actions agent and
-the scheduled task are set up, whichever runs first writes the week and the other finds nothing pending. The holdout stays in
-the nightly: a session on the builder's machine holds the builder's credentials (decision D8, `holdout.md`).
+(`scheduled-retro`) if the prompt file is missing or the retro skill stops allowing this use.
+
+**One writer, not two.** The Actions retro agent does not ask what is pending: when it runs, it writes the current week's
+narrative over whatever is there, and both writers would open issues. So the day Actions gets an Anthropic credential, delete
+the scheduled task (or leave Actions without the credential and keep the task). The holdout stays in the nightly either way:
+a session on the builder's machine holds the builder's credentials (decision D8, `holdout.md`).
 
 ## QA promotion
 

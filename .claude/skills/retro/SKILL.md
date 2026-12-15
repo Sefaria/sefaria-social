@@ -33,6 +33,6 @@ under "Narrative" by number.
 
 - **`retro.yml`** (when Actions has an Anthropic credential): the file is `retro/<week>.md`; the workflow publishes it.
 - **A scheduled local session** on the owner's Claude: only by following `factory/prompts/scheduled-retro.md`, which finds the
-  pending week (`npm run factory -- retro pending`) and publishes with `npm run factory -- retro publish`. That command
-  refuses a file that differs from the published numbers anywhere outside the two written sections, which is rule 1
-  enforced. Every rule above holds there unchanged.
+  pending week (`retro pending`) and publishes with `retro publish`. That command refuses a file that differs from the
+  published numbers anywhere outside the two written sections, which is rule 1 enforced, and refuses to replace a
+  narrative that is already written. Every rule above holds there unchanged; open issues only after the publish succeeds.

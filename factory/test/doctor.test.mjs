@@ -323,9 +323,10 @@ describe("doctor: the scheduled retro has something to run (spec 088)", () => {
   const USE = `Use when retro.yml invokes it, or when a scheduled local session runs ${PROMPT}.`;
   const GOOD_SKILL = skill(`Writes the narrative. ${USE} Do not use from a hook.`);
   const GOOD_PROMPT = [
-    "1. `npm run factory -- retro pending --out .factory/retro`",
+    "0. `git worktree add --detach .factory/retro-main origin/main`",
+    "1. `node .factory/retro-main/factory/cli.mjs retro pending --out .factory/retro`",
     `2. Follow \`${SKILL}\`.`,
-    "3. `npm run factory -- retro publish .factory/retro/<week>.md`",
+    "3. `node .factory/retro-main/factory/cli.mjs retro publish .factory/retro/<week>.md`",
     "",
   ].join("\n");
   const problemsOf = (files) => {
@@ -347,12 +348,17 @@ describe("doctor: the scheduled retro has something to run (spec 088)", () => {
     [
       "a prompt that never asks for the pending week",
       both(GOOD_PROMPT.replace("retro pending", "retro"), GOOD_SKILL),
-      `${PROMPT} does not name 'factory -- retro pending'`,
+      `${PROMPT} does not name 'cli.mjs retro pending'`,
     ],
     [
       "a prompt that publishes some other way",
-      both(GOOD_PROMPT.replace("factory -- retro publish", "metrics publish"), GOOD_SKILL),
-      `${PROMPT} does not name 'factory -- retro publish'`,
+      both(GOOD_PROMPT.replace("cli.mjs retro publish", "metrics.mjs publish"), GOOD_SKILL),
+      `${PROMPT} does not name 'cli.mjs retro publish'`,
+    ],
+    [
+      "a prompt that runs whatever is checked out",
+      both(GOOD_PROMPT.replace("origin/main", "HEAD"), GOOD_SKILL),
+      `${PROMPT} does not name 'origin/main'`,
     ],
     [
       "a prompt that does not name the skill",

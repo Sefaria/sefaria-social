@@ -551,8 +551,9 @@ export function checkScheduledRetro(root) {
   if (prompt === null) problems.push(`${RETRO_PROMPT} is missing, so the scheduled retro has nothing to run`);
   else
     for (const [needle, why] of [
-      ["factory -- retro pending", "find the week to write"],
-      ["factory -- retro publish", "publish through the command that protects the numbers"],
+      ["cli.mjs retro pending", "find the week to write"],
+      ["cli.mjs retro publish", "publish through the command that protects the numbers"],
+      ["origin/main", "run the default branch's code rather than whatever is checked out"],
       [RETRO_SKILL, "follow the retro skill"],
     ])
       if (!prompt.includes(needle)) problems.push(`${RETRO_PROMPT} does not name '${needle}', so the session would not ${why}`);

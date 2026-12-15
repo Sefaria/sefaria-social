@@ -214,9 +214,9 @@ const GOOD_RETRO_SKILL = [
 const GOOD_PROMPT = [
   "# Scheduled retro",
   "",
-  "1. Run `npm run factory -- retro pending --out retro`. Stop when nothing is pending.",
+  "1. With `origin/main` checked out in `main/`, run `node main/factory/cli.mjs retro pending --out retro`.",
   `2. Follow \`${RETRO_SKILL}\`.`,
-  "3. Run `npm run factory -- retro publish retro/<week>.md`.",
+  "3. Run `node main/factory/cli.mjs retro publish retro/<week>.md`.",
   "",
 ].join("\n");
 
