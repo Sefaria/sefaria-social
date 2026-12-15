@@ -35,7 +35,11 @@ function copyOfRepo() {
     "factory/README.md",
   ]) {
     mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
-    cpSync(path.join(REPO, rel), path.join(root, rel), { recursive: true });
+    // Not .claude/worktrees: other sessions' checkouts of this repo, which are no part of what doctor reads.
+    cpSync(path.join(REPO, rel), path.join(root, rel), {
+      recursive: true,
+      filter: (src) => src !== path.join(REPO, ".claude", "worktrees"),
+    });
   }
   return root;
 }
