@@ -226,23 +226,6 @@ describe("spec 088: a Codex review before the pull request", () => {
     expect(r.code).toBe(1);
   });
 
-  // @ac 088/AC-007
-  it("AC-007 after three blocking reviews of the active task, a fourth does not call Codex and says the limit is reached", () => {
-    const { root } = repo();
-    write(root, { ".factory/active.json": { spec: "900", task: "T-001" } });
-    const blockingOutput = (n) =>
-      [finding("HIGH", `app/src/new.ts:${n}`, `Blocking finding number ${n}.`), "", COUNTS({ high: 1 })].join("\n");
-    const codes = [1, 2, 3].map((n) => run(root, { output: blockingOutput(n) }).code);
-    expect(codes).toEqual([1, 1, 1]);
-    const r = run(root, { output: COUNTS() });
-    expect(reviewCalls(root)).toHaveLength(3);
-    expect(r.out).toContain("review: LIMIT REACHED");
-    expect(r.out).toContain("limit of three");
-    expect(r.out).toContain("Blocking finding number 3.");
-    expect(r.out).not.toContain("review: PASSED");
-    expect(r.code).toBe(1);
-  });
-
   // @ac 088/AC-008
   it("AC-008 doctor fails, naming the build-task skill and the missing rule, when the skill loses the review step", () => {
     const doctor = (skill) => {
@@ -271,5 +254,22 @@ describe("spec 088: a Codex review before the pull request", () => {
       expect.stringContaining("does not say that a blocking, stale or not-run review makes the pull request a draft"),
     ]);
     expect(faults.map((r) => r.out.includes("x [build-review-step]"))).toEqual([true, true, true, true]);
+  });
+
+  // @ac 088/AC-007
+  it("AC-007 after three blocking reviews of the active task, a fourth does not call Codex and says the limit is reached", () => {
+    const { root } = repo();
+    write(root, { ".factory/active.json": { spec: "900", task: "T-001" } });
+    const blockingOutput = (n) =>
+      [finding("HIGH", `app/src/new.ts:${n}`, `Blocking finding number ${n}.`), "", COUNTS({ high: 1 })].join("\n");
+    const codes = [1, 2, 3].map((n) => run(root, { output: blockingOutput(n) }).code);
+    expect(codes).toEqual([1, 1, 1]);
+    const r = run(root, { output: COUNTS() });
+    expect(reviewCalls(root)).toHaveLength(3);
+    expect(r.out).toContain("review: LIMIT REACHED");
+    expect(r.out).toContain("limit of three");
+    expect(r.out).toContain("Blocking finding number 3.");
+    expect(r.out).not.toContain("review: PASSED");
+    expect(r.code).toBe(1);
   });
 });
