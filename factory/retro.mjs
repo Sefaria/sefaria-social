@@ -240,6 +240,8 @@ export function publishProblems(numbersText, finishedText) {
   const b = sections(finishedText);
   const title = (s) => (s.name ? `section "${s.name}"` : "the heading above the first section");
   const problems = [];
+  if (!narrativeEmpty(numbersText))
+    return ['section "Narrative" is already written in the published retro; a finished retro is never replaced'];
   for (const s of a) {
     const same = b.filter((x) => x.name === s.name);
     if (same.length === 0) problems.push(`${title(s)} is missing; the published numbers have it`);
@@ -371,7 +373,7 @@ function runPublish(root, args, opt, out) {
   });
   if (!r.ok && /^refused: /.test(r.error)) {
     out.err(
-      `retro: REFUSED\n  x ${r.error.replace(/^refused: /, "")}\n    fix: the numbers on ${BRANCH} changed while you wrote; run retro pending --out <dir> again and move your two sections over.`,
+      `retro: REFUSED\n  x ${r.error.replace(/^refused: /, "")}\n    fix: the retro on ${BRANCH} changed while you wrote; run retro pending --out <dir> again. If it names this week, move your two sections into the new file; if not, someone else finished it and there is nothing to publish.`,
     );
     return 1;
   }
