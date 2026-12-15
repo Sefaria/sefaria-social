@@ -1,5 +1,5 @@
 // The weekly retro's computed half (plan 5.9), run on fixture metrics. Tagged @guard retro/<rule>.
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -11,6 +11,7 @@ import {
   narrativeEmpty,
   pendingWeek,
   promotionCandidates,
+  publishChange,
   publishProblems,
   sections,
 } from "../retro.mjs";
@@ -107,7 +108,8 @@ describe("retro pending and publish (spec 088)", () => {
       narrativeEmpty(FINISHED),
       narrativeEmpty(fixture("2026-W49")),
       narrativeEmpty("# Retro 2026-W01\n\n## Numbers\n\n- none\n"),
-    ]).toEqual([true, true, false, false, true]);
+      narrativeEmpty(NUMBERS.replace(/_Written by the retro agent[^\n]*_/, "_CI was quiet this week._")),
+    ]).toEqual([true, true, false, false, true, false]);
   });
 
   // @guard retro/pending
@@ -181,6 +183,24 @@ describe("retro pending and publish (spec 088)", () => {
     const ok = cli(REPO, ["retro", "publish", file, "--numbers", numbers, "--dry-run"]);
     expect(ok.out).toContain("retro: WOULD PUBLISH retros/2026-W50.md (dry run; nothing was pushed)");
     expect(ok.code).toBe(0);
+  });
+
+  // @guard retro/numbers-unchanged
+  it("compares again with the branch's file at the moment of the commit, so numbers that changed meanwhile are not overwritten", () => {
+    const checkout = (text) => {
+      const wt = mkdtempSync(path.join(tmpdir(), "retro-wt-"));
+      mkdirSync(path.join(wt, "retros"));
+      writeFileSync(path.join(wt, "retros/2026-W50.md"), text);
+      return wt;
+    };
+    const change = publishChange("retros/2026-W50.md", FINISHED);
+    const moved = checkout(NUMBERS.replace("this week: 12", "this week: 13"));
+    expect(() => change(moved)).toThrow('refused: section "Numbers" differs from the published numbers');
+    expect(readFileSync(path.join(moved, "retros/2026-W50.md"), "utf8")).toContain("this week: 13");
+    expect(() => change(mkdtempSync(path.join(tmpdir(), "retro-wt-")))).toThrow("refused: factory-data no longer has");
+    const same = checkout(NUMBERS);
+    expect(change(same)).toEqual(["retros/2026-W50.md"]);
+    expect(readFileSync(path.join(same, "retros/2026-W50.md"), "utf8")).toBe(FINISHED);
   });
 
   it("publish refuses a file whose name is not a week, or whose first line names another week", () => {

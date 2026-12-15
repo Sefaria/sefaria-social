@@ -11,7 +11,8 @@
 //       "Narrative" and "Action items".
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { BRANCH, publishFile, readMetrics } from "./metrics.mjs";
+import { spawnSync } from "node:child_process";
+import { BRANCH, commitToDataBranch, readMetrics } from "./metrics.mjs";
 import { FactoryError, readAtRef, tryGit } from "./lib/repo.mjs";
 import { loadQuarantine } from "./test-health.mjs";
 
@@ -213,10 +214,15 @@ export function sections(text) {
   return parts.map((p) => ({ name: p.name, body: p.lines.join("\n").trim() }));
 }
 
-/** True when the "Narrative" section holds nothing but blank lines and the numbers job's italic placeholder. */
+/** The numbers job's placeholder under "Narrative" (buildRetro writes it). Other italic lines are someone's writing. */
+const PLACEHOLDER = /^_Written by the retro agent\b.*_$/;
+/** A fetch of the data branch answers within this or is given up. */
+export const FETCH_TIMEOUT_MS = 60_000;
+
+/** True when the "Narrative" section holds nothing but blank lines and the numbers job's placeholder. */
 export function narrativeEmpty(text) {
   const body = sections(text).find((s) => s.name === "Narrative")?.body ?? "";
-  return body.split("\n").every((l) => !l.trim() || /^_.*_$/.test(l.trim()));
+  return body.split("\n").every((l) => !l.trim() || PLACEHOLDER.test(l.trim()));
 }
 
 /** The oldest week whose retro has an empty narrative, from [{ week, text }]. */
@@ -251,6 +257,21 @@ export function publishProblems(numbersText, finishedText) {
   if (!problems.length && narrativeEmpty(finishedText))
     problems.push('section "Narrative" is empty; there is nothing to publish');
   return problems;
+}
+
+/**
+ * The change `publish` commits, for commitToDataBranch: it runs in a fresh checkout of the branch's tip on every attempt, so
+ * the comparison is against the numbers that are about to be replaced, not against an earlier read. A refusal is not retried.
+ */
+export function publishChange(dest, finished) {
+  return (wt) => {
+    const full = path.join(wt, dest);
+    if (!existsSync(full)) throw new Error(`refused: ${BRANCH} no longer has ${dest}`);
+    const problems = publishProblems(readFileSync(full, "utf8"), finished);
+    if (problems.length) throw new Error(`refused: ${problems.join("; ")}`);
+    writeFileSync(full, finished);
+    return [dest];
+  };
 }
 
 function readRetros(root, opt) {
@@ -309,9 +330,17 @@ function runPublish(root, args, opt, out) {
   if (opt("--numbers")) numbers = readFileSync(path.resolve(root, opt("--numbers")), "utf8");
   else {
     // The numbers as they are on the remote now, not as an earlier fetch left them.
-    if (tryGit(root, ["fetch", "--quiet", remote, `+refs/heads/${BRANCH}:refs/factory-data/tip`]) === null)
+    const fetched = spawnSync("git", ["fetch", "--quiet", remote, `+refs/heads/${BRANCH}:refs/factory-data/tip`], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: FETCH_TIMEOUT_MS,
+      killSignal: "SIGKILL",
+    });
+    if (fetched.status !== 0)
       throw new FactoryError(
-        `could not fetch ${BRANCH} from ${remote}`,
+        fetched.error?.code === "ETIMEDOUT" || fetched.signal === "SIGKILL"
+          ? `fetching ${BRANCH} from ${remote} gave no answer within ${FETCH_TIMEOUT_MS / 1000} s`
+          : `could not fetch ${BRANCH} from ${remote}`,
         `The branch must exist (CI creates it) and ${remote} must be reachable.`,
       );
     numbers = readAtRef(root, "refs/factory-data/tip", dest);
@@ -335,11 +364,17 @@ function runPublish(root, args, opt, out) {
     out.log(`retro: WOULD PUBLISH ${dest} (dry run; nothing was pushed)`);
     return 0;
   }
-  const r = publishFile(root, path.resolve(root, file), dest, {
+  const r = commitToDataBranch(root, publishChange(dest, finished), {
     branch: BRANCH,
     remote,
     message: `retro ${week}: narrative and action items`,
   });
+  if (!r.ok && /^refused: /.test(r.error)) {
+    out.err(
+      `retro: REFUSED\n  x ${r.error.replace(/^refused: /, "")}\n    fix: the numbers on ${BRANCH} changed while you wrote; run retro pending --out <dir> again and move your two sections over.`,
+    );
+    return 1;
+  }
   if (!r.ok) {
     out.err(
       `retro: FAIL\n  x could not publish ${dest}: ${r.error}\n    fix: check that you can push to ${BRANCH} on ${remote}, then run it again.`,
