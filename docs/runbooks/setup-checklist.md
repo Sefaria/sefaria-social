@@ -274,3 +274,7 @@ These are proposals by the F2 worker for a human to rewrite and own. Once real, 
       down with `npm run asset-takedown -- <asset id>` (`--restore` undoes it).
 - [ ] **Have the Claude asset design reviewed for security** before it reaches real users (plan section 9): sandbox, content
       origin, CSP, the shiur grant's residual risk (decision 0015 point 6), import's address checks.
+- [ ] **Approval on the pull request** (spec 087): confirm `factory/owners.json` lists every GitHub login that may approve a
+      spec. In the repository's Actions settings, workflow permissions must let a job that asks for it write to pull requests
+      and re-run workflow runs (`spec-approval.yml` asks for `pull-requests: write` and `actions: write`). Then try it once:
+      comment `approve spec NNN` on a spec's pull request and check that `github-actions[bot]` replies "Recorded: …".
