@@ -1,11 +1,11 @@
 // Acceptance tests for spec 088 (the builder gets a Codex review before it opens a pull request). CLI only, so they load on
-// the merge base and fail there on an assertion. A fake `codex` (fixtures/fake-codex.mjs) is put on PATH; the real one is
-// never called.
+// the merge base and fail there on an assertion. A fake `codex` (FAKE_CODEX below) is put on PATH; the real one is never
+// called. The fake lives in this file so the tests need nothing that is absent from the merge base.
 // @feature OPS-097 Codex reviews a task before its pull request is opened
-import { chmodSync, copyFileSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { cli, commit, exists, git, humanEnv, makeRepo, REPO } from "./helpers.mjs";
+import { cli, commit, exists, git, humanEnv, makeRepo } from "./helpers.mjs";
 
 const REVIEW_MD = [
   "# Review rules",
@@ -27,6 +27,43 @@ const COUNTS = (o = {}) => {
 };
 const finding = (severity, where, text) => `[${severity}] ${where} — ${text}`;
 
+/**
+ * A stand-in for the Codex CLI: records how it was called and answers as the environment tells it to.
+ *   FAKE_CODEX_LOG     file to append one JSON line per call to: { argv, stdin }
+ *   FAKE_CODEX_MODE    ok (default) | signed-out | fail | slow
+ *   FAKE_CODEX_OUTPUT  the review text `exec` writes as its last message (mode ok)
+ */
+const FAKE_CODEX = `#!/usr/bin/env node
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+const argv = process.argv.slice(2);
+const mode = process.env.FAKE_CODEX_MODE || "ok";
+const log = (stdin) => appendFileSync(process.env.FAKE_CODEX_LOG, JSON.stringify({ argv, stdin: stdin || "" }) + "\\n");
+if (argv[0] === "--version") console.log("codex-cli 9.9.9-fake");
+else if (argv[0] === "login" && argv[1] === "status") {
+  log();
+  if (mode === "signed-out") {
+    console.error("Not logged in");
+    process.exitCode = 1;
+  } else console.log("Logged in using ChatGPT");
+} else if (argv[0] === "exec") {
+  log(readFileSync(0, "utf8"));
+  console.error("model: fake-model-1");
+  if (mode === "fail") {
+    console.error("stream error: the fake codex was told to fail");
+    process.exitCode = 1;
+  } else if (mode === "slow") setTimeout(() => {}, 60000);
+  else {
+    const text = process.env.FAKE_CODEX_OUTPUT || "";
+    writeFileSync(argv[argv.indexOf("-o") + 1], text);
+    console.log(text);
+  }
+} else {
+  log();
+  console.error("fake codex: unexpected arguments " + JSON.stringify(argv));
+  process.exitCode = 2;
+}
+`;
+
 /** A fixture repo whose base has REVIEW.md and whose `pr` branch has one commit on top. */
 function repo(change = { "app/src/new.ts": "export const added = 1;\n" }) {
   const root = makeRepo({ "REVIEW.md": REVIEW_MD });
@@ -45,10 +82,7 @@ function envFor(root, { installed = true, mode, output } = {}) {
   mkdirSync(bin, { recursive: true });
   mkdirSync(tools, { recursive: true });
   symlinkSync(process.execPath, path.join(tools, "node"));
-  if (installed) {
-    copyFileSync(path.join(REPO, "factory/test/fixtures/fake-codex.mjs"), path.join(bin, "codex"));
-    chmodSync(path.join(bin, "codex"), 0o755);
-  }
+  if (installed) writeFileSync(path.join(bin, "codex"), FAKE_CODEX, { mode: 0o755 });
   return humanEnv({
     PATH: [...(installed ? [bin] : []), tools, "/usr/bin", "/bin"].join(path.delimiter),
     FAKE_CODEX_LOG: path.join(root, ".factory/codex-calls.jsonl"),

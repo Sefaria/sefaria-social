@@ -50,4 +50,4 @@ evidence block for the pull request body (`--out <file>` also writes it).
 - Results: `PASSED` (exit 0); `BLOCKING` when the counts or a finding name a CRITICAL or HIGH (exit 1); `NOT RUN` with a reason
   and a fix (exit 1) when Codex is not installed, not signed in, fails, runs past `--timeout-ms` (default 20 minutes) or leaves
   out the `SEVERITY-COUNTS:` line. Not run is never a pass.
-- Tests put `test/fixtures/fake-codex.mjs` on `PATH` as `codex`; no test calls the real one.
+- Tests put a fake `codex` on `PATH` (written by `test/acceptance-088.test.mjs`); no test calls the real one.
