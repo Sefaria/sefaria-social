@@ -46,14 +46,20 @@ export function parseCounts(text) {
   return counts;
 }
 
-/** Findings as Codex wrote them: each block starts with `[SEVERITY]` and runs to the next one or the counts line. */
+/**
+ * Findings as Codex wrote them: each block starts with `[SEVERITY]` and runs to the next one or a counts line. The whole
+ * answer is scanned: a counts line ends a block but not the search, so a finding after an early counts line still counts.
+ */
 export function parseFindings(text) {
   const findings = [];
+  let open = false;
   for (const line of text.split("\n")) {
     const m = line.match(/^\s*(?:[-*]\s+)?\[(CRITICAL|HIGH|MEDIUM|LOW|INFO)\]/);
-    if (m) findings.push({ severity: m[1].toLowerCase(), text: line.trim() });
-    else if (/SEVERITY-COUNTS:/.test(line)) break;
-    else if (findings.length && line.trim()) findings.at(-1).text += `\n${line.trimEnd()}`;
+    if (m) {
+      findings.push({ severity: m[1].toLowerCase(), text: line.trim() });
+      open = true;
+    } else if (/SEVERITY-COUNTS:/.test(line)) open = false;
+    else if (open && line.trim()) findings.at(-1).text += `\n${line.trimEnd()}`;
   }
   return findings;
 }

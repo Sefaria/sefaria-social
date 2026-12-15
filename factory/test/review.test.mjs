@@ -33,7 +33,7 @@ describe("review", () => {
     expect(parseCounts("no findings")).toBeNull();
   });
 
-  it("keeps a finding's following lines with it and stops at the counts line", () => {
+  it("keeps a finding's following lines with it, and a counts line ends the block", () => {
     const text = [
       "Intro.",
       "[HIGH] a.ts:3 — missing await",
@@ -46,7 +46,14 @@ describe("review", () => {
     expect(parseFindings(text)).toEqual([
       { severity: "high", text: "[HIGH] a.ts:3 — missing await\n  fix: await it" },
       { severity: "low", text: "- [LOW] b.ts:1 — name" },
+      { severity: "info", text: "[INFO] after" },
     ]);
+  });
+
+  it("still sees a blocking finding written after an earlier counts line", () => {
+    const text = [COUNTS, "[HIGH] a.ts:1 — blocking finding", COUNTS].join("\n");
+    expect(parseFindings(text)).toEqual([{ severity: "high", text: "[HIGH] a.ts:1 — blocking finding" }]);
+    expect(classify(text).result).toBe("blocking");
   });
 
   // @guard review/not-run-is-not-passed
