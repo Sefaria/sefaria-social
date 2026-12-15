@@ -1,6 +1,6 @@
 ---
 name: retro
-description: Writes the narrative of the weekly factory retro under the numbers that `npm run factory -- retro` computed from the metrics store, tracks last weeks' action items, opens at most three issues and proposes at most one smallest edit to CLAUDE.md, a rule file or a skill. Use when retro.yml invokes it. Do not use from a local session or a hook, to recompute or change the numbers, or to edit hooks, workflows, gates or the factory.
+description: Writes the narrative of the weekly factory retro under the numbers that `npm run factory -- retro` computed from the metrics store, tracks last weeks' action items, opens at most three issues and proposes at most one smallest edit to CLAUDE.md, a rule file or a skill. Use when retro.yml invokes it, or when a scheduled local session runs factory/prompts/scheduled-retro.md. Do not use from any other local session or from a hook, to recompute or change the numbers, or to edit hooks, workflows, gates or the factory.
 ---
 
 # Retro
@@ -26,5 +26,13 @@ The numbers are computed; you explain them and choose what to change. Plan secti
 
 ## Output
 
-The two sections filled in `retro/<week>.md`, action items as `- [ ] item (owner)`, and the issues you opened listed under
-"Narrative" by number.
+The two sections filled in the week's retro file, action items as `- [ ] item (owner)`, and the issues you opened listed
+under "Narrative" by number.
+
+## Where it runs
+
+- **`retro.yml`** (when Actions has an Anthropic credential): the file is `retro/<week>.md`; the workflow publishes it.
+- **A scheduled local session** on the owner's Claude: only by following `factory/prompts/scheduled-retro.md`, which finds the
+  pending week (`npm run factory -- retro pending`) and publishes with `npm run factory -- retro publish`. That command
+  refuses a file that differs from the published numbers anywhere outside the two written sections, which is rule 1
+  enforced. Every rule above holds there unchanged.
