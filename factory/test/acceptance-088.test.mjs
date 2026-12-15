@@ -1,0 +1,148 @@
+// Acceptance tests for spec 088 (the builder gets a Codex review before it opens a pull request). CLI only, so they load on
+// the merge base and fail there on an assertion. A fake `codex` (fixtures/fake-codex.mjs) is put on PATH; the real one is
+// never called.
+// @feature OPS-097 Codex reviews a task before its pull request is opened
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { cli, commit, exists, git, humanEnv, makeRepo, REPO } from "./helpers.mjs";
+
+const REVIEW_MD = [
+  "# Review rules",
+  "",
+  "## Always CRITICAL",
+  "",
+  "- A secret in the diff.",
+  "- An empty `catch`.",
+  "",
+  "## Output",
+  "",
+  "- At most ten comments, grouped by root cause.",
+  "",
+].join("\n");
+
+const COUNTS = (o = {}) => {
+  const c = { critical: 0, high: 0, medium: 0, low: 0, info: 0, ...o };
+  return `SEVERITY-COUNTS: critical=${c.critical} high=${c.high} medium=${c.medium} low=${c.low} info=${c.info}`;
+};
+const finding = (severity, where, text) => `[${severity}] ${where} — ${text}`;
+
+/** A fixture repo whose base has REVIEW.md and whose `pr` branch has one commit on top. */
+function repo(change = { "app/src/new.ts": "export const added = 1;\n" }) {
+  const root = makeRepo({ "REVIEW.md": REVIEW_MD });
+  const base = git(root, "rev-parse", "main").trim();
+  const head = commit(root, change, "change");
+  return { root, base, head };
+}
+
+/**
+ * PATH for a run: node, git and the system tools, and (unless `installed` is false) a directory holding the fake as `codex`.
+ * The directories live under the fixture repo's ignored .factory/, so nothing the review reads sees them.
+ */
+function envFor(root, { installed = true, mode, output } = {}) {
+  const bin = path.join(root, ".factory/bin");
+  const tools = path.join(root, ".factory/tools");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(tools, { recursive: true });
+  symlinkSync(process.execPath, path.join(tools, "node"));
+  if (installed) {
+    copyFileSync(path.join(REPO, "factory/test/fixtures/fake-codex.mjs"), path.join(bin, "codex"));
+    chmodSync(path.join(bin, "codex"), 0o755);
+  }
+  return humanEnv({
+    PATH: [...(installed ? [bin] : []), tools, "/usr/bin", "/bin"].join(path.delimiter),
+    FAKE_CODEX_LOG: path.join(root, ".factory/codex-calls.jsonl"),
+    ...(mode ? { FAKE_CODEX_MODE: mode } : {}),
+    ...(output === undefined ? {} : { FAKE_CODEX_OUTPUT: output }),
+  });
+}
+
+const calls = (root) =>
+  exists(root, ".factory/codex-calls.jsonl")
+    ? readFileSync(path.join(root, ".factory/codex-calls.jsonl"), "utf8").trim().split("\n").map(JSON.parse)
+    : [];
+const reviewCalls = (root) => calls(root).filter((c) => c.argv[0] === "exec");
+const run = (root, o = {}, extra = []) => cli(root, ["review", "run", "--base", "main", ...extra], envFor(root, o));
+
+describe("spec 088: a Codex review before the pull request", () => {
+  // @ac 088/AC-001
+  it("AC-001 Codex is called once to review the change from the base to the head commit, with file writes denied", () => {
+    const { root, base, head } = repo();
+    const r = run(root, { output: COUNTS() });
+    expect(r.out).toContain("review: PASSED");
+    expect(r.code).toBe(0);
+    const made = reviewCalls(root);
+    expect(made).toHaveLength(1);
+    const { argv, stdin } = made[0];
+    expect(argv[argv.indexOf("-s") + 1]).toBe("read-only");
+    expect(stdin).toContain(base);
+    expect(stdin).toContain(head);
+  });
+
+  // @ac 088/AC-002
+  it("AC-002 a change that edits REVIEW.md is reviewed under REVIEW.md as it is on the base", () => {
+    const weakened = REVIEW_MD.replace(/## Always CRITICAL[\s\S]*?(?=## Output)/, "");
+    const { root } = repo({ "REVIEW.md": weakened, "app/src/new.ts": "try {} catch {}\n" });
+    const r = run(root, { output: COUNTS() });
+    expect(r.out).toContain("review: PASSED");
+    const { stdin } = reviewCalls(root)[0];
+    expect(stdin).toContain("## Always CRITICAL");
+    expect(stdin).toContain("- An empty `catch`.");
+  });
+
+  // @ac 088/AC-003
+  it("AC-003 a completed review leaves an evidence block with version, model, both commits, the findings and the counts", () => {
+    const { root, base, head } = repo();
+    const one = finding("MEDIUM", "app/src/new.ts:1", "`added` is exported and nothing imports it.");
+    const two = finding("LOW", "app/src/new.ts:1", "The name says nothing about what was added.");
+    const r = run(root, { output: [one, "", two, "", COUNTS({ medium: 1, low: 1 })].join("\n") }, [
+      "--out",
+      ".factory/evidence.md",
+    ]);
+    expect(r.code).toBe(0);
+    const block = readFileSync(path.join(root, ".factory/evidence.md"), "utf8");
+    expect(block).toContain("codex-cli 9.9.9-fake");
+    expect(block).toContain("fake-model-1");
+    expect(block).toContain(base);
+    expect(block).toContain(head);
+    expect(block).toContain(one);
+    expect(block).toContain(two);
+    expect(block).toContain("critical=0 high=0 medium=1 low=1 info=0");
+    expect(r.stdout).toContain(one);
+  });
+
+  // @ac 088/AC-004
+  it.each([
+    ["CRITICAL", { critical: 1 }, "review: BLOCKING", 1, true],
+    ["HIGH", { high: 1 }, "review: BLOCKING", 1, true],
+    ["MEDIUM", { medium: 1 }, "review: PASSED", 0, false],
+    ["INFO", { info: 1 }, "review: PASSED", 0, false],
+  ])("AC-004 one %s finding", (severity, counts, verdict, code, blocking) => {
+    const { root } = repo();
+    const one = finding(severity, "app/src/new.ts:1", "A fixture finding.");
+    const r = run(root, { output: [one, "", COUNTS(counts)].join("\n") });
+    expect(r.out).toContain(verdict);
+    expect(r.code).toBe(code);
+    const listed = r.out.split("blocking findings:")[1] ?? "";
+    expect([r.out.includes("blocking findings:"), listed.includes(one)]).toEqual([blocking, blocking]);
+  });
+
+  // @ac 088/AC-006
+  it.each([
+    ["no codex on PATH", { installed: false }, "not installed"],
+    ["a codex that is not signed in", { mode: "signed-out" }, "not signed in"],
+    ["a codex that exits with status 1", { mode: "fail" }, "codex failed"],
+    ["a codex that runs past the time limit", { mode: "slow" }, "timed out"],
+    ["a codex whose output has no counts line", { output: "Looks fine to me." }, "no severity counts"],
+  ])("AC-006 %s: the review is not run, never passed", (_name, o, reason) => {
+    const { root } = repo();
+    const r = run(root, o, ["--out", ".factory/evidence.md", "--timeout-ms", "1500"]);
+    expect(r.out).toContain(`review: NOT RUN (${reason})`);
+    expect(r.out).not.toContain("review: PASSED");
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/fix: .+/);
+    const block = readFileSync(path.join(root, ".factory/evidence.md"), "utf8");
+    expect(block).toContain(`not run (${reason})`);
+    expect(block).not.toContain("critical=");
+  });
+});
