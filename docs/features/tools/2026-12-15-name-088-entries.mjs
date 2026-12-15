@@ -9,6 +9,7 @@ const ENTRIES = {
     description:
       "After /verify passes, the building agent has the local Codex CLI review the change against the base, with REVIEW.md from the base and no file writes. The evidence goes in the pull request body; a blocking, stale or not-run review makes the pull request a draft.",
     acs: ["088/AC-001", "088/AC-002", "088/AC-003", "088/AC-004", "088/AC-005", "088/AC-006", "088/AC-007", "088/AC-008"],
+    tests: ["factory/test/acceptance-088.test.mjs"],
   },
   "OPS-098": {
     name: "Weekly retro narrative written by a scheduled session",
