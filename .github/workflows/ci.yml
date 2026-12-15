@@ -332,6 +332,9 @@ jobs:
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # the comments and reviews that approve a spec (spec 087)
     steps:
       - uses: actions/checkout@v4
         with:
@@ -342,10 +345,23 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
+      - name: Fetch approval evidence
+        # Comments and reviews of this pull request and of the one that brought in each named spec. If GitHub cannot be asked,
+        # the gate gets no evidence and decides on specs/approvals.json alone, so a failure here can only block, never pass.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FACTORY_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          npm run factory -- approval evidence ${PR_NUMBER:+--pr "$PR_NUMBER"} --base "$FACTORY_BASE" --out "$RUNNER_TEMP/approval-evidence.json" \
+            || { rm -f "$RUNNER_TEMP/approval-evidence.json"; echo "::warning title=spec-gate::approval evidence could not be fetched; approvals on the pull request are not counted in this run"; }
       - name: Spec gate
         env:
           FACTORY_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-        run: npm run factory -- gate --base "$FACTORY_BASE"
+          FACTORY_PULL_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          if [ -f "$RUNNER_TEMP/approval-evidence.json" ]; then export FACTORY_APPROVAL_EVIDENCE="$RUNNER_TEMP/approval-evidence.json"; fi
+          npm run factory -- gate --base "$FACTORY_BASE"
 
   prove-red:
     name: prove-red

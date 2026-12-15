@@ -6,6 +6,7 @@ import { REPO, cli, makeRepo, read, write } from "./helpers.mjs";
 import {
   allGuards,
   checkAgents,
+  checkApprovalWorkflow,
   checkClaudeMd,
   checkCodeowners,
   checkDocLinks,
@@ -195,5 +196,67 @@ describe("doctor", () => {
     expect(checkPinnedContract(root)[0]).toMatch(
       /^pinned contract hash sha256:[0-9a-f]{64} differs from the recorded sha256:0{64}/,
     );
+  });
+});
+
+describe("doctor: approval on the pull request is wired (spec 087)", () => {
+  const WF = ".github/workflows/spec-approval.yml";
+  const edit = (root, rel, from, to) => {
+    const before = read(root, rel);
+    expect(before).toContain(from);
+    write(root, { [rel]: before.replace(from, to) });
+  };
+
+  it("the real repository passes", () => {
+    expect(checkApprovalWorkflow(REPO)).toEqual([]);
+  });
+
+  // @guard doctor/approval-workflow
+  it.each([
+    ["no issue_comment trigger", WF, "  issue_comment:\n    types: [created]\n", "", "does not run on issue_comment (created)"],
+    [
+      "no review trigger",
+      WF,
+      "  pull_request_review:\n    types: [submitted]\n",
+      "",
+      "does not run on pull_request_review (submitted)",
+    ],
+    [
+      "a checkout of the pull request's head",
+      WF,
+      "ref: ${{ github.event.repository.default_branch }}",
+      "ref: ${{ github.event.pull_request.head.sha }}",
+      "it must check out the default branch, never pull request code",
+    ],
+    [
+      "the comment's text in a shell command",
+      WF,
+      "run: node factory/cli.mjs approval on-event",
+      'run: node factory/cli.mjs approval on-event "${{ github.event.comment.body }}"',
+      "puts the comment's text into a shell command",
+    ],
+    ["no on-event step", WF, "approval on-event", "approval help", "has no step that runs 'approval on-event'"],
+    [
+      "no evidence step in the gate job",
+      ".github/workflows/ci.yml",
+      "npm run factory -- approval evidence",
+      "echo skipped",
+      "job 'spec-gate' has no step that runs 'approval evidence'",
+    ],
+  ])("fails on %s", (_name, rel, from, to, problem) => {
+    const root = copyOfRepo();
+    edit(root, rel, from, to);
+    expect(checkApprovalWorkflow(root).join("\n")).toContain(problem);
+  });
+
+  // @guard doctor/approval-workflow
+  it("fails when the workflow is missing or runs on pull_request_target", () => {
+    const root = copyOfRepo();
+    edit(root, WF, "on:\n", "on:\n  pull_request_target:\n");
+    expect(checkApprovalWorkflow(root)).toContain(`${WF} must not run on pull_request_target`);
+    write(root, { [WF]: null });
+    expect(checkApprovalWorkflow(root)).toEqual([
+      `${WF} is missing: an owner's 'approve spec NNN' comment would never be recorded`,
+    ]);
   });
 });

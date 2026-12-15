@@ -9,7 +9,8 @@ const USAGE = `usage: npm run factory -- <command> [args]   (global: --root <dir
 
   compile NNN [--draft]        spec + tasks.yaml -> specs/NNN-*/workorder.json (--draft: unapproved, the gate refuses it)
   approve NNN --by <email>     a human code owner records agreement to the spec (never run by an agent or CI)
-  approval record|check …      approval on the pull request: record an owner's comment or review; check a spec against evidence
+  approval record|check|evidence|on-event …   approval on the pull request: record an owner's comment or review, check a
+                               spec against evidence, fetch the evidence (CI), handle a comment or review event (workflow)
   gate --base <ref> [--head <ref>]   the CI spec gate: trailers, lanes, approval, task globs, atlas
        [--approval-evidence <file>] [--pull-url <url>]   approval on the pull request, and where an owner gives it
   doctor [--skip-tests]        factory health: hooks, guard tests, CI checks, skills, CODEOWNERS, links
