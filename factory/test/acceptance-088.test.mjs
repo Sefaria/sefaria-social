@@ -5,7 +5,7 @@
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { cli, commit, exists, git, humanEnv, makeRepo } from "./helpers.mjs";
+import { cli, commit, exists, git, humanEnv, makeRepo, write } from "./helpers.mjs";
 
 const REVIEW_MD = [
   "# Review rules",
@@ -30,7 +30,7 @@ const finding = (severity, where, text) => `[${severity}] ${where} — ${text}`;
 /**
  * A stand-in for the Codex CLI: records how it was called and answers as the environment tells it to.
  *   FAKE_CODEX_LOG     file to append one JSON line per call to: { argv, stdin }
- *   FAKE_CODEX_MODE    ok (default) | signed-out | fail | slow
+ *   FAKE_CODEX_MODE    ok (default) | signed-out | slow-login | fail | slow
  *   FAKE_CODEX_OUTPUT  the review text `exec` writes as its last message (mode ok)
  */
 const FAKE_CODEX = `#!/usr/bin/env node
@@ -44,7 +44,8 @@ else if (argv[0] === "login" && argv[1] === "status") {
   if (mode === "signed-out") {
     console.error("Not logged in");
     process.exitCode = 1;
-  } else console.log("Logged in using ChatGPT");
+  } else if (mode === "slow-login") setTimeout(() => {}, 60000);
+  else console.log("Logged in using ChatGPT");
 } else if (argv[0] === "exec") {
   log(readFileSync(0, "utf8"));
   console.error("model: fake-model-1");
@@ -81,7 +82,7 @@ function envFor(root, { installed = true, mode, output } = {}) {
   const tools = path.join(root, ".factory/tools");
   mkdirSync(bin, { recursive: true });
   mkdirSync(tools, { recursive: true });
-  symlinkSync(process.execPath, path.join(tools, "node"));
+  if (!exists(root, ".factory/tools/node")) symlinkSync(process.execPath, path.join(tools, "node"));
   if (installed) writeFileSync(path.join(bin, "codex"), FAKE_CODEX, { mode: 0o755 });
   return humanEnv({
     PATH: [...(installed ? [bin] : []), tools, "/usr/bin", "/bin"].join(path.delimiter),
@@ -97,6 +98,7 @@ const calls = (root) =>
     : [];
 const reviewCalls = (root) => calls(root).filter((c) => c.argv[0] === "exec");
 const run = (root, o = {}, extra = []) => cli(root, ["review", "run", "--base", "main", ...extra], envFor(root, o));
+const check = (root) => cli(root, ["review", "check"], envFor(root));
 
 describe("spec 088: a Codex review before the pull request", () => {
   // @ac 088/AC-001
@@ -165,6 +167,7 @@ describe("spec 088: a Codex review before the pull request", () => {
   it.each([
     ["no codex on PATH", { installed: false }, "not installed"],
     ["a codex that is not signed in", { mode: "signed-out" }, "not signed in"],
+    ["a codex whose sign-in check never answers", { mode: "slow-login" }, "timed out"],
     ["a codex that exits with status 1", { mode: "fail" }, "codex failed"],
     ["a codex that runs past the time limit", { mode: "slow" }, "timed out"],
     ["a codex whose output has no counts line", { output: "Looks fine to me." }, "no severity counts"],
@@ -178,5 +181,35 @@ describe("spec 088: a Codex review before the pull request", () => {
     const block = readFileSync(path.join(root, ".factory/evidence.md"), "utf8");
     expect(block).toContain(`not run (${reason})`);
     expect(block).not.toContain("critical=");
+  });
+
+  // @ac 088/AC-005
+  it("AC-005 a commit after the review makes it stale, and both commits are named", () => {
+    const { root, head } = repo();
+    expect(run(root, { output: COUNTS() }).code).toBe(0);
+    expect(check(root).out).toContain(`review: PASSED at ${head}`);
+    const later = commit(root, { "app/src/later.ts": "export const later = 2;\n" }, "later");
+    const r = check(root);
+    expect(r.out).toContain("review: STALE");
+    expect(r.out).toContain(head);
+    expect(r.out).toContain(later);
+    expect(r.code).toBe(1);
+  });
+
+  // @ac 088/AC-007
+  it("AC-007 after three blocking reviews of the active task, a fourth does not call Codex and says the limit is reached", () => {
+    const { root } = repo();
+    write(root, { ".factory/active.json": { spec: "900", task: "T-001" } });
+    const blockingOutput = (n) =>
+      [finding("HIGH", `app/src/new.ts:${n}`, `Blocking finding number ${n}.`), "", COUNTS({ high: 1 })].join("\n");
+    const codes = [1, 2, 3].map((n) => run(root, { output: blockingOutput(n) }).code);
+    expect(codes).toEqual([1, 1, 1]);
+    const r = run(root, { output: COUNTS() });
+    expect(reviewCalls(root)).toHaveLength(3);
+    expect(r.out).toContain("review: LIMIT REACHED");
+    expect(r.out).toContain("limit of three");
+    expect(r.out).toContain("Blocking finding number 3.");
+    expect(r.out).not.toContain("review: PASSED");
+    expect(r.code).toBe(1);
   });
 });

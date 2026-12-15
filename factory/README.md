@@ -49,5 +49,10 @@ evidence block for the pull request body (`--out <file>` also writes it).
 - Sign-in is checked first with `codex login status`.
 - Results: `PASSED` (exit 0); `BLOCKING` when the counts or a finding name a CRITICAL or HIGH (exit 1); `NOT RUN` with a reason
   and a fix (exit 1) when Codex is not installed, not signed in, fails, runs past `--timeout-ms` (default 20 minutes) or leaves
-  out the `SEVERITY-COUNTS:` line. Not run is never a pass.
+  out the `SEVERITY-COUNTS:` line. Not run is never a pass. `codex --version` and `codex login status` get 30 seconds each.
+- Every review is recorded in `.factory/review.json` (not committed), under the active task (`.factory/active.json`) or, with
+  no active task, the branch. `review check` reads the latest one: `STALE` (exit 1) when HEAD is no longer the commit it read,
+  otherwise that review's result. Run it right before opening the pull request.
+- After three blocking reviews of one task in a row, `review run` prints `LIMIT REACHED` with the third review's findings and
+  does not call Codex again (exit 1). A pass resets the count; a review that did not run neither counts nor resets.
 - Tests put a fake `codex` on `PATH` (written by `test/acceptance-088.test.mjs`); no test calls the real one.
