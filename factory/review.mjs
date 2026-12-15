@@ -16,10 +16,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import Ajv from "ajv";
 import { FactoryError, git, readAtRef, readJson, resolveRef, tryGit } from "./lib/repo.mjs";
 
 /** Rule ids; each has a negative test tagged `@guard review/<id>` (doctor checks). */
-export const RULES = ["rules-from-base", "not-run-is-not-passed", "blocking", "stale", "limit"];
+export const RULES = ["rules-from-base", "not-run-is-not-passed", "blocking", "stale", "limit", "state-valid"];
 
 export const SEVERITIES = ["critical", "high", "medium", "low", "info"];
 export const BLOCKING = ["critical", "high"];
@@ -195,18 +196,75 @@ export function review({ root, baseRef, timeoutMs = DEFAULT_TIMEOUT_MS, env = pr
 /** What the reviews are kept under: the active work-order task, or the branch when no task is active. */
 export function reviewKey(root) {
   const active = readJson(root, ACTIVE_FILE);
-  if (active?.spec && active?.task) return `${active.spec}/${active.task}`;
-  return `branch:${tryGit(root, ["rev-parse", "--abbrev-ref", "HEAD"])?.trim() || "detached"}`;
+  if (active === null) return `branch:${tryGit(root, ["rev-parse", "--abbrev-ref", "HEAD"])?.trim() || "detached"}`;
+  if (!validActive(active))
+    throw new FactoryError(
+      `${ACTIVE_FILE} does not name a spec and a task (${problems(validActive)})`,
+      `Activate the task again (node .claude/skills/build-task/scripts/activate.mjs NNN T-xxx), or clear it with --clear.`,
+    );
+  return `${active.spec}/${active.task}`;
+}
+
+const ajv = new Ajv({ allErrors: true, strict: true });
+const SHA = { type: "string", pattern: "^[0-9a-f]{40}$" };
+const validActive = ajv.compile({
+  type: "object",
+  required: ["spec", "task"],
+  properties: { spec: { type: "string", pattern: "^\\d{3}$" }, task: { type: "string", pattern: "^T-\\d{3}$" } },
+});
+/** The review state: a map from a key to that key's reviews, oldest first. Everything `check` and the limit read is checked. */
+const validState = ajv.compile({
+  type: "object",
+  additionalProperties: {
+    type: "array",
+    items: {
+      type: "object",
+      required: ["at", "base", "head", "result", "blocking"],
+      additionalProperties: false,
+      properties: {
+        at: { type: "string", minLength: 1 },
+        base: SHA,
+        head: SHA,
+        result: { enum: ["passed", "blocking", "not-run"] },
+        reason: { type: "string" },
+        counts: {
+          type: "object",
+          required: SEVERITIES,
+          additionalProperties: false,
+          properties: Object.fromEntries(SEVERITIES.map((s) => [s, { type: "integer", minimum: 0 }])),
+        },
+        blocking: { type: "array", items: { type: "string" } },
+      },
+    },
+  },
+});
+const problems = (validate) =>
+  validate.errors
+    .slice(0, 3)
+    .map((e) => `${e.instancePath || "(top level)"} ${e.message}`)
+    .join("; ");
+
+/**
+ * The whole review state, validated: a malformed file is an error, never an empty state and never a pass, because the state
+ * decides whether a review is stale and whether the limit is reached.
+ */
+export function loadState(root) {
+  const state = readJson(root, STATE_FILE, {});
+  if (!validState(state))
+    throw new FactoryError(
+      `${STATE_FILE} is not a valid review state (${problems(validState)})`,
+      `Delete ${STATE_FILE} and review again (npm run factory -- review run --base origin/<base>); the file is written only by that command.`,
+    );
+  return state;
 }
 
 /** The reviews recorded for a key, oldest first: [{ at, base, head, result, reason?, counts?, blocking: [text] }]. */
 export function loadReviews(root, key) {
-  const reviews = readJson(root, STATE_FILE, {})?.[key];
-  return Array.isArray(reviews) ? reviews : [];
+  return loadState(root)[key] ?? [];
 }
 
 function saveReview(root, key, r) {
-  const state = readJson(root, STATE_FILE, {}) ?? {};
+  const state = loadState(root);
   const entry = {
     at: new Date().toISOString(),
     base: r.base,
@@ -216,7 +274,7 @@ function saveReview(root, key, r) {
     ...(r.counts ? { counts: r.counts } : {}),
     blocking: (r.blocking ?? []).map((f) => f.text),
   };
-  state[key] = [...(Array.isArray(state[key]) ? state[key] : []), entry];
+  state[key] = [...(state[key] ?? []), entry];
   mkdirSync(path.join(root, path.dirname(STATE_FILE)), { recursive: true });
   writeFileSync(path.join(root, STATE_FILE), `${JSON.stringify(state, null, 2)}\n`);
 }

@@ -8,9 +8,21 @@ import {
   checkLatest,
   classify,
   evidenceBlock,
+  loadState,
   parseCounts,
   parseFindings,
+  reviewKey,
 } from "../review.mjs";
+import { cli, makeRepo, write } from "./helpers.mjs";
+
+const ENTRY = {
+  at: "2026-01-02T10:00:00.000Z",
+  base: "b".repeat(40),
+  head: "a".repeat(40),
+  result: "passed",
+  counts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
+  blocking: [],
+};
 
 const COUNTS = "SEVERITY-COUNTS: critical=0 high=0 medium=0 low=0 info=0";
 const base = { baseRef: "origin/main", base: "b".repeat(40), head: "h".repeat(40), version: "codex-cli 1.0.0", model: "m-1" };
@@ -116,6 +128,36 @@ describe("review", () => {
       blocking: [],
       head: "aaa",
     });
+  });
+
+  // @guard review/state-valid
+  it.each([
+    ["an entry whose blocking list is a string", { "900/T-001": [{ ...ENTRY, blocking: "invalid" }] }],
+    ["a null entry", { "900/T-001": [null] }],
+    ["an unknown result", { "900/T-001": [{ ...ENTRY, result: "fine" }] }],
+    ["a head that is not a commit id", { "900/T-001": [{ ...ENTRY, head: "abc" }] }],
+    ["reviews that are not a list", { "900/T-001": { ...ENTRY } }],
+    ["a state that is a list", [ENTRY]],
+  ])("refuses a review state with %s, naming the file and a fix", (_name, state) => {
+    const root = makeRepo();
+    write(root, { ".factory/review.json": state });
+    expect(() => loadState(root)).toThrow(/\.factory\/review\.json is not a valid review state/);
+    const r = cli(root, ["review", "check"]);
+    expect(r.out).toContain("review: FAIL");
+    expect(r.out).toMatch(/fix: .*\.factory\/review\.json/);
+    expect(r.out).not.toContain("review: PASSED");
+    expect(r.code).toBe(1);
+  });
+
+  // @guard review/state-valid
+  it("accepts the state it writes, and refuses an active-task file that does not name a spec and a task", () => {
+    const root = makeRepo();
+    write(root, { ".factory/review.json": { "900/T-001": [ENTRY] } });
+    expect(loadState(root)).toEqual({ "900/T-001": [ENTRY] });
+    write(root, { ".factory/active.json": { spec: 900, task: ["T-001"] } });
+    expect(() => reviewKey(root)).toThrow(/\.factory\/active\.json does not name a spec and a task/);
+    write(root, { ".factory/active.json": { spec: "900", task: "T-001" } });
+    expect(reviewKey(root)).toBe("900/T-001");
   });
 
   // @guard review/limit
