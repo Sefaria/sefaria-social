@@ -203,6 +203,19 @@ describe("retro pending and publish (spec 088)", () => {
     expect(readFileSync(path.join(same, "retros/2026-W50.md"), "utf8")).toBe(FINISHED);
   });
 
+  // @guard retro/numbers-unchanged
+  it("refuses to replace a retro whose narrative is already written, at the check and again at commit time", () => {
+    const other = FINISHED.replace("Quiet week.", "Another writer's week.");
+    expect(publishProblems(FINISHED, other)).toEqual([
+      'section "Narrative" is already written in the published retro; a finished retro is never replaced',
+    ]);
+    const wt = mkdtempSync(path.join(tmpdir(), "retro-wt-"));
+    mkdirSync(path.join(wt, "retros"));
+    writeFileSync(path.join(wt, "retros/2026-W50.md"), FINISHED);
+    expect(() => publishChange("retros/2026-W50.md", other)(wt)).toThrow('refused: section "Narrative" is already written');
+    expect(readFileSync(path.join(wt, "retros/2026-W50.md"), "utf8")).toBe(FINISHED);
+  });
+
   it("publish refuses a file whose name is not a week, or whose first line names another week", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "retro-publish-"));
     writeFileSync(path.join(dir, "notes.md"), FINISHED);

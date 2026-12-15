@@ -71,4 +71,4 @@ that is not an Actions job (the scheduled retro) finishes it with two commands:
   items" may differ: a changed, missing, added, repeated or reordered part is `retro: REFUSED` naming it (exit 1), and so is
   an empty narrative. Otherwise it pushes the one file `retros/<week>.md` to `factory-data`, the way the numbers job does.
   The comparison runs again inside the commit, against the branch's tip at that moment, so numbers that changed while the
-  narrative was being written are refused and never overwritten. The fetch is given up after 60 seconds.
+  narrative was being written are refused and never overwritten, and neither is a narrative someone else published first. The fetch is given up after 60 seconds.
