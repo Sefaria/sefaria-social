@@ -7,6 +7,7 @@ import {
   allGuards,
   checkAgents,
   checkApprovalWorkflow,
+  checkBuildReview,
   checkClaudeMd,
   checkCodeowners,
   checkDocLinks,
@@ -258,5 +259,54 @@ describe("doctor: approval on the pull request is wired (spec 087)", () => {
     expect(checkApprovalWorkflow(root)).toEqual([
       `${WF} is missing: an owner's 'approve spec NNN' comment would never be recorded`,
     ]);
+  });
+});
+
+describe("doctor: the build skill runs the independent review (spec 088)", () => {
+  const SKILL = ".claude/skills/build-task/SKILL.md";
+  const RULE = "A blocking, stale or not run review means the pull request is a draft.";
+  const VERIFY = "Run `/verify`.";
+  const REVIEW = "Run `npm run factory -- review run --base origin/<base>`.";
+  const PR = "Open the PR.";
+  const steps = (...lines) => ["# Build", "", RULE, "", "## Steps", "", ...lines.map((l, i) => `${i + 1}. ${l}`), ""].join("\n");
+  const problemsOf = (skill) => {
+    const root = makeRepo();
+    write(root, { [SKILL]: skill });
+    return checkBuildReview(root);
+  };
+  const AFTER = "must come after the step that runs /verify";
+  const BEFORE = "must come before the step that opens the pull request";
+  const DRAFT = "does not say that a blocking, stale or not-run review makes";
+
+  it("the real repository's build-task skill passes, and so does the smallest skill with the step in place", () => {
+    expect(checkBuildReview(REPO)).toEqual([]);
+    expect(problemsOf(steps(VERIFY, REVIEW, PR))).toEqual([]);
+  });
+
+  // @guard doctor/build-review-step
+  it.each([
+    ["no review step", steps(VERIFY, PR), "has no step that runs `npm run factory -- review run`"],
+    ["the review before /verify", steps(REVIEW, VERIFY, PR), AFTER],
+    ["the review in the /verify step itself", steps(`${VERIFY} ${REVIEW}`, PR), AFTER],
+    ["the review after the pull request", steps(VERIFY, PR, REVIEW), BEFORE],
+    ["the review in the step that opens the pull request", steps(VERIFY, `${REVIEW} ${PR}`), BEFORE],
+    ["no step that opens the pull request", steps(VERIFY, REVIEW), BEFORE],
+    ["the review named only outside the steps", steps(VERIFY, PR).replace(RULE, `${RULE} ${REVIEW}`), "has no step that runs"],
+    ["no draft rule", steps(VERIFY, REVIEW, PR).replace(RULE, "Be careful."), DRAFT],
+    ["a draft rule that leaves out stale", steps(VERIFY, REVIEW, PR).replace("stale", "old"), DRAFT],
+    [
+      "the four words spread over separate rules",
+      steps(VERIFY, REVIEW, PR).replace(RULE, "Blocking is bad.\n\nStale, not run: a draft."),
+      DRAFT,
+    ],
+  ])("fails on %s", (_name, skill, problem) => {
+    const problems = problemsOf(skill).join("\n");
+    expect(problems).toContain(SKILL);
+    expect(problems).toContain(problem);
+  });
+
+  // @guard doctor/build-review-step
+  it("fails when the skill file is missing", () => {
+    expect(checkBuildReview(makeRepo())).toEqual([`${SKILL} is missing, so no build runs the independent review`]);
   });
 });
