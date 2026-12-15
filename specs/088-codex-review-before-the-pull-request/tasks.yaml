@@ -1,0 +1,68 @@
+- id: T-001
+  title: factory review run, Codex against the base with rules from the base, evidence, blocking and not run
+  acs: [AC-001, AC-002, AC-003, AC-004, AC-006]
+  files:
+    - "factory/review.mjs"
+    - "factory/prompts/codex-review.md"
+    - "factory/cli.mjs"
+    - "factory/README.md"
+    - "factory/test/fixtures/fake-codex.mjs"
+    - "factory/test/review.test.mjs"
+    - "factory/test/acceptance-088.test.mjs"
+  depends_on: []
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-002
+  title: Review state, a stale review and the limit of three
+  acs: [AC-005, AC-007]
+  files:
+    - "factory/review.mjs"
+    - "factory/cli.mjs"
+    - "factory/README.md"
+    - "factory/test/review.test.mjs"
+    - "factory/test/acceptance-088.test.mjs"
+  depends_on: [T-001]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-003
+  title: The build skill runs the review before the pull request, and doctor checks the step
+  acs: [AC-008]
+  files:
+    - ".claude/skills/build-task/SKILL.md"
+    - "factory/doctor.mjs"
+    - "factory/test/doctor.test.mjs"
+    - "factory/test/acceptance-088.test.mjs"
+    - "docs/runbooks/working-in-the-factory.md"
+  depends_on: [T-002]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+  completes: [OPS-097]
+- id: T-004
+  title: factory retro pending and retro publish
+  acs: [AC-009, AC-010]
+  files:
+    - "factory/retro.mjs"
+    - "factory/cli.mjs"
+    - "factory/README.md"
+    - "factory/test/fixtures/retros/2026-W49.md"
+    - "factory/test/fixtures/retros/2026-W50.md"
+    - "factory/test/retro.test.mjs"
+    - "factory/test/acceptance-088.test.mjs"
+  depends_on: [T-003]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-005
+  title: Scheduled-retro prompt, the retro skill allows it, doctor checks both, runbooks name the task
+  acs: [AC-011]
+  files:
+    - "factory/prompts/scheduled-retro.md"
+    - ".claude/skills/retro/SKILL.md"
+    - "factory/doctor.mjs"
+    - "factory/test/doctor.test.mjs"
+    - "factory/test/acceptance-088.test.mjs"
+    - "docs/runbooks/agent-lanes.md"
+    - "docs/runbooks/setup-checklist.md"
+  depends_on: [T-004]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+  completes: [OPS-098]

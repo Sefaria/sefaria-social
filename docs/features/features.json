@@ -1981,7 +1981,37 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-087.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-087.test.mjs"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-097",
+      "area": "ops",
+      "name": "The builder gets a Codex review before it opens a pull request, and the weekly retro is written on a schedule",
+      "description": "",
+      "status": "planned",
+      "spec": "088",
+      "acs": [],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-098",
+      "area": "ops",
+      "name": "The builder gets a Codex review before it opens a pull request, and the weekly retro is written on a schedule",
+      "description": "",
+      "status": "planned",
+      "spec": "088",
+      "acs": [],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [],
       "since": null,
       "changed": []
     },
