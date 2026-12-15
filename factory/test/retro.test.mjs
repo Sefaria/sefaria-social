@@ -4,7 +4,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { REPO, cli } from "./helpers.mjs";
-import { actionItems, buildRetro, isoWeek, promotionCandidates } from "../retro.mjs";
+import {
+  actionItems,
+  buildRetro,
+  isoWeek,
+  narrativeEmpty,
+  pendingWeek,
+  promotionCandidates,
+  publishProblems,
+  sections,
+} from "../retro.mjs";
 
 const FIX = path.join(REPO, "factory/test/fixtures");
 const build = (o = {}) =>
@@ -64,5 +73,130 @@ describe("retro", () => {
     const committed = readFileSync(path.join(REPO, "docs/retros/2026-W48.md"), "utf8");
     expect(committed).toBe(build({ fixture: true, root: null }).md);
     expect(committed).toContain("**FIXTURE RUN.**");
+  });
+});
+
+describe("retro pending and publish (spec 088)", () => {
+  const RETROS = path.join(FIX, "retros");
+  const fixture = (week) => readFileSync(path.join(RETROS, `${week}.md`), "utf8");
+  const NUMBERS = fixture("2026-W50");
+  const finish = (text) =>
+    text
+      .replace(/_Written by the retro agent[^\n]*_/, "Quiet week.\n\nOpened one issue.")
+      .replace(/_The retro agent lists[^\n]*_/, "- [ ] Look at the skipped lanes (unassigned)");
+  const FINISHED = finish(NUMBERS);
+
+  it("splits a retro into its heading and sections, in order", () => {
+    expect(sections(NUMBERS).map((s) => s.name)).toEqual([
+      "",
+      "Numbers",
+      "Past action items",
+      "Recurring problems",
+      "QA promotion candidates",
+      "Narrative",
+      "Action items",
+    ]);
+    expect(sections(NUMBERS)[1].body).toBe("- CI job runs this week: 12\n- Agent lanes skipped for missing credentials: 3");
+  });
+
+  // @guard retro/pending
+  it("calls a narrative empty only when it holds nothing but the placeholder or blank lines", () => {
+    expect([
+      narrativeEmpty(NUMBERS),
+      narrativeEmpty(NUMBERS.replace(/_Written by the retro agent[^\n]*_/, "")),
+      narrativeEmpty(FINISHED),
+      narrativeEmpty(fixture("2026-W49")),
+      narrativeEmpty("# Retro 2026-W01\n\n## Numbers\n\n- none\n"),
+    ]).toEqual([true, true, false, false, true]);
+  });
+
+  // @guard retro/pending
+  it("names the oldest week with an empty narrative, from a folder of retros, and none when all are written", () => {
+    const r = cli(REPO, ["retro", "pending", "--retros", RETROS]);
+    expect(r.out).toContain("retro: PENDING 2026-W50");
+    expect(r.code).toBe(0);
+    const week = (w, text) => ({ week: w, text });
+    expect(pendingWeek([week("2026-W50", NUMBERS), week("2026-W02", NUMBERS), week("2026-W49", FINISHED)]).pending).toBe(
+      "2026-W02",
+    );
+    expect(pendingWeek([week("2026-W50", FINISHED)])).toMatchObject({ pending: null, count: 1 });
+    expect(pendingWeek([])).toMatchObject({ pending: null, count: 0 });
+  });
+
+  it("writes the pending week's numbers and the retros before it when asked", () => {
+    const out = mkdtempSync(path.join(tmpdir(), "retro-out-"));
+    const r = cli(REPO, ["retro", "pending", "--retros", RETROS, "--out", out]);
+    expect(r.code).toBe(0);
+    expect(readFileSync(path.join(out, "2026-W50.md"), "utf8")).toBe(NUMBERS);
+    expect(readFileSync(path.join(out, "past/2026-W49.md"), "utf8")).toBe(fixture("2026-W49"));
+  });
+
+  it("says how to fetch the data branch when the ref is not there", () => {
+    const r = cli(REPO, ["retro", "pending", "--ref", "refs/no/such-ref"]);
+    expect(r.out).toContain("refs/no/such-ref is not a ref in this repository");
+    expect(r.out).toContain("git fetch origin factory-data");
+    expect(r.code).toBe(1);
+  });
+
+  it("accepts a finished retro that differs only in the two written sections", () => {
+    expect(publishProblems(NUMBERS, FINISHED)).toEqual([]);
+    expect(publishProblems(NUMBERS, FINISHED.replace(/\n/g, "\r\n"))).toEqual([]);
+  });
+
+  // @guard retro/numbers-unchanged
+  it.each([
+    [
+      "a changed figure",
+      FINISHED.replace("this week: 12", "this week: 21"),
+      'section "Numbers" differs from the published numbers',
+    ],
+    ["a changed heading", FINISHED.replace("FIXTURE:", "Note:"), "the heading above the first section differs"],
+    ["a removed section", FINISHED.replace(/## Recurring problems\n\n[^\n]*\n\n/, ""), 'section "Recurring problems" is missing'],
+    ["an added section", `${FINISHED}\n## Extra numbers\n\n- 1\n`, 'section "Extra numbers" is not in the published numbers'],
+    ["a second Numbers section", `${FINISHED}\n## Numbers\n\n- 1\n`, 'section "Numbers" appears 2 times'],
+    [
+      "sections in another order",
+      FINISHED.replace(/(## Narrative\n[\s\S]*?)(## Action items\n[\s\S]*)$/, (_m, n, a) => `${a}\n${n}`),
+      "the sections are in a different order",
+    ],
+    [
+      "an empty narrative",
+      NUMBERS.replace(/_The retro agent lists[^\n]*_/, "- [ ] x (unassigned)"),
+      'section "Narrative" is empty',
+    ],
+  ])("refuses a finished retro with %s", (_name, finished, problem) => {
+    expect(publishProblems(NUMBERS, finished).join("\n")).toContain(problem);
+  });
+
+  // @guard retro/numbers-unchanged
+  it("publish refuses through the CLI with exit 1, names the section, and a dry run pushes nothing", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "retro-publish-"));
+    const file = path.join(dir, "2026-W50.md");
+    const numbers = path.join(RETROS, "2026-W50.md");
+    writeFileSync(file, FINISHED.replace("skipped for missing credentials: 3", "skipped for missing credentials: 0"));
+    const bad = cli(REPO, ["retro", "publish", file, "--numbers", numbers, "--dry-run"]);
+    expect(bad.out).toContain('retro: REFUSED\n  x section "Numbers" differs from the published numbers');
+    expect(bad.code).toBe(1);
+    writeFileSync(file, FINISHED);
+    const ok = cli(REPO, ["retro", "publish", file, "--numbers", numbers, "--dry-run"]);
+    expect(ok.out).toContain("retro: WOULD PUBLISH retros/2026-W50.md (dry run; nothing was pushed)");
+    expect(ok.code).toBe(0);
+  });
+
+  it("publish refuses a file whose name is not a week, or whose first line names another week", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "retro-publish-"));
+    writeFileSync(path.join(dir, "notes.md"), FINISHED);
+    expect(cli(REPO, ["retro", "publish", path.join(dir, "notes.md"), "--dry-run"]).code).toBe(2);
+    writeFileSync(path.join(dir, "2026-W51.md"), FINISHED);
+    const r = cli(REPO, [
+      "retro",
+      "publish",
+      path.join(dir, "2026-W51.md"),
+      "--numbers",
+      path.join(RETROS, "2026-W50.md"),
+      "--dry-run",
+    ]);
+    expect(r.out).toContain('the file\'s first line is not "# Retro 2026-W51"');
+    expect(r.code).toBe(1);
   });
 });
