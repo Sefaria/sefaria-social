@@ -62,6 +62,13 @@ describe("review", () => {
     expect(classify("[LOW] a.ts:1 — x\nSEVERITY-COUNTS: critical=0 high=0").result).toBe("not-run");
   });
 
+  // @guard review/not-run-is-not-passed
+  it("wants the counts as the whole last line: a quoted example or a counts line followed by more text is not run", () => {
+    expect(classify(`Unable to review. Expected format: ${COUNTS}`).result).toBe("not-run");
+    expect(classify(`${COUNTS}\nI could not read the diff.`).result).toBe("not-run");
+    expect(classify(`No findings.\n\n\`${COUNTS}\`\n\n`).result).toBe("passed");
+  });
+
   // @guard review/blocking
   it("is blocking when a finding is CRITICAL or HIGH even if the counts say zero, and when only the counts say so", () => {
     expect(classify(`[HIGH] a.ts:3 — missing await\n${COUNTS}`).result).toBe("blocking");

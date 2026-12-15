@@ -32,18 +32,21 @@ export function buildPrompt({ base, head, rules, template = readFileSync(PROMPT_
     .replace("{{RULES}}", () => rules);
 }
 
-/** `SEVERITY-COUNTS: critical=0 high=1 …` (the last such line) as numbers, or null when any of the five is missing. */
+const COUNTS_LINE = new RegExp(`^\`?SEVERITY-COUNTS: ${SEVERITIES.map((s) => `${s}=(\\d+)`).join(" ")}\`?$`);
+
+/**
+ * The counts as numbers, or null. The counts line must be the answer's last non-empty line and nothing else may be on it
+ * (backticks around it are allowed): an example quoted in a sentence, or a counts line followed by more text, is not one.
+ */
 export function parseCounts(text) {
-  const lines = text.split("\n").filter((l) => /SEVERITY-COUNTS:/.test(l));
-  const line = lines.at(-1);
-  if (!line) return null;
-  const counts = {};
-  for (const s of SEVERITIES) {
-    const m = line.match(new RegExp(`\\b${s}=(\\d+)\\b`));
-    if (!m) return null;
-    counts[s] = Number(m[1]);
-  }
-  return counts;
+  const last = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .at(-1);
+  const m = last?.match(COUNTS_LINE);
+  if (!m) return null;
+  return Object.fromEntries(SEVERITIES.map((s, i) => [s, Number(m[i + 1])]));
 }
 
 /**
