@@ -35,6 +35,10 @@ doctor` checks all of this (`agent-jobs`, `workflows`); `static` also runs actio
   triggers no CI.
 - A refused push (fork token, a repository that caps the workflow token at read) is a warning, never a failure. If every run warns,
   check the repository's Actions "Workflow permissions" setting (checklist).
+- A write gives up on a remote that does not answer (spec 089): `ls-remote` after 30 s, `fetch` and `push` after 60 s, the
+  whole write after 180 s. The warning then reads `could not push N line(s) to factory-data: timed out: git push gave no answer
+in 60 s (…)`. Those lines are missing from the store; re-run the `metrics` job to record them. A retry never writes a line
+  twice, so re-running is safe even when the push had landed.
 - Read locally: `git fetch origin factory-data && git show origin/factory-data:metrics/2026-11.jsonl | head`.
 
 ## Flaky tests and quarantine
