@@ -106,7 +106,7 @@ describe("spec 089: a write gives up on a remote that does not answer", () => {
     const hard = await run(["record", "--job", "static", "--result", "success"]);
     expect(hard.code).toBe(1);
     expect(hard.err).toContain("could not push 1 line(s) to factory-data: timed out: git ls-remote gave no answer");
-    expect(hard.err).toContain("these lines are not recorded by this run");
+    expect(hard.err).toContain("it is not known whether the lines reached the branch");
     const soft = await run(["record", "--job", "static", "--result", "success", "--soft"]);
     expect(soft.code).toBe(0);
     expect(soft.err).toBe("");

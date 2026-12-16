@@ -155,6 +155,22 @@ describe("metrics", () => {
     expect(execFileSync("git", ["--git-dir", bare, "rev-parse", "factory-data"], { encoding: "utf8" })).toBe(before);
   });
 
+  // @guard metrics/time-limit
+  it("counts local commands against the write's total too", () => {
+    const { work, bare } = cloneWithRemote();
+    pushLines(work, [buildLine({ job: "a", result: "success" }, ENV, NOW)], { attempts: 1 });
+    const started = Date.now();
+    const r = pushLines(work, [buildLine({ job: "b", result: "success" }, ENV, NOW)], {
+      attempts: 1,
+      gitBin: slowGit({ cmd: "commit", ms: 20_000 }),
+      limits: { total: 1500 },
+    });
+    expect(r).toMatchObject({ ok: false, timedOut: true });
+    expect(r.error).toContain("timed out: git commit gave no answer in");
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(show(bare, "factory-data:metrics/2026-11.jsonl").trim().split("\n").length).toBe(1);
+  });
+
   it("does not write a line twice when the push landed but the answer never came", () => {
     const { work, bare } = cloneWithRemote();
     const r = pushLines(work, [buildLine({ job: "a", result: "success" }, ENV, NOW)], {

@@ -173,9 +173,12 @@ export function commitToDataBranch(
   const limit = { ...LIMITS, ...limits };
   const started = Date.now();
   const left = () => limit.total - (Date.now() - started);
-  // Remote commands share the write's total; local ones and the cleanup keep their own limit so a worktree is always removed.
-  const remote_ = (cwd, args, own) => g(cwd, args, { bin: gitBin, limit: Math.max(1, Math.min(own, left())) });
-  const local = (cwd, args) => g(cwd, args, { bin: gitBin, limit: limit.local });
+  // Every command of an attempt gets the smaller of its own limit and the time left in the write's total. Only the cleanup
+  // keeps its own limit, so a worktree is always removed.
+  const within = (own) => Math.max(1, Math.min(own, left()));
+  const remote_ = (cwd, args, own) => g(cwd, args, { bin: gitBin, limit: within(own) });
+  const local = (cwd, args) => g(cwd, args, { bin: gitBin, limit: within(limit.local) });
+  const cleanup = (cwd, args) => g(cwd, args, { bin: gitBin, limit: limit.local });
   let lastError;
   let tried = 0;
   for (let attempt = 1; attempt <= attempts && (attempt === 1 || left() > 0); attempt++) {
@@ -206,7 +209,11 @@ export function commitToDataBranch(
       // Nothing to commit: the branch already holds this content (a retry of a push that landed, or a second run). Done.
       if (!local(wt, ["status", "--porcelain"]).trim())
         return { ok: true, attempt, created: false, unchanged: true, timedOut: false, files };
-      g(wt, [...BOT, "commit", "--quiet", "--no-verify", "-m", message], { bin: gitBin, limit: limit.local, name: "commit" });
+      g(wt, [...BOT, "commit", "--quiet", "--no-verify", "-m", message], {
+        bin: gitBin,
+        limit: within(limit.local),
+        name: "commit",
+      });
       remote_(wt, ["push", "--quiet", remote, `HEAD:refs/heads/${branch}`], limit.push);
       return { ok: true, attempt, created: !exists, timedOut: false, files };
     } catch (e) {
@@ -217,13 +224,13 @@ export function commitToDataBranch(
       if (attempt < attempts && wait > 0) sleep(wait);
     } finally {
       try {
-        local(root, ["worktree", "remove", "--force", wt]);
+        cleanup(root, ["worktree", "remove", "--force", wt]);
       } catch {
         rmSync(wt, { recursive: true, force: true });
       }
       try {
-        local(root, ["worktree", "prune"]);
-        local(root, ["branch", "-D", "--quiet", orphan]);
+        cleanup(root, ["worktree", "prune"]);
+        cleanup(root, ["branch", "-D", "--quiet", orphan]);
       } catch {
         // housekeeping (the temporary branch exists only when the data branch was new); never affects the push result
       }
@@ -335,7 +342,7 @@ export async function runMetrics(root, args, out, env = process.env, write = {})
       return 0;
     }
     (flags.soft ? out.log : out.err)(
-      `metrics: could not publish ${flags.to}: ${r.error}${r.timedOut ? ". The remote did not answer; the file was not published by this run." : ""}`,
+      `metrics: could not publish ${flags.to}: ${r.error}${r.timedOut ? ". The remote did not answer, so it is not known whether the file reached the branch. Publishing it again is safe: the same content is not committed twice." : ""}`,
     );
     return flags.soft ? 0 : 1;
   } else if (cmd === "from-run") {
@@ -382,7 +389,7 @@ export async function runMetrics(root, args, out, env = process.env, write = {})
     return 0;
   }
   const msg = r.timedOut
-    ? `metrics: could not push ${lines.length} line(s) to ${flags.branch || BRANCH}: ${r.error}. The remote did not answer; these lines are not recorded by this run. Re-run the job to record them.`
+    ? `metrics: could not push ${lines.length} line(s) to ${flags.branch || BRANCH}: ${r.error}. The remote did not answer, so it is not known whether the lines reached the branch. Check the month's file before recording them again: a new run writes new lines.`
     : `metrics: could not push to ${flags.branch || BRANCH}: ${r.error}. Fix: the job needs 'permissions: contents: write' and the repository must allow the workflow token to write (see docs/runbooks/setup-checklist.md).`;
   if (flags.soft) {
     out.log(env.GITHUB_ACTIONS === "true" ? `::warning title=metrics not recorded::${msg}` : `warning: ${msg}`);
