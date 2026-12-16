@@ -18,7 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Rule ids; each has a negative test tagged `@guard metrics/<id>` (doctor checks). */
-export const RULES = ["line-schema", "append-only"];
+export const RULES = ["line-schema", "append-only", "no-double-write"];
 
 export const BRANCH = "factory-data";
 export const DIR = "metrics";
@@ -142,6 +142,7 @@ const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 
 /**
  * Commit a change to the data branch and push it, retrying when another job pushed first (fetch the new tip, redo the change,
  * push). Works in a temporary worktree of `root`, so it reuses the checkout's credentials. `change(worktreeDir)` edits files.
+ * A change that leaves the fetched tip as it is makes no commit and no push: the result is `unchanged: true`.
  */
 export function commitToDataBranch(
   root,
@@ -170,6 +171,8 @@ export function commitToDataBranch(
       }
       const files = change(wt);
       g(wt, ["add", "-A"]);
+      // Nothing to commit: the branch already holds this content (a retry of a push that landed, or a second run). Done.
+      if (!g(wt, ["status", "--porcelain"]).trim()) return { ok: true, attempt, created: false, unchanged: true, files };
       g(wt, [...BOT, "commit", "--quiet", "--no-verify", "-m", message]);
       g(wt, ["push", "--quiet", remote, `HEAD:refs/heads/${branch}`]);
       return { ok: true, attempt, created: !exists, files };
@@ -194,21 +197,30 @@ export function commitToDataBranch(
   return { ok: false, error: `${lastError?.stderr || lastError?.message || lastError}`.trim() };
 }
 
-/** Append lines (append-only: an existing file's old content must stay a prefix of the new content). */
+/**
+ * Append lines (append-only: an existing file's old content must stay a prefix of the new content). A line whose exact text
+ * the file already holds is not appended again: a line carries `at`, `run_id`, `run_attempt` and `job`, so the same text is
+ * the same job run, written by an earlier attempt whose push landed.
+ */
 export function pushLines(root, lines, { dir = DIR, ...opts } = {}) {
   const byFile = new Map();
   for (const l of lines) {
     const f = monthFile(dir, l.at);
-    byFile.set(f, `${byFile.get(f) ?? ""}${JSON.stringify(l)}\n`);
+    byFile.set(f, [...(byFile.get(f) ?? []), JSON.stringify(l)]);
   }
   return commitToDataBranch(
     root,
     (wt) => {
-      for (const [file, text] of byFile) {
+      for (const [file, wanted] of byFile) {
         const full = path.join(wt, file);
         mkdirSync(path.dirname(full), { recursive: true });
         const before = existsSync(full) ? readFileSync(full, "utf8") : "";
-        appendFileSync(full, (before && !before.endsWith("\n") ? "\n" : "") + text);
+        const held = new Set(before.split("\n"));
+        const text = wanted
+          .filter((line) => !held.has(line))
+          .map((line) => `${line}\n`)
+          .join("");
+        if (text) appendFileSync(full, (before && !before.endsWith("\n") ? "\n" : "") + text);
         if (!readFileSync(full, "utf8").startsWith(before)) throw new Error(`append-only: ${file} would be rewritten`);
       }
       return [...byFile.keys()];
@@ -266,6 +278,10 @@ export async function runMetrics(root, args, out, env = process.env) {
     lines = [buildLine(flags, env)];
   } else if (cmd === "publish") {
     const r = publishFile(root, flags.file, flags.to, { branch: flags.branch || BRANCH, remote: flags.remote || "origin" });
+    if (r.ok && r.unchanged) {
+      out.log(`metrics: ${flags.to} is already on ${flags.branch || BRANCH} with this content, nothing to write`);
+      return 0;
+    }
     if (r.ok) {
       out.log(
         `metrics: published ${flags.to} to ${flags.branch || BRANCH} (attempt ${r.attempt}${r.created ? "; branch created" : ""})`,
@@ -306,6 +322,10 @@ export async function runMetrics(root, args, out, env = process.env) {
     dir: flags.dir || DIR,
     message: `metrics: ${lines.length} line(s) from ${lines[0].workflow} run ${lines[0].run_id ?? "local"}`,
   });
+  if (r.ok && r.unchanged) {
+    out.log(`metrics: ${lines.length} line(s) already on ${flags.branch || BRANCH} (${r.files.join(", ")}), nothing to write`);
+    return 0;
+  }
   if (r.ok) {
     out.log(
       `metrics: pushed ${lines.length} line(s) to ${flags.branch || BRANCH} (${r.files.join(", ")}; attempt ${r.attempt}${r.created ? "; branch created" : ""})`,

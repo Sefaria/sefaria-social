@@ -35,3 +35,13 @@ Agent lanes (F2; how to operate them: `docs/runbooks/agent-lanes.md`):
 | `surface-map.yaml`    |                                     | path → QA surface                                                          |
 | `quarantine.yaml`     |                                     | flaky tests: reason, issue, expiry                                         |
 | `test/acceptance-08x` | `npm run test:factory`              | acceptance tests of specs 080–086 (CLI only, so prove-red can run them)    |
+
+### Writes to the data branch (spec 089)
+
+Everything written to `factory-data` goes through `commitToDataBranch` in `metrics.mjs`: fetch the branch's tip, make the
+change in a temporary worktree, commit, push, and start again when the push is refused.
+
+- **A retry never writes twice.** `pushLines` does not append a line whose exact text the month's file already holds (a line
+  carries `at`, `run_id`, `run_attempt` and `job`, so the same text is the same job run). A change that leaves the tip as it
+  is makes no commit and no push; the result is `{ ok: true, unchanged: true }` and the CLI prints
+  `metrics: … already on factory-data …, nothing to write` and exits 0.

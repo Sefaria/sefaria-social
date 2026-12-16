@@ -2004,7 +2004,7 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [],
+      "tests": ["factory/test/acceptance-089.test.mjs"],
       "since": null,
       "changed": []
     },

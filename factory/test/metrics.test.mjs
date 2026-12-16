@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { git, makeRepo } from "./helpers.mjs";
-import { buildLine, lineProblems, linesFromJobs, publishFile, pushLines, readMetrics } from "../metrics.mjs";
+import { buildLine, lineProblems, linesFromJobs, publishFile, pushLines, readMetrics, runMetrics } from "../metrics.mjs";
 
 const ENV = {
   GITHUB_REPOSITORY: "Sefaria/sefaria-social",
@@ -125,6 +125,42 @@ describe("metrics", () => {
     const r = pushLines(work, [buildLine({ job: "a", result: "success" }, ENV, NOW)], { attempts: 3 });
     expect(r).toMatchObject({ ok: true, attempt: 2 });
     expect(JSON.parse(show(bare, "factory-data:metrics/2026-11.jsonl")).job).toBe("a");
+  });
+
+  // @guard metrics/no-double-write
+  it("skips only a line the branch already holds: a re-run of the same job is a different line and lands", () => {
+    const { work, bare } = cloneWithRemote();
+    const first = buildLine({ job: "unit", result: "failure" }, ENV, NOW);
+    const rerun = buildLine({ job: "unit", result: "success" }, { ...ENV, GITHUB_RUN_ATTEMPT: "2" }, NOW);
+    pushLines(work, [first], { attempts: 1 });
+    const r = pushLines(work, [first, rerun], { attempts: 1 });
+    expect(r).toMatchObject({ ok: true, created: false });
+    expect(r.unchanged).toBe(undefined);
+    expect(
+      show(bare, "factory-data:metrics/2026-11.jsonl")
+        .trim()
+        .split("\n")
+        .map((l) => [JSON.parse(l).run_attempt, JSON.parse(l).result]),
+    ).toEqual([
+      [1, "failure"],
+      [2, "success"],
+    ]);
+  });
+
+  it("says so when a publish changes nothing, and exits 0", async () => {
+    const { work } = cloneWithRemote();
+    const f = path.join(mkdtempSync(path.join(tmpdir(), "m-")), "r.md");
+    writeFileSync(f, "# r\n");
+    const run = async (args) => {
+      const said = [];
+      const code = await runMetrics(work, args, { log: (s) => said.push(s), err: (s) => said.push(`ERR ${s}`) }, ENV);
+      return { code, said };
+    };
+    await run(["publish", "--file", f, "--to", "retros/2026-W48.md"]);
+    expect(await run(["publish", "--file", f, "--to", "retros/2026-W48.md"])).toEqual({
+      code: 0,
+      said: ["metrics: retros/2026-W48.md is already on factory-data with this content, nothing to write"],
+    });
   });
 
   // @guard metrics/append-only
