@@ -1,0 +1,25 @@
+- id: T-001
+  title: A retried write never writes twice, lines already on the branch and files already there
+  acs: [AC-005, AC-006]
+  files:
+    - "factory/metrics.mjs"
+    - "factory/test/metrics.test.mjs"
+    - "factory/test/acceptance-089.test.mjs"
+    - "factory/README.md"
+  depends_on: []
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-002
+  title: Time limits on every git command of a write, a total for the write, and a timeout reported as a timeout
+  acs: [AC-001, AC-002, AC-003, AC-004]
+  files:
+    - "factory/metrics.mjs"
+    - "factory/test/metrics.test.mjs"
+    - "factory/test/acceptance-089.test.mjs"
+    - "factory/test/fixtures/slow-git.mjs"
+    - "factory/README.md"
+    - "docs/runbooks/agent-lanes.md"
+  depends_on: [T-001]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+  completes: [OPS-099]
