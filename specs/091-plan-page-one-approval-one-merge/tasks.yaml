@@ -1,0 +1,103 @@
+- id: T-001
+  title: The plan page, rendered from the spec's files, with its refusals
+  acs: [AC-001, AC-003]
+  files:
+    - "factory/present.mjs"
+    - "factory/cli.mjs"
+    - "factory/README.md"
+    - "factory/test/present.test.mjs"
+    - "factory/test/acceptance-091.test.mjs"
+  depends_on: []
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-002
+  title: The approval band and the result band of the page
+  acs: [AC-002, AC-005]
+  files:
+    - "factory/present.mjs"
+    - "factory/cli.mjs"
+    - "factory/README.md"
+    - "factory/test/present.test.mjs"
+    - "factory/test/acceptance-091.test.mjs"
+  depends_on: [T-001]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-003
+  title: The planning skill ends with the page, and doctor checks the step
+  acs: [AC-004]
+  files:
+    - ".claude/skills/plan-spec/SKILL.md"
+    - ".claude/skills/plan-spec/references/plan-page.md"
+    - ".claude/skills/plan-spec/references/plan-page-example.html"
+    - "factory/doctor.mjs"
+    - "factory/test/doctor.test.mjs"
+    - "factory/test/acceptance-091.test.mjs"
+    - "factory/README.md"
+    - "docs/runbooks/working-in-the-factory.md"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-002]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+  completes: [OPS-100]
+- id: T-004
+  title: The approval records a plan hash, and a changed plan is reported
+  acs: [AC-006, AC-007]
+  files:
+    - "factory/approval.mjs"
+    - "factory/README.md"
+    - "factory/test/approval.test.mjs"
+    - "factory/test/acceptance-091.test.mjs"
+    - "docs/runbooks/working-in-the-factory.md"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-003]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+  completes: [OPS-101]
+- id: T-005
+  title: factory next, and stops that are recorded and shown first
+  acs: [AC-008, AC-012]
+  files:
+    - "factory/build.mjs"
+    - "factory/lib/gh.mjs"
+    - "factory/present.mjs"
+    - "factory/cli.mjs"
+    - "factory/README.md"
+    - "factory/test/build.test.mjs"
+    - "factory/test/present.test.mjs"
+    - "factory/test/acceptance-091.test.mjs"
+  depends_on: [T-004]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-006
+  title: factory landable and factory report
+  acs: [AC-009, AC-010]
+  files:
+    - "factory/build.mjs"
+    - "factory/lib/gh.mjs"
+    - "factory/cli.mjs"
+    - "factory/README.md"
+    - "factory/test/build.test.mjs"
+    - "factory/test/acceptance-091.test.mjs"
+  depends_on: [T-005]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-007
+  title: The orchestrating skill, doctor's check of it, and the rule that a human approves every merge to main
+  acs: [AC-011]
+  files:
+    - ".claude/skills/build-spec/SKILL.md"
+    - "factory/doctor.mjs"
+    - "factory/test/doctor.test.mjs"
+    - "factory/test/acceptance-091.test.mjs"
+    - "factory/README.md"
+    - "CLAUDE.md"
+    - "docs/runbooks/working-in-the-factory.md"
+    - "docs/runbooks/setup-checklist.md"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-006]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+  completes: [OPS-102]
