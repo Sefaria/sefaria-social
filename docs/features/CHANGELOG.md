@@ -158,3 +158,4 @@ Newest first. Corrections made by a script in `docs/features/tools/` name the sc
 - 2026-11-27 — IDENT-107 "Tokens issued through the MCP write Claude assets and nothing else": built (spec 064, T-001).
 - 2026-12-08 — FEED-080 "Post cards in the feed no longer show the reply action": built (spec 071, T-001); FEED-064 "Replies under a post" changed: list cards no longer show the reply count.
 - 2026-12-15 — OPS-097 "Codex reviews a task before its pull request is opened": built (spec 088, T-001..T-003).
+- 2026-12-15 — OPS-098 "Weekly retro narrative written by a scheduled session": built (spec 088, T-004..T-005).

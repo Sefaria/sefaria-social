@@ -16,6 +16,7 @@ import {
   checkPinnedContract,
   checkRequiredChecks,
   checkResultNeeds,
+  checkScheduledRetro,
   checkSkills,
 } from "../doctor.mjs";
 
@@ -312,5 +313,75 @@ describe("doctor: the build skill runs the independent review (spec 088)", () =>
   // @guard doctor/build-review-step
   it("fails when the skill file is missing", () => {
     expect(checkBuildReview(makeRepo())).toEqual([`${SKILL} is missing, so no build runs the independent review`]);
+  });
+});
+
+describe("doctor: the scheduled retro has something to run (spec 088)", () => {
+  const PROMPT = "factory/prompts/scheduled-retro.md";
+  const SKILL = ".claude/skills/retro/SKILL.md";
+  const skill = (description) => ["---", "name: retro", `description: ${description}`, "---", "", "# Retro", ""].join("\n");
+  const USE = `Use when retro.yml invokes it, or when a scheduled local session runs ${PROMPT}.`;
+  const GOOD_SKILL = skill(`Writes the narrative. ${USE} Do not use from a hook.`);
+  const GOOD_PROMPT = [
+    "0. `git worktree add --detach .factory/retro-main origin/main`",
+    "1. `node .factory/retro-main/factory/cli.mjs retro pending --out .factory/retro`",
+    `2. Follow \`${SKILL}\`.`,
+    "3. `node .factory/retro-main/factory/cli.mjs retro publish .factory/retro/<week>.md`",
+    "",
+  ].join("\n");
+  const problemsOf = (files) => {
+    const root = makeRepo();
+    write(root, files);
+    return checkScheduledRetro(root);
+  };
+  const NOT_ALLOWED = `${SKILL} does not allow a scheduled local session`;
+  const both = (prompt, skillText) => ({ [PROMPT]: prompt, [SKILL]: skillText });
+
+  it("the real repository passes, and so do the smallest prompt and skill that say what is needed", () => {
+    expect(checkScheduledRetro(REPO)).toEqual([]);
+    expect(problemsOf(both(GOOD_PROMPT, GOOD_SKILL))).toEqual([]);
+  });
+
+  // @guard doctor/scheduled-retro
+  it.each([
+    ["no prompt file", { [SKILL]: GOOD_SKILL }, `${PROMPT} is missing`],
+    [
+      "a prompt that never asks for the pending week",
+      both(GOOD_PROMPT.replace("retro pending", "retro"), GOOD_SKILL),
+      `${PROMPT} does not name 'cli.mjs retro pending'`,
+    ],
+    [
+      "a prompt that publishes some other way",
+      both(GOOD_PROMPT.replace("cli.mjs retro publish", "metrics.mjs publish"), GOOD_SKILL),
+      `${PROMPT} does not name 'cli.mjs retro publish'`,
+    ],
+    [
+      "a prompt that runs whatever is checked out",
+      both(GOOD_PROMPT.replace("origin/main", "HEAD"), GOOD_SKILL),
+      `${PROMPT} does not name 'origin/main'`,
+    ],
+    [
+      "a prompt that does not name the skill",
+      both(GOOD_PROMPT.replace(SKILL, "the rules"), GOOD_SKILL),
+      `${PROMPT} does not name '${SKILL}'`,
+    ],
+    ["no retro skill", { [PROMPT]: GOOD_PROMPT }, `${SKILL} is missing`],
+    [
+      "a skill that forbids a local session",
+      both(GOOD_PROMPT, skill("Use when retro.yml invokes it. Do not use from a local session or a hook.")),
+      NOT_ALLOWED,
+    ],
+    [
+      "a skill that names the prompt and still forbids a local session",
+      both(GOOD_PROMPT, skill(`${USE} Do not use from a local session.`)),
+      NOT_ALLOWED,
+    ],
+    [
+      "a skill that names the prompt only in its body",
+      both(GOOD_PROMPT, `${skill("Use when retro.yml invokes it. Never elsewhere.")}\nSee ${PROMPT}.\n`),
+      NOT_ALLOWED,
+    ],
+  ])("fails on %s", (_name, files, problem) => {
+    expect(problemsOf(files).join("\n")).toContain(problem);
   });
 });

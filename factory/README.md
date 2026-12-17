@@ -21,21 +21,21 @@ The deterministic half of the software factory (plan sections 5.3–5.5, 5.9, 5.
 Every rule is listed in its module's exported `RULES`; `doctor` fails when a rule has no test tagged `@guard <module>/<rule>`.
 Agent lanes (F2; how to operate them: `docs/runbooks/agent-lanes.md`):
 
-| File                  | Command                             | What                                                                       |
-| --------------------- | ----------------------------------- | -------------------------------------------------------------------------- |
-| `preflight.mjs`       | `preflight <lane>`                  | run or skip an agent lane, with a notice when credentials are absent       |
-| `metrics.mjs`         | `metrics record\|from-run\|publish` | append-only JSON lines on the `factory-data` branch (zero dependencies)    |
-| `surfaces.mjs`        | `surfaces --base <ref>`             | QA surfaces from the diff through `surface-map.yaml`                       |
-| `qa.mjs`              | `qa-recount <evidence.json>`        | recount agent QA, render the one evidence comment and the failure issues   |
-| `test-health.mjs`     | `collection`, `flake`, `quarantine` | nightly: files on disk == files executed; mixed results; `quarantine.yaml` |
-| `retro.mjs`           | `retro --metrics <dir>`             | the weekly retro's numbers                                                 |
-| `quality-score.mjs`   | `quality-score [--check]`           | generates `docs/QUALITY_SCORE.md`                                          |
-| `holdout.mjs`         | `holdout validate\|score\|issues`   | holdout scenario format, satisfaction score, redacted issue bodies         |
-| `review.mjs`          | `review run --base <ref>`           | the builder's last act: Codex reviews base..HEAD, evidence for the PR body |
-| `prompts/`            |                                     | holdout evaluator and judge prompts; the Codex review prompt               |
-| `surface-map.yaml`    |                                     | path → QA surface                                                          |
-| `quarantine.yaml`     |                                     | flaky tests: reason, issue, expiry                                         |
-| `test/acceptance-08x` | `npm run test:factory`              | acceptance tests of specs 080–086 (CLI only, so prove-red can run them)    |
+| File                  | Command                                                   | What                                                                                      |
+| --------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `preflight.mjs`       | `preflight <lane>`                                        | run or skip an agent lane, with a notice when credentials are absent                      |
+| `metrics.mjs`         | `metrics record\|from-run\|publish`                       | append-only JSON lines on the `factory-data` branch (zero dependencies)                   |
+| `surfaces.mjs`        | `surfaces --base <ref>`                                   | QA surfaces from the diff through `surface-map.yaml`                                      |
+| `qa.mjs`              | `qa-recount <evidence.json>`                              | recount agent QA, render the one evidence comment and the failure issues                  |
+| `test-health.mjs`     | `collection`, `flake`, `quarantine`                       | nightly: files on disk == files executed; mixed results; `quarantine.yaml`                |
+| `retro.mjs`           | `retro --metrics <dir>`, `retro pending`, `retro publish` | the weekly retro's numbers; the week waiting for a narrative; publishing a finished retro |
+| `quality-score.mjs`   | `quality-score [--check]`                                 | generates `docs/QUALITY_SCORE.md`                                                         |
+| `holdout.mjs`         | `holdout validate\|score\|issues`                         | holdout scenario format, satisfaction score, redacted issue bodies                        |
+| `review.mjs`          | `review run --base <ref>`                                 | the builder's last act: Codex reviews base..HEAD, evidence for the PR body                |
+| `prompts/`            |                                                           | holdout evaluator and judge prompts; the Codex review prompt                              |
+| `surface-map.yaml`    |                                                           | path → QA surface                                                                         |
+| `quarantine.yaml`     |                                                           | flaky tests: reason, issue, expiry                                                        |
+| `test/acceptance-08x` | `npm run test:factory`                                    | acceptance tests of specs 080–086 (CLI only, so prove-red can run them)                   |
 
 ## Independent review (`review run`)
 
@@ -57,3 +57,18 @@ evidence block for the pull request body (`--out <file>` also writes it).
 - After three blocking reviews of one task in a row, `review run` prints `LIMIT REACHED` with the third review's findings and
   does not call Codex again (exit 1). A pass resets the count; a review that did not run neither counts nor resets.
 - Tests put a fake `codex` on `PATH` (written by `test/acceptance-088.test.mjs`); no test calls the real one.
+
+## The retro outside Actions (`retro pending`, `retro publish`)
+
+Spec 088. The numbers job in `retro.yml` publishes `retros/<week>.md` to `factory-data` with an empty "Narrative". A session
+that is not an Actions job (the scheduled retro) finishes it with two commands:
+
+- `npm run factory -- retro pending [--ref origin/factory-data | --retros <dir>] [--out <dir>]` prints `retro: PENDING <week>`
+  for the oldest week whose "Narrative" holds only the placeholder, or `retro: NOTHING PENDING`. With `--out` it writes that
+  week's file to `<dir>/<week>.md` and up to four earlier retros to `<dir>/past/`. Fetch the branch first; it reads the ref.
+- `npm run factory -- retro publish <dir>/<week>.md [--numbers <file>] [--remote origin] [--dry-run]` compares the finished
+  file with the numbers on the remote as they are now (or with `--numbers`), part by part. Only "Narrative" and "Action
+  items" may differ: a changed, missing, added, repeated or reordered part is `retro: REFUSED` naming it (exit 1), and so is
+  an empty narrative. Otherwise it pushes the one file `retros/<week>.md` to `factory-data`, the way the numbers job does.
+  The comparison runs again inside the commit, against the branch's tip at that moment, so numbers that changed while the
+  narrative was being written are refused and never overwritten, and neither is a narrative someone else published first. The fetch is given up after 60 seconds.

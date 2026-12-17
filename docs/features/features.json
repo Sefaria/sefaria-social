@@ -2017,7 +2017,7 @@
       "area": "ops",
       "name": "Weekly retro narrative written by a scheduled session",
       "description": "A scheduled Claude session finds the week whose published retro has no narrative, writes the Narrative and Action items sections under the retro skill, and publishes it; a change to any generated section is refused.",
-      "status": "planned",
+      "status": "built",
       "spec": "088",
       "acs": [
         "088/AC-009",
@@ -2026,7 +2026,7 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [],
+      "tests": ["factory/test/acceptance-088.test.mjs"],
       "since": null,
       "changed": []
     },
