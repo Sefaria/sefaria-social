@@ -45,3 +45,16 @@ change in a temporary worktree, commit, push, and start again when the push is r
   carries `at`, `run_id`, `run_attempt` and `job`, so the same text is the same job run). A change that leaves the tip as it
   is makes no commit and no push; the result is `{ ok: true, unchanged: true }` and the CLI prints
   `metrics: … already on factory-data …, nothing to write` and exits 0.
+- **Every command has a time limit.** `LIMITS` in `metrics.mjs`: `ls-remote` 30 s, `fetch` 60 s, `push` 60 s, local commands
+  30 s, and 180 s for the whole write. Every command of an attempt gets the smaller of its own limit and the time left (the
+  cleanup after an attempt keeps its own 30 s, so the worktree is always removed); no attempt starts
+  once the total is used up. A command that gives no answer is killed and the attempt fails with
+  `timed out: git <command> gave no answer in <n> s`; the next attempt runs as after a refused push.
+- **A timeout is reported as one.** When attempts or time run out the result is `{ ok: false, timedOut: true, error }`. The
+  CLI prints `could not push N line(s) … timed out …` and exits 1, or exits 0 with that text as a warning under `--soft`.
+  It does not say the lines are missing: a timed-out push may have landed. A later run builds lines with a new `at`, which
+  are not the same text, so only a retry inside one write is protected against writing twice.
+- **A silent remote is not a missing branch.** Only exit code 2 from `ls-remote` means the branch does not exist. Any other
+  failure there fails the attempt, so a new branch is never pushed over the real one.
+- Tests pass `limits` and `gitBin` (`test/fixtures/slow-git.mjs`, a `git` that sleeps for one named command) as options, so
+  no test waits a real limit. Neither is read from the environment.
