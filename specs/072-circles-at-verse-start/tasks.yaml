@@ -1,0 +1,46 @@
+- id: T-001
+  title: SurfaceHost 1.4 pinned and on the fake host, with a slot at the start of each verse
+  acs: [AC-001, AC-007]
+  files:
+    - "packages/host-contract/pinned/surface-host.v1.ts"
+    - "packages/host-contract/pinned/surface-manifest.v1.ts"
+    - "packages/host-contract/pinned/surface-manifest.v1.schema.json"
+    - "packages/host-contract/pinned/SOURCE.json"
+    - "packages/host-contract/pinned/contract.sha256"
+    - "packages/host-contract/src/schemas.ts"
+    - "packages/host-contract/src/schemas.test.ts"
+    - "packages/host-contract/src/conformance.ts"
+    - "packages/host-contract/src/contract.ts"
+    - "packages/host-contract/src/index.ts"
+    - "packages/host-contract/src/fake-host.ts"
+    - "packages/host-contract/src/fake-host.test.ts"
+    - "packages/host-contract/README.md"
+    - "harness/src/main.ts"
+    - "harness/src/harness.css"
+    - "harness/index.html"
+    - "docs/CONTRACT.md"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: []
+  parallel: false
+  completes: [HOST-011]
+  verify: ["npm run test:contract", "npm test -- packages/host-contract", "npm run typecheck"]
+- id: T-002
+  title: Circles at the start of the verse with initials and colour, stacked, gliding between verses
+  acs: [AC-002, AC-003, AC-004, AC-005, AC-006]
+  files:
+    - "app/src/ui/Avatar.tsx"
+    - "app/src/ui/Avatar.test.tsx"
+    - "app/src/features/presence/places.ts"
+    - "app/src/features/presence/places.test.ts"
+    - "app/src/features/presence/SegmentPresence.tsx"
+    - "app/src/features/presence/SegmentPresence.test.tsx"
+    - "app/src/features/presence/segment-presence.module.css"
+    - "app/src/features/presence/README.md"
+    - "e2e/segment-presence.spec.ts"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-001]
+  parallel: false
+  completes: [SESS-080]
+  verify: ["npm test -- app/src/features/presence app/src/ui", "npm run typecheck", "npm run lint"]
