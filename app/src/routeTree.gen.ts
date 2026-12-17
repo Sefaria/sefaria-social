@@ -15,6 +15,7 @@ import { Route as SocialNotificationsRouteImport } from './routes/social.notific
 import { Route as SocialRoomsRouteImport } from './routes/social.rooms'
 import { Route as SocialSettingsRouteImport } from './routes/social.settings'
 import { Route as ApiV1ClaudeAssetsRouteImport } from './routes/api/v1/claude-assets'
+import { Route as ApiV1FeaturesRouteImport } from './routes/api/v1/features'
 import { Route as ApiV1FeedRouteImport } from './routes/api/v1/feed'
 import { Route as ApiV1HealthRouteImport } from './routes/api/v1/health'
 import { Route as ApiV1LiveRouteImport } from './routes/api/v1/live'
@@ -111,6 +112,11 @@ const SocialSettingsRoute = SocialSettingsRouteImport.update({
 const ApiV1ClaudeAssetsRoute = ApiV1ClaudeAssetsRouteImport.update({
   id: '/api/v1/claude-assets',
   path: '/api/v1/claude-assets',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1FeaturesRoute = ApiV1FeaturesRouteImport.update({
+  id: '/api/v1/features',
+  path: '/api/v1/features',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiV1FeedRoute = ApiV1FeedRouteImport.update({
@@ -486,6 +492,7 @@ export interface FileRoutesByFullPath {
   '/social/settings': typeof SocialSettingsRoute
   '/social/': typeof SocialIndexRoute
   '/api/v1/claude-assets': typeof ApiV1ClaudeAssetsRouteWithChildren
+  '/api/v1/features': typeof ApiV1FeaturesRoute
   '/api/v1/feed': typeof ApiV1FeedRoute
   '/api/v1/health': typeof ApiV1HealthRoute
   '/api/v1/live': typeof ApiV1LiveRoute
@@ -561,6 +568,7 @@ export interface FileRoutesByTo {
   '/social/settings': typeof SocialSettingsRoute
   '/social': typeof SocialIndexRoute
   '/api/v1/claude-assets': typeof ApiV1ClaudeAssetsRouteWithChildren
+  '/api/v1/features': typeof ApiV1FeaturesRoute
   '/api/v1/feed': typeof ApiV1FeedRoute
   '/api/v1/health': typeof ApiV1HealthRoute
   '/api/v1/live': typeof ApiV1LiveRoute
@@ -637,6 +645,7 @@ export interface FileRoutesById {
   '/social/settings': typeof SocialSettingsRoute
   '/social/': typeof SocialIndexRoute
   '/api/v1/claude-assets': typeof ApiV1ClaudeAssetsRouteWithChildren
+  '/api/v1/features': typeof ApiV1FeaturesRoute
   '/api/v1/feed': typeof ApiV1FeedRoute
   '/api/v1/health': typeof ApiV1HealthRoute
   '/api/v1/live': typeof ApiV1LiveRoute
@@ -714,6 +723,7 @@ export interface FileRouteTypes {
     | '/social/settings'
     | '/social/'
     | '/api/v1/claude-assets'
+    | '/api/v1/features'
     | '/api/v1/feed'
     | '/api/v1/health'
     | '/api/v1/live'
@@ -789,6 +799,7 @@ export interface FileRouteTypes {
     | '/social/settings'
     | '/social'
     | '/api/v1/claude-assets'
+    | '/api/v1/features'
     | '/api/v1/feed'
     | '/api/v1/health'
     | '/api/v1/live'
@@ -864,6 +875,7 @@ export interface FileRouteTypes {
     | '/social/settings'
     | '/social/'
     | '/api/v1/claude-assets'
+    | '/api/v1/features'
     | '/api/v1/feed'
     | '/api/v1/health'
     | '/api/v1/live'
@@ -940,6 +952,7 @@ export interface RootRouteChildren {
   SocialSettingsRoute: typeof SocialSettingsRoute
   SocialIndexRoute: typeof SocialIndexRoute
   ApiV1ClaudeAssetsRoute: typeof ApiV1ClaudeAssetsRouteWithChildren
+  ApiV1FeaturesRoute: typeof ApiV1FeaturesRoute
   ApiV1FeedRoute: typeof ApiV1FeedRoute
   ApiV1HealthRoute: typeof ApiV1HealthRoute
   ApiV1LiveRoute: typeof ApiV1LiveRoute
@@ -1008,6 +1021,13 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/claude-assets'
       fullPath: '/api/v1/claude-assets'
       preLoaderRoute: typeof ApiV1ClaudeAssetsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/features': {
+      id: '/api/v1/features'
+      path: '/api/v1/features'
+      fullPath: '/api/v1/features'
+      preLoaderRoute: typeof ApiV1FeaturesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/feed': {
@@ -1775,6 +1795,7 @@ const rootRouteChildren: RootRouteChildren = {
   SocialSettingsRoute: SocialSettingsRoute,
   SocialIndexRoute: SocialIndexRoute,
   ApiV1ClaudeAssetsRoute: ApiV1ClaudeAssetsRouteWithChildren,
+  ApiV1FeaturesRoute: ApiV1FeaturesRoute,
   ApiV1FeedRoute: ApiV1FeedRoute,
   ApiV1HealthRoute: ApiV1HealthRoute,
   ApiV1LiveRoute: ApiV1LiveRoute,

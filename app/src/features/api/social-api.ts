@@ -76,7 +76,12 @@ export interface SocialApi {
   publishAsset(assetId: string, on: boolean): Promise<void>;
   /** An unlisted or public shiur with its recordings and pinned assets (spec 063); public. */
   shiur(shiurId: string): Promise<Shiur>;
+  /** Which switchable features are on (spec 073); public. Optional so test fakes need not provide it. */
+  features?(): Promise<FeatureSwitches>;
 }
+
+/** The server's feature switches (spec 073). */
+export type FeatureSwitches = paths["/api/v1/features"]["get"]["responses"][200]["content"]["application/json"];
 
 /** Claude assets and shiurim (specs 060–063). */
 export type MyClaudeAsset =
@@ -198,6 +203,9 @@ export function createSocialApi(host: SurfaceHost): SocialApi {
     },
     async shiur(shiurId) {
       return unwrap(await open.GET("/api/v1/shiurim/{shiurId}", { params: { path: { shiurId } } }));
+    },
+    async features() {
+      return unwrap(await open.GET("/api/v1/features"));
     },
   };
 }

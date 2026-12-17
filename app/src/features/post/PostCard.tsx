@@ -1,10 +1,11 @@
 // A post (spec 023 AC-005, spec 024): who wrote it and when, what they wrote in the text face, the source it is anchored to with
-// the source's opening words, and its actions — Yasher koach, Share, Delete for its author, and on its own page the reply count
-// (spec 071: a card in a list draws no reply action). One <article>; no card
+// the source's opening words, and its actions — replies, Yasher koach, Share, and Delete for its author. A card in a list draws
+// the reply action only while the server's feed-replies switch is on (spec 073; spec 071 had removed it). One <article>; no card
 // inside a card: the source is a quotation set off by a rule, not a box. URLs in the text are links, and a room, broadcast or
 // recording the post embeds is its one boxed card (spec 055).
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { useFeatureSwitches } from "~/features/api/feature-switches";
 import type { Post } from "~/features/api/social-api";
 import { useSocialApi } from "~/features/api/social-api";
 import { useInterfaceLang } from "~/features/host/host-context";
@@ -52,6 +53,7 @@ export function PostCard({
   const [quoting, setQuoting] = useState(false);
   const [quotedNote, setQuotedNote] = useState(false);
   const replies = replyCount ?? post.replyCount;
+  const { feedReplies } = useFeatureSwitches();
 
   const remove = async () => {
     if (!api) return;
@@ -135,12 +137,17 @@ export function PostCard({
           </figure>
         ) : null}
         <footer className={styles.actions}>
-          {/* The reply count is drawn on the post's own page only; a card in a list has no reply action (spec 071). */}
+          {/* The post's own page always shows its reply count; a card in a list links to it while the switch is on (spec 073). */}
           {standalone ? (
             <span className={kit.iconButton} data-reply-count="">
               <Icon name="reply" size={18} />
               <span className={styles.number}>{t.replies(replies)}</span>
             </span>
+          ) : feedReplies === true ? (
+            <Link to="/social/p/$postId" params={{ postId: post.id }} className={kit.iconButton} data-reply-count="">
+              <Icon name="reply" size={18} />
+              <span className={styles.number}>{t.replies(replies)}</span>
+            </Link>
           ) : null}
           <RepostButton postId={post.id} reposted={post.reposted} count={post.repostCount} />
           <button

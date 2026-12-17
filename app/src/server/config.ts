@@ -80,6 +80,11 @@ const Env = z.object({
     z.string().default("cdnjs.cloudflare.com,cdn.jsdelivr.net,unpkg.com,fonts.googleapis.com,fonts.gstatic.com"),
   ),
   ASSET_TRUSTED_CDNS_ENABLED: z.preprocess(emptyIsUnset, z.string().optional()),
+  /**
+   * Spec 073: feature switches turned off, comma-separated (spaces and case ignored; unknown names ignored). Unset: all on.
+   * Known: `feed-replies` (the reply action on post cards in lists).
+   */
+  SOCIAL_FEATURES_OFF: z.preprocess(emptyIsUnset, z.string().optional()),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 });
 

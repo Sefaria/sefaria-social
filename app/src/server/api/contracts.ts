@@ -458,6 +458,22 @@ export const getHealth = defineEndpoint({
   },
 });
 
+/** Spec 073: the feature switches, the same for everyone. */
+export const FeatureSwitches = z.object({
+  /** The reply action on post cards in lists (the post page keeps replies whatever this says). */
+  feedReplies: z.boolean(),
+});
+
+export const getFeatures = defineEndpoint({
+  operationId: "getFeatures",
+  method: "GET",
+  path: "/api/v1/features",
+  summary: "Which switchable features are on (spec 073). Public; no user data; cacheable for a minute.",
+  tags: ["ops"],
+  access: "public",
+  responses: { 200: { description: "The switches.", schema: FeatureSwitches } },
+});
+
 export const getMe = defineEndpoint({
   operationId: "getMe",
   method: "GET",
@@ -1511,6 +1527,7 @@ export const unpinShiurAsset = defineEndpoint({
 export const ENDPOINTS = [
   getHealth,
   getMe,
+  getFeatures,
   listRooms,
   createRoom,
   getRoom,
