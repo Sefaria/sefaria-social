@@ -229,6 +229,28 @@ const STRINGS = {
     shareScreen: "Share screen",
     microphoneDevice: "Microphone to use",
     cameraDevice: "Camera to use",
+    devices: "Devices",
+    speaker: "Speaker",
+    speakerDevice: "Speaker to use",
+    deviceNotices: {
+      unplugged: {
+        audioinput: "Your microphone was disconnected. Using the default microphone.",
+        videoinput: "Your camera was disconnected. Using the default camera.",
+        audiooutput: "Your speaker was disconnected. Using the default speaker.",
+      },
+      denied: {
+        audioinput:
+          "Your browser is blocking the microphone. Allow it in the site settings (the icon beside the address), then choose it again.",
+        videoinput:
+          "Your browser is blocking the camera. Allow it in the site settings (the icon beside the address), then choose it again.",
+        audiooutput: "Your browser does not allow choosing the speaker on this page.",
+      },
+      failed: {
+        audioinput: "That microphone could not be opened (another app may be using it). Still using the one before.",
+        videoinput: "That camera could not be opened (another app may be using it). Still using the one before.",
+        audiooutput: "That speaker could not be used. Still using the one before.",
+      },
+    },
     yourCamera: "Your camera",
     joinNow: "Join",
     joinToListen: "Join to listen",
@@ -651,6 +673,26 @@ const STRINGS = {
     shareScreen: "שיתוף מסך",
     microphoneDevice: "מיקרופון לשימוש",
     cameraDevice: "מצלמה לשימוש",
+    devices: "התקנים",
+    speaker: "רמקול",
+    speakerDevice: "רמקול לשימוש",
+    deviceNotices: {
+      unplugged: {
+        audioinput: "המיקרופון נותק. משתמשים במיקרופון ברירת המחדל.",
+        videoinput: "המצלמה נותקה. משתמשים במצלמת ברירת המחדל.",
+        audiooutput: "הרמקול נותק. משתמשים ברמקול ברירת המחדל.",
+      },
+      denied: {
+        audioinput: "הדפדפן חוסם את המיקרופון. יש לאפשר אותו בהגדרות האתר (הסמל ליד הכתובת) ולבחור בו שוב.",
+        videoinput: "הדפדפן חוסם את המצלמה. יש לאפשר אותה בהגדרות האתר (הסמל ליד הכתובת) ולבחור בה שוב.",
+        audiooutput: "הדפדפן אינו מאפשר לבחור רמקול בדף זה.",
+      },
+      failed: {
+        audioinput: "לא ניתן לפתוח את המיקרופון הזה (ייתכן שאפליקציה אחרת משתמשת בו). ממשיכים עם הקודם.",
+        videoinput: "לא ניתן לפתוח את המצלמה הזו (ייתכן שאפליקציה אחרת משתמשת בה). ממשיכים עם הקודמת.",
+        audiooutput: "לא ניתן להשתמש ברמקול הזה. ממשיכים עם הקודם.",
+      },
+    },
     yourCamera: "המצלמה שלך",
     joinNow: "הצטרפות",
     joinToListen: "הצטרפות להאזנה",

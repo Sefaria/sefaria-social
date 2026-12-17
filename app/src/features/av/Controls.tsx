@@ -2,6 +2,7 @@ import { useStrings } from "~/features/shell/use-strings";
 import { RecordButton } from "~/features/recording/RecordButton";
 import type { CallController } from "./call-controller";
 import { callRoom } from "./machine";
+import { DeviceMenu, DeviceNoticeLine } from "./DeviceMenu";
 import { CameraIcon, LeaveIcon, MicIcon, ScreenIcon } from "./icons";
 import styles from "./av.module.css";
 
@@ -35,46 +36,61 @@ export function Controls({
       <span className={styles.label}>{t.leaveCall}</span>
     </button>
   );
-  if (mode === "viewer") return <div className={styles.controls}>{leave}</div>;
+  // Spec 075: devices are chosen in the call (in-call only: the pre-join step has its own choosers).
+  const inCall = controller.view().kind === "in-call";
+  if (mode === "viewer")
+    return (
+      <>
+        {inCall && <DeviceNoticeLine controller={controller} />}
+        <div className={styles.controls}>
+          {inCall && <DeviceMenu controller={controller} viewer />}
+          {leave}
+        </div>
+      </>
+    );
   return (
-    <div className={styles.controls}>
-      <button
-        type="button"
-        data-action="mic"
-        aria-pressed={mic}
-        className={styles.round}
-        title={t.microphone}
-        onClick={() => void controller.setMic(!mic)}
-      >
-        <MicIcon off={!mic} />
-        <span className={styles.label}>{t.microphone}</span>
-      </button>
-      <button
-        type="button"
-        data-action="camera"
-        aria-pressed={camera}
-        className={styles.round}
-        title={t.camera}
-        onClick={() => void controller.setCamera(!camera)}
-      >
-        <CameraIcon off={!camera} />
-        <span className={styles.label}>{t.camera}</span>
-      </button>
-      {controller.canShareScreen() && (
+    <>
+      {inCall && <DeviceNoticeLine controller={controller} />}
+      <div className={styles.controls}>
         <button
           type="button"
-          data-action="screen"
-          aria-pressed={screen}
+          data-action="mic"
+          aria-pressed={mic}
           className={styles.round}
-          title={t.shareScreen}
-          onClick={() => void controller.setScreen(!screen)}
+          title={t.microphone}
+          onClick={() => void controller.setMic(!mic)}
         >
-          <ScreenIcon />
-          <span className={styles.label}>{t.shareScreen}</span>
+          <MicIcon off={!mic} />
+          <span className={styles.label}>{t.microphone}</span>
         </button>
-      )}
-      {roomId && mode === "room" && controller.role() === "owner" && <RecordButton roomId={roomId} />}
-      {leave}
-    </div>
+        <button
+          type="button"
+          data-action="camera"
+          aria-pressed={camera}
+          className={styles.round}
+          title={t.camera}
+          onClick={() => void controller.setCamera(!camera)}
+        >
+          <CameraIcon off={!camera} />
+          <span className={styles.label}>{t.camera}</span>
+        </button>
+        {controller.canShareScreen() && (
+          <button
+            type="button"
+            data-action="screen"
+            aria-pressed={screen}
+            className={styles.round}
+            title={t.shareScreen}
+            onClick={() => void controller.setScreen(!screen)}
+          >
+            <ScreenIcon />
+            <span className={styles.label}>{t.shareScreen}</span>
+          </button>
+        )}
+        {inCall && <DeviceMenu controller={controller} viewer={false} />}
+        {roomId && mode === "room" && controller.role() === "owner" && <RecordButton roomId={roomId} />}
+        {leave}
+      </div>
+    </>
   );
 }

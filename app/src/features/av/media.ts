@@ -10,7 +10,12 @@ export interface Device {
 export interface DeviceList {
   audioInputs: Device[];
   videoInputs: Device[];
+  /** Spec 075: speakers, listed only where the browser can route audio to one (setSinkId). */
+  audioOutputs?: Device[];
 }
+
+/** The kinds of device a call uses (the browser's MediaDeviceKind). */
+export type DeviceKind = "audioinput" | "videoinput" | "audiooutput";
 
 export type TrackSource = "camera" | "screen";
 
@@ -42,6 +47,8 @@ export interface ConnectOptions {
   camera: boolean;
   audioDeviceId: string | null;
   videoDeviceId: string | null;
+  /** Spec 075: the speaker to play the call through (null: the browser's default). */
+  audioOutputId?: string | null;
 }
 
 /** One connected call. */
@@ -76,6 +83,15 @@ export interface CallMedia {
   recording(): boolean;
   /** Leave: stops every local track and closes the connection. */
   disconnect(): Promise<void>;
+  /**
+   * Spec 075: use this device from now on, without leaving: a published track restarts on it, one that is off uses it when
+   * turned on. Rejects with MediaPermissionError ("denied": blocked; "no-device": busy or gone), keeping the device in use.
+   */
+  switchDevice?(kind: DeviceKind, deviceId: string): Promise<void>;
+  /** The device of that kind in use (or chosen for when it is turned on); null when the browser's default. */
+  activeDevice?(kind: DeviceKind): string | null;
+  /** Fires when the browser's devices change (plugged in or out). */
+  onDevicesChanged?(cb: () => void): () => void;
 }
 
 export interface MediaEngine {
@@ -84,6 +100,8 @@ export interface MediaEngine {
   preview(deviceId: string | null): Promise<Preview>;
   connect(options: ConnectOptions): Promise<CallMedia>;
   canShareScreen(): boolean;
+  /** Spec 075: whether audio can be routed to a chosen speaker (HTMLMediaElement.setSinkId). */
+  canChooseSpeaker?(): boolean;
 }
 
 export type LoadEngine = () => Promise<MediaEngine>;

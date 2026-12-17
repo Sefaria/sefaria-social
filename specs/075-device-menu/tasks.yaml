@@ -1,0 +1,21 @@
+- id: T-001
+  title: "A Devices panel in the call: switch microphone, camera and speaker mid-call, remember them, handle unplug and denial"
+  acs: [AC-001, AC-002, AC-003, AC-004, AC-005, AC-006, AC-007, AC-008]
+  files:
+    - "app/src/features/av/media.ts"
+    - "app/src/features/av/livekit-engine.ts"
+    - "app/src/features/av/device-memory.ts"
+    - "app/src/features/av/call-controller.ts"
+    - "app/src/features/av/Controls.tsx"
+    - "app/src/features/av/DeviceMenu.tsx"
+    - "app/src/features/av/test-media.ts"
+    - "app/src/features/av/icons.tsx"
+    - "app/src/features/av/av.module.css"
+    - "app/src/features/shell/strings.ts"
+    - "app/src/surface/device-menu.test.tsx"
+    - "e2e/devices.spec.ts"
+    - "docs/features/**"
+  depends_on: []
+  parallel: false
+  verify: ["npm run typecheck", "npm run lint", "npm test -- device-menu call"]
+  completes: [SESS-082]

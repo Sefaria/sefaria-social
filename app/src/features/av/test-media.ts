@@ -6,6 +6,7 @@ import {
   type CallParticipant,
   type ConnectOptions,
   type ConnectionState,
+  type DeviceKind,
   type DeviceList,
   type DisconnectReason,
   type MediaEngine,
@@ -34,6 +35,12 @@ export interface FakeCall extends CallMedia {
   setRecording(on: boolean): void;
   /** Play the owner muting one of the viewer's tracks through the server (spec 039). */
   muteByHost(source: "microphone" | "camera" | "screen_share"): void;
+  /** Spec 075: the device switches asked for, in order. */
+  switches: { kind: DeviceKind; deviceId: string }[];
+  /** Spec 075: the next switch of this kind fails like the browser would. */
+  failNextSwitch(kind: DeviceKind, error: MediaPermissionError): void;
+  /** Spec 075: the browser's devices change (a device plugged in or out); the engine's list is `engine.devices`. */
+  devicesChanged(): void;
 }
 
 export interface FakeEngine extends MediaEngine {
@@ -53,7 +60,14 @@ export interface FakeEngine extends MediaEngine {
   devices: DeviceList;
 }
 
-export function createFakeEngine(opts: { canShareScreen?: boolean; self?: { id: string; name: string } } = {}): FakeEngine {
+/** Spec 075 options: whether the fake browser can choose a speaker. */
+export interface FakeEngineOptions {
+  canShareScreen?: boolean;
+  canChooseSpeaker?: boolean;
+  self?: { id: string; name: string };
+}
+
+export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
   const self = opts.self ?? { id: "u:4242", name: "Test Learner" };
   let failures: { n: number; error: Error } = { n: 0, error: new Error("connect failed") };
   let deny = false;
@@ -70,6 +84,14 @@ export function createFakeEngine(opts: { canShareScreen?: boolean; self?: { id: 
         { deviceId: "cam-1", label: "Built-in camera" },
         { deviceId: "cam-2", label: "USB camera" },
       ],
+      ...(opts.canChooseSpeaker
+        ? {
+            audioOutputs: [
+              { deviceId: "spk-1", label: "Built-in speakers" },
+              { deviceId: "spk-2", label: "Headphones" },
+            ],
+          }
+        : {}),
     },
     last() {
       const c = connections.at(-1);
@@ -95,6 +117,7 @@ export function createFakeEngine(opts: { canShareScreen?: boolean; self?: { id: 
       };
     },
     canShareScreen: () => opts.canShareScreen ?? true,
+    canChooseSpeaker: () => opts.canChooseSpeaker ?? false,
     async connect(options) {
       engine.calls.connects.push(options);
       if (failures.n > 0) {
@@ -118,6 +141,13 @@ export function createFakeEngine(opts: { canShareScreen?: boolean; self?: { id: 
       const listeners = new Set<() => void>();
       const connListeners = new Set<(s: ConnectionState, r?: DisconnectReason) => void>();
       const hostMuteListeners = new Set<(s: "microphone" | "camera" | "screen_share") => void>();
+      const deviceListeners = new Set<() => void>();
+      const active: Partial<Record<DeviceKind, string>> = {
+        ...(options.audioDeviceId ? { audioinput: options.audioDeviceId } : {}),
+        ...(options.videoDeviceId ? { videoinput: options.videoDeviceId } : {}),
+        ...(options.audioOutputId ? { audiooutput: options.audioOutputId } : {}),
+      };
+      const switchFailures = new Map<DeviceKind, MediaPermissionError>();
       const emit = () => [...listeners].forEach((cb) => cb());
       const call: FakeCall = {
         options,
@@ -125,6 +155,28 @@ export function createFakeEngine(opts: { canShareScreen?: boolean; self?: { id: 
         visible: [],
         attached: [],
         calls: { mic: [], camera: [], screen: [], startAudio: 0 },
+        switches: [],
+        async switchDevice(kind, deviceId) {
+          call.switches.push({ kind, deviceId });
+          const failure = switchFailures.get(kind);
+          if (failure) {
+            switchFailures.delete(kind);
+            throw failure;
+          }
+          active[kind] = deviceId;
+          emit();
+        },
+        activeDevice: (kind) => active[kind] ?? null,
+        onDevicesChanged(cb) {
+          deviceListeners.add(cb);
+          return () => void deviceListeners.delete(cb);
+        },
+        failNextSwitch(kind, error) {
+          switchFailures.set(kind, error);
+        },
+        devicesChanged() {
+          [...deviceListeners].forEach((cb) => cb());
+        },
         participants: () => [{ ...local }, ...remote.map((p) => ({ ...p }))],
         subscribe(cb) {
           listeners.add(cb);

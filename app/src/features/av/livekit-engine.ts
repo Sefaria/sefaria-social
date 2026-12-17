@@ -13,6 +13,7 @@ import {
 import { z } from "zod";
 import {
   asPermissionError,
+  MediaPermissionError,
   type CallMedia,
   type CallParticipant,
   type ConnectionState,
@@ -183,6 +184,16 @@ function connected(room: Room): CallMedia & { attachExisting(): void } {
     recording: () => recordingOf(room.metadata),
     audioBlocked: () => !room.canPlaybackAudio,
     startAudio: () => room.startAudio(),
+    async switchDevice(kind, deviceId) {
+      // exact: fail rather than quietly fall back to another device (spec 075 AC-005 keeps the one in use).
+      const ok = await guard(room.switchActiveDevice(kind, deviceId, kind !== "audiooutput"));
+      if (!ok) throw new MediaPermissionError("no-device");
+    },
+    activeDevice: (kind) => room.getActiveDevice(kind) ?? null,
+    onDevicesChanged(cb) {
+      room.on(RoomEvent.MediaDevicesChanged, cb);
+      return () => void room.off(RoomEvent.MediaDevicesChanged, cb);
+    },
     async disconnect() {
       await room.disconnect(true); // stops every local track
     },
@@ -192,12 +203,18 @@ function connected(room: Room): CallMedia & { attachExisting(): void } {
 export function createLiveKitEngine(): MediaEngine {
   return {
     async listDevices() {
-      const [audio, video] = await Promise.all([
+      const speakers = canChooseSpeaker();
+      const [audio, video, outputs] = await Promise.all([
         Room.getLocalDevices("audioinput", false),
         Room.getLocalDevices("videoinput", false),
+        speakers ? Room.getLocalDevices("audiooutput", false).catch(() => []) : Promise.resolve([]),
       ]);
       const map = (d: MediaDeviceInfo) => ({ deviceId: d.deviceId, label: d.label });
-      return { audioInputs: audio.map(map), videoInputs: video.map(map) };
+      return {
+        audioInputs: audio.map(map),
+        videoInputs: video.map(map),
+        ...(speakers ? { audioOutputs: outputs.map(map) } : {}),
+      };
     },
     async preview(deviceId): Promise<Preview> {
       const track = await guard(createLocalVideoTrack(deviceId ? { deviceId } : {}));
@@ -216,6 +233,9 @@ export function createLiveKitEngine(): MediaEngine {
       const media = connected(room);
       await room.connect(o.url, o.token);
       media.attachExisting();
+      // Spec 075: the remembered speaker, if the browser still has it; the default otherwise.
+      if (o.audioOutputId && canChooseSpeaker())
+        void room.switchActiveDevice("audiooutput", o.audioOutputId).catch(() => undefined);
       // Devices turn on after the connection, not before it returns: a getUserMedia that waits (an operating-system
       // permission prompt, a busy device) must not leave the viewer on "Connecting…". The panel follows the local
       // participant, so a microphone or camera shows as on once it is published. A refused device leaves the viewer in
@@ -232,5 +252,11 @@ export function createLiveKitEngine(): MediaEngine {
       return media;
     },
     canShareScreen: () => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia,
+    canChooseSpeaker,
   };
+}
+
+/** Spec 075: audio can go to a chosen speaker (Chrome, Edge, Firefox; not every Safari). */
+function canChooseSpeaker(): boolean {
+  return typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype;
 }
