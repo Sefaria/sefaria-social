@@ -199,6 +199,27 @@ function dataBranch(retros) {
   return { root, published };
 }
 
+const RETRO_PROMPT = "factory/prompts/scheduled-retro.md";
+const RETRO_SKILL = ".claude/skills/retro/SKILL.md";
+const ALLOWS = `Use when retro.yml invokes it, or when a scheduled local session runs ${RETRO_PROMPT}. Do not use otherwise.`;
+const GOOD_RETRO_SKILL = [
+  "---",
+  "name: retro",
+  `description: Writes the retro narrative. ${ALLOWS}`,
+  "---",
+  "",
+  "# Retro",
+  "",
+].join("\n");
+const GOOD_PROMPT = [
+  "# Scheduled retro",
+  "",
+  "1. With `origin/main` checked out in `main/`, run `node main/factory/cli.mjs retro pending --out retro`.",
+  `2. Follow \`${RETRO_SKILL}\`.`,
+  "3. Run `node main/factory/cli.mjs retro publish retro/<week>.md`.",
+  "",
+].join("\n");
+
 describe("spec 088: a Codex review before the pull request", () => {
   // @ac 088/AC-001
   it("AC-001 Codex is called once to review the change from the base to the head commit, with file writes denied", () => {
@@ -374,6 +395,28 @@ describe("spec 088: a Codex review before the pull request", () => {
     expect(ok.out).toContain(`retro: PUBLISHED retros/${week}.md`);
     expect(ok.code).toBe(0);
     expect(published(week)).toBe(finished);
+  });
+
+  // @ac 088/AC-011
+  it("AC-011 doctor fails, naming the prompt file or the retro skill, when the scheduled retro has nothing to run", () => {
+    const doctor = (files) => {
+      const root = makeRepo();
+      write(root, files);
+      return cli(root, ["doctor", "--skip-tests"]);
+    };
+    const about = (r) => r.out.split("\n").filter((l) => l.includes("[scheduled-retro]"));
+    const good = { [RETRO_PROMPT]: GOOD_PROMPT, [RETRO_SKILL]: GOOD_RETRO_SKILL };
+
+    expect(about(doctor(good))).toEqual([]);
+    expect(doctor(good).out).toContain("ok scheduled-retro");
+
+    const noPrompt = doctor({ [RETRO_SKILL]: GOOD_RETRO_SKILL });
+    expect(about(noPrompt).join("\n")).toContain(`${RETRO_PROMPT} is missing`);
+    expect(noPrompt.code).toBe(1);
+
+    const forbidden = doctor({ ...good, [RETRO_SKILL]: GOOD_RETRO_SKILL.replace(ALLOWS, "Do not use from a local session.") });
+    expect(about(forbidden).join("\n")).toContain(`${RETRO_SKILL} does not allow a scheduled local session`);
+    expect(forbidden.code).toBe(1);
   });
 
   // @ac 088/AC-007
