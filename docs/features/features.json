@@ -1981,7 +1981,50 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-087.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-087.test.mjs"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-097",
+      "area": "ops",
+      "name": "Codex reviews a task before its pull request is opened",
+      "description": "After /verify passes, the building agent has the local Codex CLI review the change against the base, with REVIEW.md from the base and no file writes. The evidence goes in the pull request body; a blocking, stale or not-run review makes the pull request a draft.",
+      "status": "planned",
+      "spec": "088",
+      "acs": [
+        "088/AC-001",
+        "088/AC-002",
+        "088/AC-003",
+        "088/AC-004",
+        "088/AC-005",
+        "088/AC-006",
+        "088/AC-007",
+        "088/AC-008"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-098",
+      "area": "ops",
+      "name": "Weekly retro narrative written by a scheduled session",
+      "description": "A scheduled Claude session finds the week whose published retro has no narrative, writes the Narrative and Action items sections under the retro skill, and publishes it; a change to any generated section is refused.",
+      "status": "planned",
+      "spec": "088",
+      "acs": [
+        "088/AC-009",
+        "088/AC-010",
+        "088/AC-011"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [],
       "since": null,
       "changed": []
     },
