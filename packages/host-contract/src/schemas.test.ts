@@ -12,10 +12,10 @@ async function load() {
 describe("SurfaceHost 1.2 (spec 036)", () => {
   // @feature HOST-008 SurfaceHost 1.2 chrome insets for the call window
   // @ac 036/AC-001
-  it("keeps 1.2's optional ui.chrome in the pinned contract (now 1.3), and checks inset values at run time", async () => {
+  it("keeps 1.2's optional ui.chrome in the pinned contract (now 1.4), and checks inset values at run time", async () => {
     const m = await load();
     const { SURFACE_HOST_CONTRACT } = await import("./contract");
-    expect(SURFACE_HOST_CONTRACT).toEqual({ major: 1, minor: 3 });
+    expect(SURFACE_HOST_CONTRACT).toEqual({ major: 1, minor: 4 });
     const insets = (m as unknown as { chromeInsetsSchema?: { safeParse(v: unknown): { success: boolean } } }).chromeInsetsSchema;
     expect(insets, "chromeInsetsSchema is exported").toBeDefined();
     expect(insets!.safeParse({ top: 60, inlineStart: 0, inlineEnd: 420, bottom: 0 }).success).toBe(true);
@@ -96,7 +96,7 @@ describe("SurfaceHost 1.3 decoration values (spec 068)", () => {
   // @ac 068/AC-001
   it("checks a layer id and the refs social sends before they reach the reader", async () => {
     const { SURFACE_HOST_CONTRACT } = await import("./contract");
-    expect(SURFACE_HOST_CONTRACT).toEqual({ major: 1, minor: 3 });
+    expect(SURFACE_HOST_CONTRACT).toEqual({ major: 1, minor: 4 });
     const s = (await load()) as unknown as Record<string, { safeParse(x: unknown): { success: boolean } }>;
     expect(s.segmentLayerIdSchema, "schemas.ts has segmentLayerIdSchema").toBeDefined();
     const ok = (k: string, x: unknown) => s[k]!.safeParse(x).success;
@@ -114,5 +114,28 @@ describe("SurfaceHost 1.3 decoration values (spec 068)", () => {
         Array.from({ length: 501 }, (_, i) => `Psalms ${i}`),
       ),
     ).toBe(false);
+  });
+});
+
+// @ac 072/AC-001
+describe("SurfaceHost 1.4: a decoration slot at the start of a segment (spec 072)", () => {
+  // @feature HOST-011 SurfaceHost 1.4 pinned: a decoration slot at the start of a segment
+  // @ac 072/AC-001
+  it("pins 1.4, and accepts a reader that lists its slots as well as one that does not", async () => {
+    const { SURFACE_HOST_CONTRACT } = await import("./contract");
+    expect(SURFACE_HOST_CONTRACT).toEqual({ major: 1, minor: 4 });
+    const { createFakeHost } = await import("./fake-host");
+    const { surfaceHostShapeSchema } = await import("./schemas");
+    const now = surfaceHostShapeSchema.safeParse(createFakeHost().host);
+    expect(now.success).toBe(true);
+    expect(now.success && now.data.reader.segments?.slots).toEqual(["inline-end", "inline-start"]);
+    const old = surfaceHostShapeSchema.safeParse(createFakeHost({ segmentSlots: ["inline-end"] }).host);
+    expect(old.success && old.data.reader.segments && !("slots" in old.data.reader.segments)).toBe(true);
+    // a later reader's slot is a name social does not know yet, not an invalid host; anything but names is
+    const host = createFakeHost().host;
+    const withSlots = (slots: unknown) => ({ ...host, reader: { ...host.reader, segments: { ...host.reader.segments, slots } } });
+    expect(surfaceHostShapeSchema.safeParse(withSlots(["inline-end", "block-start"])).success).toBe(true);
+    expect(surfaceHostShapeSchema.safeParse(withSlots("inline-start")).success).toBe(false);
+    expect(surfaceHostShapeSchema.safeParse(withSlots([1])).success).toBe(false);
   });
 });

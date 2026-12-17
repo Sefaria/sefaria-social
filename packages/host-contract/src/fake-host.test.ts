@@ -144,7 +144,7 @@ describe("fake host: decorations beside segments (spec 068)", () => {
       fake.host.reader as { segments?: { layer(id: string, o: unknown): { set(r: string[]): void; dispose(): void } } }
     ).segments;
     expect(segments, "fake host has reader.segments").toBeDefined();
-    expect(fake.host.contract.minor).toBe(3);
+    expect(fake.host.contract.minor).toBe(4);
     const [a, b] = fake.renderSegments!(["Genesis 12:3", "Genesis 12:4"]);
     const cleanups: string[] = [];
     const layer = segments!.layer("social.presence", {
@@ -169,5 +169,50 @@ describe("fake host: decorations beside segments (spec 068)", () => {
     const old = createFakeHost({ segmentsSupported: false } as never);
     expect((old.host.reader as { segments?: unknown }).segments).toBeUndefined();
     expect(old.host.contract.minor).toBe(2);
+  });
+});
+
+// @ac 072/AC-007
+describe("the fake host's decoration slots (spec 072)", () => {
+  // @feature HOST-011 SurfaceHost 1.4 pinned: a decoration slot at the start of a segment
+  // @ac 072/AC-007
+  it("offers both slots, fills the one a layer asked for, writes each verse's direction, and builds a 1.3 host", async () => {
+    const { createFakeHost } = await import("./fake-host");
+    const fake = createFakeHost();
+    const segments = fake.host.reader.segments!;
+    expect(segments.slots).toEqual(["inline-end", "inline-start"]);
+    expect(fake.host.contract.minor).toBe(4);
+    const [en] = fake.renderSegments(["Genesis 12:3"], document.body, "ltr");
+    const [he] = fake.renderSegments(["Exodus 1:1"], document.body, "rtl");
+    expect(en!.querySelector("p")!.getAttribute("dir")).toBe("ltr");
+    expect(he!.querySelector("p")!.getAttribute("dir")).toBe("rtl");
+    const slotsOf = (seg: Element) => [...seg.querySelectorAll("[data-decorations]")];
+    expect(slotsOf(en!).map((s) => s.getAttribute("data-decorations"))).toEqual(["", "inline-start"]);
+    const mount = (el: HTMLElement) => {
+      el.textContent = "x";
+      return () => {};
+    };
+    const start = segments.layer("social.presence", { slot: "inline-start", mount });
+    const end = segments.layer("social.marks", { slot: "inline-end", mount });
+    start.set(["Genesis 12:3", "Exodus 1:1"]);
+    end.set(["Genesis 12:3"]);
+    const [enEnd, enStart] = slotsOf(en!);
+    expect(enStart!.querySelector('[data-decoration="social.presence"]')).not.toBeNull();
+    expect(enStart!.querySelector('[data-decoration="social.marks"]')).toBeNull();
+    expect(enEnd!.querySelector('[data-decoration="social.marks"]')).not.toBeNull();
+    expect(slotsOf(he!)[1]!.querySelector('[data-decoration="social.presence"]')).not.toBeNull();
+    start.dispose();
+    end.dispose();
+    en!.remove();
+    he!.remove();
+
+    const old = createFakeHost({ segmentSlots: ["inline-end"] });
+    expect(old.host.contract.minor).toBe(3);
+    expect(old.host.reader.segments).toBeDefined();
+    expect(old.host.reader.segments!.slots).toBeUndefined();
+    const [seg] = old.renderSegments(["Genesis 12:3"]);
+    old.host.reader.segments!.layer("social.presence", { slot: "inline-start", mount }).set(["Genesis 12:3"]);
+    expect(seg!.querySelector("[data-decoration]")).toBeNull();
+    seg!.remove();
   });
 });

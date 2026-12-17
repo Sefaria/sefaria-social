@@ -96,3 +96,18 @@ describe("circles by segment (spec 068)", () => {
     });
   });
 });
+
+// @ac 072/AC-004
+describe("circles by segment, at the start of a verse (spec 072)", () => {
+  // @feature SESS-080 Circles at the start of the verse, with initials and each person's colour, gliding between verses
+  // @ac 072/AC-004
+  it("takes the number of circles a verse shows: two and +N at the start of a verse, three otherwise", async () => {
+    const { circlesBySegment, MAX_CIRCLES_AT_START } = await load();
+    const four = state(["b", "c", "d", "e"].map((id) => person(id, at("Genesis 12:4"))));
+    expect(MAX_CIRCLES_AT_START).toBe(2);
+    const atStart = circlesBySegment(four, MAX_CIRCLES_AT_START).get("Genesis 12:4")!;
+    expect([atStart.circles.map((c) => c.id), atStart.more]).toEqual([["b", "c"], 2]);
+    const after = circlesBySegment(four).get("Genesis 12:4")!;
+    expect([after.circles.map((c) => c.id), after.more]).toEqual([["b", "c", "d"], 1]);
+  });
+});

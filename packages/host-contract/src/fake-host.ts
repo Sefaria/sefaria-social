@@ -9,6 +9,7 @@ import type {
   ChromeInsets,
   SegmentDecorations,
   SegmentLayerOptions,
+  SegmentSlot,
   ApplyResult,
   ReaderSnapshot,
   SliceFilter,
@@ -113,6 +114,11 @@ export interface FakeHostOptions {
   chromeSupported?: boolean;
   /** `false` builds a 1.2 host without `reader.segments` (spec 068), to test that nothing is drawn. Default true. */
   segmentsSupported?: boolean;
+  /**
+   * The decoration slots this reader offers (spec 072). Default both, as SurfaceHost 1.4. `["inline-end"]` builds a 1.3 host:
+   * no `reader.segments.slots`, and a layer that asks for `inline-start` does nothing.
+   */
+  segmentSlots?: readonly SegmentSlot[];
 }
 
 export interface FakeHostCalls {
@@ -140,11 +146,13 @@ export interface FakeHost {
   /** Change the reader's chrome insets (spec 036); ui.chrome subscribers hear it. */
   setChrome(insets: ChromeInsets): void;
   /**
-   * Renders segments as the reader does (spec 068): `<div role="group" data-ref>` with its text and an empty `[data-decorations]`
-   * slot, appended to `parent` (default `document.body`), and settles every decoration layer, as the reader does when segments come
-   * and go. Returns the new segment elements. A test that removes segments calls it (with no refs) to settle.
+   * Renders segments as the reader does (spec 068): `<div role="group" data-ref>` with its text and its empty decoration slots
+   * (`[data-decorations=""]` for `inline-end`, `[data-decorations="inline-start"]` since spec 072), appended to `parent` (default
+   * `document.body`), and settles every decoration layer, as the reader does when segments come and go. `dir` is the text's own
+   * direction, as the reader writes it on a segment's text. Returns the new segment elements. A test that removes segments calls
+   * it (with no refs) to settle.
    */
-  renderSegments(refs: string[], parent?: Element): HTMLElement[];
+  renderSegments(refs: string[], parent?: Element, dir?: "ltr" | "rtl"): HTMLElement[];
   /** Simulates the user scrolling or clicking in the reader (fires onLocalInput subscribers). */
   localInput(): void;
   /**
@@ -219,7 +227,8 @@ export function createFakeHost(opts: FakeHostOptions = {}): FakeHost {
   let chrome: ChromeInsets = opts.chrome ?? { top: 0, inlineStart: 0, inlineEnd: 0, bottom: 0 };
   const chromeSubs = new Set<() => void>();
   const inputSubs = new Set<() => void>();
-  const decorations = createFakeDecorations();
+  const slots: readonly SegmentSlot[] = opts.segmentSlots ?? ["inline-end", "inline-start"];
+  const decorations = createFakeDecorations(slots);
   const stateSubs = new Set<(change: SnapshotChange, snapshot: ReaderSnapshot) => void>();
 
   const url = () => {
@@ -272,7 +281,9 @@ export function createFakeHost(opts: FakeHostOptions = {}): FakeHost {
             ? 1
             : opts.segmentsSupported === false
               ? 2
-              : SURFACE_HOST_CONTRACT.minor,
+              : slots.includes("inline-start")
+                ? SURFACE_HOST_CONTRACT.minor
+                : 3,
     },
     location: {
       get: () => history.get(),
@@ -357,7 +368,9 @@ export function createFakeHost(opts: FakeHostOptions = {}): FakeHost {
           });
         },
       },
-      ...(opts.segmentsSupported === false ? {} : { segments: { layer: decorations.layer } }),
+      ...(opts.segmentsSupported === false
+        ? {}
+        : { segments: { layer: decorations.layer, ...(slots.includes("inline-start") ? { slots } : {}) } }),
     },
     viewer: {
       get: () => viewer,
@@ -425,17 +438,21 @@ export function createFakeHost(opts: FakeHostOptions = {}): FakeHost {
       chrome = { ...next };
       chromeSubs.forEach((cb) => cb());
     },
-    renderSegments(refs, parent) {
+    renderSegments(refs, parent, dir) {
       const made = refs.map((ref) => {
         const el = document.createElement("div");
         el.setAttribute("role", "group");
         el.setAttribute("data-ref", ref);
         const text = document.createElement("p");
         text.textContent = ref;
-        const slot = document.createElement("span");
-        slot.setAttribute("data-decorations", "");
-        slot.setAttribute("data-no-select", "true");
-        el.append(text, slot);
+        if (dir) text.setAttribute("dir", dir);
+        el.append(text);
+        for (const value of ["", "inline-start"]) {
+          const slot = document.createElement("span");
+          slot.setAttribute("data-decorations", value);
+          slot.setAttribute("data-no-select", "true");
+          el.append(slot);
+        }
         (parent ?? document.body).append(el);
         return el;
       });
@@ -468,7 +485,7 @@ export function createFakeHost(opts: FakeHostOptions = {}): FakeHost {
  * cleanups when a ref leaves the set, a segment leaves the page, or the layer is disposed. The fake settles at once on every call
  * (and on `renderSegments`), and on a MutationObserver in a browser, where the harness's segments come and go on their own.
  */
-function createFakeDecorations() {
+function createFakeDecorations(offered: readonly SegmentSlot[]) {
   interface Placed {
     segment: Element;
     el: HTMLElement;
@@ -477,6 +494,8 @@ function createFakeDecorations() {
   }
   interface Layer {
     id: string;
+    /** The slot's `data-decorations` value: "" for `inline-end`, as in 1.3. */
+    slot: string;
     mount: SegmentLayerOptions["mount"];
     refs: Set<string>;
     placed: Placed[];
@@ -499,7 +518,7 @@ function createFakeDecorations() {
         for (const segment of document.querySelectorAll('[role="group"][data-ref]')) {
           if (segment.getAttribute("data-ref") !== ref) continue;
           if (layer.placed.some((p) => p.segment === segment)) continue;
-          const slot = [...segment.children].find((c) => c.hasAttribute("data-decorations"));
+          const slot = [...segment.children].find((c) => c.getAttribute("data-decorations") === layer.slot);
           if (!slot) continue;
           const el = document.createElement("span");
           el.setAttribute("data-decoration", layer.id);
@@ -540,7 +559,9 @@ function createFakeDecorations() {
       for (const p of [...before.placed]) remove(before, p);
       layers.delete(id);
     }
-    const l: Layer = { id, mount: opts.mount, refs: new Set(), placed: [] };
+    // a slot this reader does not offer: a layer that does nothing, as the reader gives
+    if (!offered.includes(opts.slot)) return { set() {}, dispose() {} };
+    const l: Layer = { id, slot: opts.slot === "inline-end" ? "" : opts.slot, mount: opts.mount, refs: new Set(), placed: [] };
     layers.set(id, l);
     watch();
     let disposed = false;

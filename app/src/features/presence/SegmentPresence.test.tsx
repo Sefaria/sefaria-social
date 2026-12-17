@@ -36,7 +36,10 @@ afterEach(() => {
 type Layer = ReturnType<NonNullable<SurfaceHost["reader"]["segments"]>["layer"]>;
 type LayerOptions = Parameters<NonNullable<SurfaceHost["reader"]["segments"]>["layer"]>[1];
 
-async function inRoom(opts: { segmentsSupported?: boolean; brokenLayer?: (id: string, o: LayerOptions) => Layer } = {}) {
+/** `atStart`: a reader with SurfaceHost 1.4's `inline-start` slot (spec 072). Without it, a 1.3 reader (spec 068's circles). */
+async function inRoom(
+  opts: { segmentsSupported?: boolean; atStart?: boolean; brokenLayer?: (id: string, o: LayerOptions) => Layer } = {},
+) {
   const presence = await mods.presence["./SegmentPresence.tsx"]?.();
   expect(presence, "app/src/features/presence/SegmentPresence.tsx exists").toBeDefined();
   const controllerMod = (await mods.controller["../session/controller.ts"]!())!;
@@ -56,6 +59,7 @@ async function inRoom(opts: { segmentsSupported?: boolean; brokenLayer?: (id: st
     url: `/Genesis.12?${CTX}`,
     viewer: { id: 4242, name: "Test Learner" },
     ...(opts.segmentsSupported === false ? { segmentsSupported: false } : {}),
+    ...(opts.atStart ? {} : { segmentSlots: ["inline-end"] as const }),
   });
   const column = document.createElement("main");
   document.body.append(column);
@@ -275,5 +279,133 @@ describe("circles beside verses (spec 068)", () => {
     await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(1));
     controller.leave(ID);
     await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(0));
+  });
+});
+
+// @ac 072/AC-002
+describe("circles at the start of the verse (spec 072)", () => {
+  const inSlot = (seg: Element, slot: "" | "inline-start") =>
+    [...seg.querySelectorAll<HTMLButtonElement>("button[data-circle]")].filter(
+      (b) => b.closest("[data-decoration]")?.parentElement?.getAttribute("data-decorations") === slot,
+    );
+  const initials = (seg: Element) => circles(seg).map((b) => b.firstElementChild?.textContent);
+
+  // @feature SESS-080 Circles at the start of the verse, with initials and each person's colour, gliding between verses
+  // @ac 072/AC-002
+  it("draws in the slot at the start of the verse when the reader offers it, and in the 1.3 slot when it does not", async () => {
+    const now = await inRoom({ atStart: true });
+    now.relay.peer(ID, "6161", "Rivka Levi").send({ ch: "presence", body: place("Genesis 12:3") });
+    await vi.waitFor(() => expect(inSlot(now.segs.s3, "inline-start")).toHaveLength(1));
+    expect(inSlot(now.segs.s3, "")).toHaveLength(0);
+    expect(now.segs.s3.querySelector("[data-size]")?.getAttribute("data-size")).toBe("large");
+    while (teardown.length) teardown.pop()!();
+    document.body.replaceChildren();
+
+    const old = await inRoom();
+    old.relay.peer(ID, "6161", "Rivka Levi").send({ ch: "presence", body: place("Genesis 12:3") });
+    await vi.waitFor(() => expect(inSlot(old.segs.s3, "")).toHaveLength(1));
+    expect(inSlot(old.segs.s3, "inline-start")).toHaveLength(0);
+    expect(old.segs.s3.querySelector("[data-size]")?.getAttribute("data-size")).toBe("small");
+    expect(initials(old.segs.s3)).toEqual(["R"]);
+  });
+
+  // @ac 072/AC-003
+  it("writes each person's initials on their own colour, the colour their avatar has", async () => {
+    const { relay, segs } = await inRoom({ atStart: true });
+    const { toneOf, initialsOf } = await import("~/ui/Avatar");
+    relay.peer(ID, "6161", "Rivka Levi").send({ ch: "presence", body: place("Genesis 12:3") });
+    relay.peer(ID, "7171", "Akiva").send({ ch: "presence", body: place("Genesis 12:4") });
+    relay.peer(ID, "8181", "עקיבא ברגר").send({ ch: "presence", body: place("Genesis 12:7") });
+    await vi.waitFor(() => expect(initials(segs.s7)).toEqual(["עב"]));
+    expect(initials(segs.s3)).toEqual(["RL"]);
+    expect(initials(segs.s4)).toEqual(["A"]);
+    expect(circles(segs.s3)[0]!.style.getPropertyValue("--tone")).toBe(toneOf("6161"));
+    expect(circles(segs.s4)[0]!.style.getPropertyValue("--tone")).toBe(toneOf("7171"));
+    expect([initialsOf("Akiva Berger"), initialsOf("Akiva"), initialsOf("  "), initialsOf("Rivka bat Levi")]).toEqual([
+      "AB",
+      "A",
+      "?",
+      "RL",
+    ]);
+    // the initials are for the eye; the button's name carries the person
+    expect(circles(segs.s3)[0]!.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
+    expect(labels(segs.s3)).toEqual(["Rivka Levi, reading Genesis 12:3"]);
+  });
+
+  // @ac 072/AC-004
+  it("stacks two circles and +N beside one verse, and keeps a follower as a count on whom they follow", async () => {
+    const { relay, segs } = await inRoom({ atStart: true });
+    relay.peer(ID, "6161", "Rivka Levi").send({ ch: "presence", body: place("Genesis 12:4") });
+    relay
+      .peer(ID, "7171", "Dan Mor")
+      .send({ ch: "presence", body: { type: "status", following: "6161", away: false, at: null } });
+    for (const [id, name] of [
+      ["8181", "Sara Katz"],
+      ["9191", "Yael Tal"],
+      ["1212", "Noa Hadar"],
+    ] as const)
+      relay.peer(ID, id, name).send({ ch: "presence", body: place("Genesis 12:4") });
+    await vi.waitFor(() => expect(segs.s4.querySelector("[data-more] > span")?.textContent).toBe("+2"));
+    expect(initials(segs.s4)).toEqual(["RL", "SK"]);
+    expect(segs.s4.querySelector('[data-circle="6161"] [data-followers]')?.textContent).toBe("+1");
+    expect(segs.s4.querySelector('[data-circle="7171"]')).toBeNull();
+  });
+
+  // @ac 072/AC-005
+  it("marks the leader and an away member on the large circles, and says so in their names", async () => {
+    const { relay, segs } = await inRoom({ atStart: true });
+    const leader = relay.peer(ID, "5151", "Leader");
+    leader.send({ ch: "presence", body: place("Genesis 12:3") });
+    const d = relay.peer(ID, "7171", "Dan Mor");
+    d.send({ ch: "presence", body: place("Genesis 12:4") });
+    d.send({ ch: "presence", body: { type: "status", following: null, away: true } });
+    await vi.waitFor(() => expect(labels(segs.s4)).toEqual(["Dan Mor, away, reading Genesis 12:4"]));
+    expect(circles(segs.s4)[0]!.hasAttribute("data-away")).toBe(true);
+    expect(inSlot(segs.s4, "inline-start")).toHaveLength(1);
+    expect(circles(segs.s4)[0]!.closest("[data-size]")?.getAttribute("data-size")).toBe("large");
+    await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(1));
+    expect(circles(segs.s3)[0]!.hasAttribute("data-leads")).toBe(true);
+    expect(circles(segs.s4)[0]!.hasAttribute("data-leads")).toBe(false);
+  });
+
+  // @ac 072/AC-006
+  it("starts a circle from where that person's circle was, and does not when the viewer prefers reduced motion", async () => {
+    // jsdom lays nothing out: each verse is given a place on the screen, and a circle has its verse's
+    const tops = new Map<Element, number>();
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const top = [...tops].find(([seg]) => seg.contains(this))?.[1] ?? 0;
+      return { left: 40, top, right: 64, bottom: top + 24, width: 24, height: 24, x: 40, y: top, toJSON: () => ({}) };
+    });
+    const animate = vi.fn();
+    (HTMLElement.prototype as unknown as { animate: unknown }).animate = animate;
+    let reduced = false;
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: reduced && q.includes("reduce") }));
+    teardown.push(() => {
+      rect.mockRestore();
+      delete (HTMLElement.prototype as unknown as { animate?: unknown }).animate;
+      vi.unstubAllGlobals();
+    });
+    const { relay, segs } = await inRoom({ atStart: true });
+    tops.set(segs.s3, 100).set(segs.s4, 140).set(segs.s7, 260);
+    // someone no earlier test drew: a circle seen a moment ago is where a move starts from
+    const b = relay.peer(ID, "3131", "Rivka Levi");
+    b.send({ ch: "presence", body: place("Genesis 12:3") });
+    await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(1));
+    // arriving is not a move
+    expect(animate).not.toHaveBeenCalled();
+    b.send({ ch: "presence", body: place("Genesis 12:7") });
+    await vi.waitFor(() => expect(circles(segs.s7)).toHaveLength(1));
+    expect(animate).toHaveBeenCalledTimes(1);
+    const [frames, timing] = animate.mock.calls[0] as [{ translate: string }[], { duration: number }];
+    expect(frames).toEqual([{ translate: "0px -160px" }, { translate: "0px 0px" }]);
+    expect(timing.duration).toBe(280);
+    expect(animate.mock.contexts[0]).toBe(circles(segs.s7)[0]);
+    expect(circles(segs.s7)[0]!.hasAttribute("data-glide")).toBe(true);
+
+    reduced = true;
+    b.send({ ch: "presence", body: place("Genesis 12:4") });
+    await vi.waitFor(() => expect(circles(segs.s4)).toHaveLength(1));
+    expect(animate).toHaveBeenCalledTimes(1);
+    expect(circles(segs.s4)[0]!.hasAttribute("data-glide")).toBe(false);
   });
 });

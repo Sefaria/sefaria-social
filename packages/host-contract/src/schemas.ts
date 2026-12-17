@@ -103,8 +103,11 @@ export const surfaceHostShapeSchema = z.object({
     state: z.object({ getSnapshot: fn, applySnapshot: fn, subscribe: fn, onLocalInput: fn }),
     commands: z.object({ current: fn, go: fn, href: fn, canonicalize: fn }),
     context: z.object({ get: fn, subscribe: fn }),
-    /** Since contract 1.3 (spec 068); an older reader lacks it (no decorations beside segments). */
-    segments: z.object({ layer: fn }).optional(),
+    /**
+     * Since contract 1.3 (spec 068); an older reader lacks it (no decorations beside segments). `slots` since 1.4 (spec 072): the
+     * slots the reader offers, as names (a later reader's new slot is a name social does not know yet, not an invalid host).
+     */
+    segments: z.object({ layer: fn, slots: z.array(z.string()).readonly().optional() }).optional(),
   }),
   viewer: z.object({ get: fn, subscribe: fn, identityToken: fn, requestSignIn: fn }),
   ui: z.object({

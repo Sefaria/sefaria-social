@@ -1195,6 +1195,28 @@
       "changed": []
     },
     {
+      "id": "HOST-011",
+      "area": "host",
+      "name": "SurfaceHost 1.4 pinned: a decoration slot at the start of a segment",
+      "description": "The pinned contract is SurfaceHost 1.4: a decoration layer may ask for the inline-start slot (where a segment's own text starts) as well as inline-end, and reader.segments.slots lists what the reader offers. The fake host and the harness offer both, with verses in both directions, and can build a 1.3 host.",
+      "status": "built",
+      "spec": "072",
+      "acs": [
+        "072/AC-001",
+        "072/AC-007"
+      ],
+      "surfaces": [
+        "host-integration"
+      ],
+      "depends_on": {},
+      "tests": [
+        "packages/host-contract/src/schemas.test.ts",
+        "packages/host-contract/src/fake-host.test.ts"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "IDENT-006",
       "area": "ident",
       "name": "Sefaria identity token verified on every API call",
@@ -1981,7 +2003,9 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-087.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-087.test.mjs"
+      ],
       "since": null,
       "changed": []
     },
@@ -3293,6 +3317,34 @@
       "depends_on": {},
       "tests": [
         "app/src/features/session/room-beside.test.tsx"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-080",
+      "area": "sess",
+      "name": "Circles at the start of the verse, with initials and each person's colour, gliding between verses",
+      "description": "On a reader that offers the slot at the start of the verse (SurfaceHost 1.4), each person in the room is a 24px round circle in their own colour with their initials, at the start of the verse they read: left of a left-to-right verse, right of a right-to-left one, clear of the text. Two per verse then +N; a circle glides to the next verse when its person reads on (no motion when reduced motion is asked for). On an older reader the small circles at the end of the verse remain.",
+      "status": "built",
+      "spec": "072",
+      "acs": [
+        "072/AC-002",
+        "072/AC-003",
+        "072/AC-004",
+        "072/AC-005",
+        "072/AC-006"
+      ],
+      "surfaces": [
+        "presence",
+        "host-integration",
+        "session"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/features/presence/places.test.ts",
+        "app/src/features/presence/SegmentPresence.test.tsx",
+        "e2e/segment-presence.spec.ts"
       ],
       "since": null,
       "changed": []

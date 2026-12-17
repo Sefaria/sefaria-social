@@ -47,10 +47,11 @@ body {
   inset-inline-end: 0;
 }
 
-/* Spec 068: the fake reader's verses, laid out as the reader does, with the 16px decorations slot after the text. */
+/* Spec 068: the fake reader's verses, laid out as the reader does, with the 16px decorations slot after the text.
+   Spec 072: and the 28px slot where each verse's own text starts (the left of an English verse, the right of a Hebrew one). */
 .harness-segments {
   max-width: 34rem;
-  padding-inline-end: 48px;
+  padding-inline: 48px;
   font-family: Georgia, serif;
 }
 .harness-segments [role="group"] {
@@ -59,7 +60,7 @@ body {
 .harness-segments [role="group"] p {
   margin: 0 0 0.5rem;
 }
-.harness-segments [data-decorations] {
+.harness-segments [data-decorations=""] {
   position: absolute;
   top: 0;
   inset-inline-end: -24px;
@@ -69,6 +70,24 @@ body {
   align-items: center;
   gap: 2px;
   overflow-x: clip;
+}
+.harness-segments [data-decorations="inline-start"] {
+  position: absolute;
+  top: 0;
+  left: -38px;
+  width: 28px;
+  padding-block-start: 1px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.harness-segments [role="group"]:has(> p[dir="rtl"]) [data-decorations="inline-start"] {
+  left: auto;
+  right: -38px;
+  direction: rtl;
+}
+.harness-segments [role="group"] p {
+  line-height: 26px;
 }
 .harness-segments [data-decorations]:empty {
   display: none;

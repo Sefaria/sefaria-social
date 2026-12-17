@@ -8,6 +8,7 @@ export type {
   SegmentDecorations,
   SegmentLayer,
   SegmentLayerOptions,
+  SegmentSlot,
   AsideId,
   AsideState,
   ApplyContext,
