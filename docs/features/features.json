@@ -263,6 +263,27 @@
       "changed": []
     },
     {
+      "id": "API-084",
+      "area": "api",
+      "name": "A recorded session becomes a shiur that its recorder finds on their profile, shares by link, and anyone replays",
+      "description": "PATCH /api/v1/shiurim/{shiurId} (owner only, else 404: title and visibility) and the public GET /api/v1/profiles/{profileId}/shiurim (public shiurim only, newest first).",
+      "status": "built",
+      "spec": "078",
+      "acs": [
+        "078/AC-002",
+        "078/AC-003"
+      ],
+      "surfaces": [
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/api.shiurim-from-recordings.int.test.ts"
+      ],
+      "since": "2026-12-14",
+      "changed": []
+    },
+    {
       "id": "FEED-015",
       "area": "feed",
       "name": "Feed API: live, scheduled and recent for the viewer",
@@ -1981,7 +2002,9 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-087.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-087.test.mjs"
+      ],
       "since": null,
       "changed": []
     },
@@ -3613,6 +3636,34 @@
         "app/src/features/profile/beside-text.test.tsx"
       ],
       "since": null,
+      "changed": []
+    },
+    {
+      "id": "SHIUR-014",
+      "area": "shiur",
+      "name": "A recorded session becomes a shiur that its recorder finds on their profile, shares by link, and anyone replays",
+      "description": "Finishing a recording makes an unlisted shiur owned by its recorder, titled with the room. A profile lists the person's public shiurim; the owner's own page lists all of theirs with a choice of who can see each (Only me, Anyone with the link, Public on my profile). The shiur and recording pages offer Share. Anyone with the link, signed in or not, replays it in the reader in step with the video.",
+      "status": "built",
+      "spec": "078",
+      "acs": [
+        "078/AC-001",
+        "078/AC-004",
+        "078/AC-005",
+        "078/AC-006",
+        "078/AC-007"
+      ],
+      "surfaces": [
+        "profile",
+        "shiur",
+        "recording"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/api.shiurim-from-recordings.int.test.ts",
+        "app/src/surface/shiurim-profile.test.tsx",
+        "e2e/recorded-shiur.spec.ts"
+      ],
+      "since": "2026-12-14",
       "changed": []
     }
   ]

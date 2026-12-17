@@ -1,0 +1,35 @@
+- id: T-001
+  title: A finished recording makes its shiur; profiles list shiurim; Share on the shiur and recording pages
+  acs: [AC-001, AC-002, AC-003, AC-004, AC-005, AC-006, AC-007]
+  files:
+    - "app/src/server/services/shiurim.ts"
+    - "app/src/server/services/recordings.ts"
+    - "app/src/server/api/contracts.ts"
+    - "app/src/server/http/public-routes.ts"
+    - "app/src/routes/api/v1/shiurim.$shiurId.ts"
+    - "app/src/routes/api/v1/profiles.$profileId.shiurim.ts"
+    - "app/src/routeTree.gen.ts"
+    - "packages/api-client/**"
+    - "app/src/api.shiurim-from-recordings.int.test.ts"
+    - "app/src/api.recordings.int.test.ts"
+    - "app/src/api.shiurim.int.test.ts"
+    - "app/src/api.contract.test.ts"
+    - "app/src/api.routes.int.test.ts"
+    - "app/src/features/api/social-api.ts"
+    - "app/src/features/profile/**"
+    - "app/src/features/shiur/**"
+    - "app/src/features/replay/RecordingPage.tsx"
+    - "app/src/features/replay/replay.module.css"
+    - "app/src/features/shell/strings.ts"
+    - "app/src/surface/shiurim-profile.test.tsx"
+    - "e2e/recorded-shiur.spec.ts"
+    - "docs/features/**"
+  depends_on: []
+  parallel: false
+  verify:
+    [
+      "npm run typecheck",
+      "npx vitest run --project integration app/src/api.shiurim-from-recordings.int.test.ts",
+      "npm test -- shiurim-profile",
+    ]
+  completes: [SHIUR-014, API-084]

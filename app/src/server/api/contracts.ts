@@ -1485,6 +1485,34 @@ export const getShiur = defineEndpoint({
   responses: { 200: { description: "The shiur.", schema: Shiur } },
 });
 
+export const ShiurChange = z
+  .strictObject({ title: z.string().trim().min(1).max(200).optional(), visibility: ShiurVisibility.optional() })
+  .refine((v) => v.title !== undefined || v.visibility !== undefined, "title or visibility");
+
+export const updateShiur = defineEndpoint({
+  operationId: "updateShiur",
+  method: "PATCH",
+  path: "/api/v1/shiurim/{shiurId}",
+  summary: "Rename a shiur or change who sees it (spec 078): its owner only; anyone else or an unknown shiur: 404.",
+  tags: ["shiurim"],
+  params: ShiurParams,
+  body: ShiurChange,
+  errors: [404],
+  responses: { 200: { description: "The shiur.", schema: Shiur } },
+});
+
+export const listProfileShiurim = defineEndpoint({
+  operationId: "listProfileShiurim",
+  method: "GET",
+  path: "/api/v1/profiles/{profileId}/shiurim",
+  summary: "A person's public shiurim, newest first, for anyone (spec 078). Unlisted and private ones never appear.",
+  tags: ["shiurim"],
+  access: "public",
+  params: ProfileParams,
+  errors: [404],
+  responses: { 200: { description: "The public shiurim.", schema: z.object({ shiurim: z.array(Shiur) }) } },
+});
+
 export const pinShiurAsset = defineEndpoint({
   operationId: "pinShiurAsset",
   method: "POST",
@@ -1583,6 +1611,8 @@ export const ENDPOINTS = [
   listMyShiurim,
   createShiur,
   getShiur,
+  updateShiur,
+  listProfileShiurim,
   pinShiurAsset,
   unpinShiurAsset,
 ] as const;

@@ -2,7 +2,7 @@
 // recordings and its Claude assets, each asset pinned at the version it was given with, so a recording replays with that
 // version after the author saves a newer one. `teacher_user_id` is the owner (decision 0015 point 2). Unlisted (the default)
 // and public shiurim open for anyone with the link; private ones only in their owner's list.
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Identity } from "../auth/identity";
 import { getDb, type Db } from "../db/client";
 import { assetVersions, assets, profiles, sessionRecordings, shiurAssets, shiurim, userDisplay } from "../db/schema";
@@ -126,6 +126,75 @@ export async function listMyShiurim(identity: Identity, db: Db = getDb()): Promi
     .where(eq(shiurim.teacherUserId, identity.userId))
     .orderBy(desc(shiurim.createdAt))
     .limit(200);
+  const out: ShiurDto[] = [];
+  for (const s of rows) out.push(await shiurDto(db, s));
+  return { shiurim: out };
+}
+
+/**
+ * Spec 078 AC-001: each of these recordings that is ready and in no shiur gets one of its own, owned by its recorder, titled with
+ * the recording's title (the room's), unlisted. Called inside the transaction that makes the recordings ready; the rows are
+ * locked, so a recording never makes two shiurim.
+ */
+export async function shiurForFinishedRecordings(tx: Executor, recordingIds: readonly string[]): Promise<void> {
+  if (recordingIds.length === 0) return;
+  const rows = await tx
+    .select({ id: sessionRecordings.id, ownerUserId: sessionRecordings.ownerUserId, title: sessionRecordings.title })
+    .from(sessionRecordings)
+    .where(
+      and(
+        inArray(sessionRecordings.id, [...recordingIds]),
+        eq(sessionRecordings.status, "ready"),
+        isNull(sessionRecordings.shiurId),
+      ),
+    )
+    .for("update");
+  for (const r of rows) {
+    const [s] = await tx
+      .insert(shiurim)
+      .values({
+        teacherUserId: r.ownerUserId,
+        title: (r.title ?? "").trim().slice(0, 200) || "Recorded session",
+        visibility: "unlisted",
+      })
+      .returning({ id: shiurim.id });
+    await tx.update(sessionRecordings).set({ shiurId: s!.id }).where(eq(sessionRecordings.id, r.id));
+  }
+}
+
+/** Spec 078 AC-002: the owner renames the shiur or changes who sees it; anyone else, or an unknown shiur, is 404. */
+export async function updateShiur(
+  identity: Identity,
+  shiurId: string,
+  change: { title?: string; visibility?: Visibility },
+  db: Db = getDb(),
+): Promise<ShiurDto> {
+  return db.transaction(async (tx) => {
+    await ownShiur(tx, identity, shiurId);
+    const [s] = await tx
+      .update(shiurim)
+      .set({
+        ...(change.title !== undefined ? { title: change.title } : {}),
+        ...(change.visibility !== undefined ? { visibility: change.visibility } : {}),
+        updatedAt: sql`now()`,
+      })
+      .where(eq(shiurim.id, shiurId))
+      .returning();
+    return shiurDto(tx, s!);
+  });
+}
+
+/** Spec 078 AC-003: a profile's public shiurim, newest first, for anyone; unlisted and private ones never. */
+export async function publicShiurimOf(profileId: string, db: Db = getDb()): Promise<{ shiurim: ShiurDto[] }> {
+  const [p] = await db.select({ userId: profiles.userId }).from(profiles).where(eq(profiles.id, profileId));
+  if (!p) throw new ApiError(404, "profile.not_found");
+  if (p.userId === null) return { shiurim: [] };
+  const rows = await db
+    .select()
+    .from(shiurim)
+    .where(and(eq(shiurim.teacherUserId, p.userId), eq(shiurim.visibility, "public")))
+    .orderBy(desc(shiurim.createdAt), desc(shiurim.id))
+    .limit(100);
   const out: ShiurDto[] = [];
   for (const s of rows) out.push(await shiurDto(db, s));
   return { shiurim: out };

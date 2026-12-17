@@ -76,6 +76,12 @@ export interface SocialApi {
   publishAsset(assetId: string, on: boolean): Promise<void>;
   /** An unlisted or public shiur with its recordings and pinned assets (spec 063); public. */
   shiur(shiurId: string): Promise<Shiur>;
+  /** Spec 078: the viewer's own shiurim (every visibility), newest first. */
+  myShiurim?(): Promise<Shiur[]>;
+  /** Spec 078: a person's public shiurim; public. */
+  profileShiurim?(profileId: string): Promise<Shiur[]>;
+  /** Spec 078: rename the viewer's shiur or change who sees it. */
+  updateShiur?(shiurId: string, change: { title?: string; visibility?: Shiur["visibility"] }): Promise<Shiur>;
 }
 
 /** Claude assets and shiurim (specs 060–063). */
@@ -198,6 +204,15 @@ export function createSocialApi(host: SurfaceHost): SocialApi {
     },
     async shiur(shiurId) {
       return unwrap(await open.GET("/api/v1/shiurim/{shiurId}", { params: { path: { shiurId } } }));
+    },
+    async myShiurim() {
+      return unwrap(await c.GET("/api/v1/shiurim")).shiurim;
+    },
+    async profileShiurim(profileId) {
+      return unwrap(await open.GET("/api/v1/profiles/{profileId}/shiurim", { params: { path: { profileId } } })).shiurim;
+    },
+    async updateShiur(shiurId, change) {
+      return unwrap(await c.PATCH("/api/v1/shiurim/{shiurId}", { params: { path: { shiurId } }, body: change }));
     },
   };
 }

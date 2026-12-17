@@ -14,6 +14,7 @@ import { Avatar } from "~/ui/Avatar";
 import kit from "~/ui/kit.module.css";
 import { OwnAssets, ProfileAssets } from "./ClaudeAssets";
 import { FollowButton } from "./FollowButton";
+import { Shiurim } from "./Shiurim";
 import styles from "./profile.module.css";
 
 type State = { kind: "loading" } | { kind: "ready"; data: ProfileWithPosts } | { kind: "missing" } | { kind: "error" };
@@ -152,6 +153,7 @@ export function ProfilePage({ profileId }: { profileId: string }) {
           </ul>
         )}
       </section>
+      {profile.kind === "person" ? <Shiurim profileId={profile.id} isOwn={profile.isOwn} /> : null}
       {profile.kind === "person" ? <ProfileAssets profileId={profile.id} /> : null}
       {profile.isOwn ? <OwnAssets /> : null}
     </main>

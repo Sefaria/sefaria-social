@@ -20,6 +20,8 @@ import { ensureAssetWorker, kickAssetWorker } from "../jobs/process-asset";
 import { membership } from "./rooms";
 import { upsertDisplay } from "./users";
 import { sweepOrphanAssets } from "./claude-assets";
+import { ensurePersonProfile } from "./person-profile";
+import { shiurForFinishedRecordings } from "./shiurim";
 
 /** One media chunk (the recorder's 5-second timeslice) at most. */
 export const MAX_MEDIA_CHUNK_BYTES = 4 * 1024 * 1024;
@@ -162,7 +164,12 @@ export async function finaliseStale(scope: { roomId: string } | { recordingId: s
         processAfter: sql`now()`,
       })
       .where(where)
-      .returning({ roomId: sessionRecordings.roomId });
+      .returning({ id: sessionRecordings.id, roomId: sessionRecordings.roomId });
+    // Spec 078 AC-001: a recording finalised for its recorder still becomes a shiur.
+    await shiurForFinishedRecordings(
+      tx,
+      ready.map((r) => r.id),
+    );
     return [...empty, ...ready].map((r) => r.roomId);
   });
   await Promise.all([...new Set(stopped)].map((roomId) => setRoomRecording(roomId, false)));
@@ -302,6 +309,9 @@ export async function finishRecording(
         processAfter: sql`now()`,
       })
       .where(eq(sessionRecordings.id, recordingId));
+    // Spec 078 AC-001: the finished recording becomes a shiur its recorder owns (unless it is in one already).
+    await ensurePersonProfile(tx, identity);
+    await shiurForFinishedRecordings(tx, [recordingId]);
     return row.roomId;
   });
   await setRoomRecording(roomId, false);
