@@ -1981,9 +1981,32 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-087.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-087.test.mjs"
+      ],
       "since": null,
       "changed": []
+    },
+    {
+      "id": "OPS-099",
+      "area": "ops",
+      "name": "Writing to the data branch gives up on a remote that does not answer, instead of waiting forever",
+      "description": "Every git command of a write to factory-data has a time limit and the write has a total; a timeout is retried and reported as a timeout. A retry never appends a metrics line or commits a file the branch already holds.",
+      "status": "built",
+      "spec": "089",
+      "acs": [
+        "089/AC-001",
+        "089/AC-002",
+        "089/AC-003",
+        "089/AC-004",
+        "089/AC-005",
+        "089/AC-006"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": ["factory/test/acceptance-089.test.mjs"],
+      "since": null,
+      "changed": [{ "spec": "089", "date": "2026-12-16" }]
     },
     {
       "id": "ROOM-001",
