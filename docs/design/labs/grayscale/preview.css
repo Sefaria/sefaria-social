@@ -1,0 +1,48 @@
+[data-social-root][lang] {
+  --labs-day-page: #fff;
+  --labs-day-surface: #fff;
+  --labs-day-sunken: #f5f5f5;
+  --labs-day-line: #ddd;
+  --labs-day-line-strong: #777;
+  --labs-day-ink: #111;
+  --labs-day-muted: #555;
+  --labs-day-brand: #000;
+  --labs-day-brand-hover: #333;
+  --labs-day-highlight: #e6e6e6;
+  --labs-day-gold: #444;
+  --labs-day-sun: #000;
+  --labs-day-live: #222;
+  --labs-day-spark: #444;
+  --labs-day-danger: #222;
+  --labs-night-page: #000;
+  --labs-night-surface: #111;
+  --labs-night-sunken: #1c1c1c;
+  --labs-night-line: #393939;
+  --labs-night-line-strong: #888;
+  --labs-night-ink: #fff;
+  --labs-night-muted: #bbb;
+  --labs-night-brand: #fff;
+  --labs-night-brand-hover: #ddd;
+  --labs-night-highlight: #333;
+  --labs-night-gold: #ddd;
+  --labs-night-sun: #fff;
+  --labs-night-live: #eee;
+  --labs-night-spark: #ddd;
+  --labs-night-danger: #eee;
+  --labs-on-sun: light-dark(#fff, #000);
+  --sefaria-font-ui-en: "Roboto", "Heebo", sans-serif;
+  --sefaria-font-ui-he: "Heebo", "Roboto", sans-serif;
+  --sefaria-font-text-en: "Adobe Garamond Pro", "Taamey Frank CLM", Georgia, serif;
+  --sefaria-font-text-he: "Taamey Frank CLM", "Adobe Garamond Pro", serif;
+  --labs-font-serif: var(--sefaria-font-text-en);
+  --labs-font-mono: var(--sefaria-font-ui-en);
+}
+
+[data-social-root][lang]:lang(he) {
+  --labs-font-serif: var(--sefaria-font-text-he);
+  --labs-font-mono: var(--sefaria-font-ui-he);
+}
+
+[data-social-root] [data-avatar] {
+  --avatar-ring: var(--sefaria-color-text-muted);
+}
