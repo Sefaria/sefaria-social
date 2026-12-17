@@ -122,6 +122,9 @@ export function CallWindow({
 
   const onPointerDown = (kind: "move" | "resize") => (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
+    // No text selection and no native drag from the press: a press on selected text (say, the handle's own label after a drag
+    // elsewhere selected it) would otherwise start the browser's drag of that text, which cancels this gesture.
+    e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
     gesture.current = { kind, x: e.clientX, y: e.clientY, width: dims.width };
     setDrag({ dx: 0, dy: 0 });

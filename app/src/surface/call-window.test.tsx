@@ -115,6 +115,22 @@ const windowCss = () => readFileSync(path.join(process.cwd(), "app/src/features/
 const tiles = () => document.querySelectorAll("[data-call-window] [data-participant]").length;
 const more = () => document.querySelector("[data-more-participants]")?.textContent ?? null;
 
+describe("the call window's handle and text selection", () => {
+  // @feature SESS-060 Floating call window: place, move, resize
+  // @ac 035/AC-004
+  it("starts no text selection or native drag from the handle, so a press on selected text still moves the window", async () => {
+    await inCall();
+    const handle = document.querySelector('[data-action="call-window-handle"]')!;
+    const down = new MouseEvent("pointerdown", { button: 0, bubbles: true, cancelable: true });
+    await act(async () => {
+      handle.dispatchEvent(down);
+    });
+    expect(down.defaultPrevented, "the press's default (selection, the browser's drag) is prevented").toBe(true);
+    const rule = windowCss().match(/\.handle \{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toMatch(/user-select:\s*none/);
+  });
+});
+
 describe("the call window while the room is recorded (spec 041)", () => {
   // @feature SESS-064 Record a room's session (state and call media) in the owner's browser
   // @ac 041/AC-006

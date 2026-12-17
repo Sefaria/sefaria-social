@@ -44,6 +44,12 @@ export const ScreenIcon = () =>
     </>,
   );
 
+/** Four corners pointing out: make bigger (spec 074). */
+export const EnlargeIcon = () => svg(<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />);
+
+/** Four corners pointing in: make smaller again. */
+export const ShrinkIcon = () => svg(<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />);
+
 export const LeaveIcon = () => svg(<path d="M4 15c4-4 12-4 16 0l-2 3-3-1v-2a10 10 0 0 0-6 0v2l-3 1z" />);
 
 /** Up to two initials from a display name ("Avi Owner" → "AO", "רבקה" → "ר"). */

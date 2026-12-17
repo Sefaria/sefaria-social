@@ -1981,7 +1981,9 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-087.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-087.test.mjs"
+      ],
       "since": null,
       "changed": []
     },
@@ -3295,6 +3297,33 @@
         "app/src/features/session/room-beside.test.tsx"
       ],
       "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-081",
+      "area": "sess",
+      "name": "Anyone in a call can enlarge a shared screen to fill the window or the whole screen",
+      "description": "A screen tile in a call has an Enlarge button (for the sharer too); it opens a modal dialog filling the window with the share kept whole, Back to the call, Full screen (the browser's fullscreen, where allowed) and the call's controls. Escape or Back returns focus to the tile; the dialog closes and announces when the share stops, and keeps the sharer's video received while the window is folded. Screen shares are not recorded (spec 041 composites cameras only).",
+      "status": "built",
+      "spec": "074",
+      "acs": [
+        "074/AC-001",
+        "074/AC-002",
+        "074/AC-003",
+        "074/AC-004",
+        "074/AC-005",
+        "074/AC-006",
+        "074/AC-007"
+      ],
+      "surfaces": [
+        "call"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/surface/screen-stage.test.tsx",
+        "e2e/screen-share.spec.ts"
+      ],
+      "since": "2026-12-13",
       "changed": []
     },
     {
