@@ -17,7 +17,13 @@ The commands are `npm run factory -- <command>`; `npm run factory -- help` lists
    the `guard-paths` hook then allows edits only inside that task's file globs. Commits carry trailers:
    `--trailer "Spec: NNN" --trailer "Task: T-xxx"`.
 6. **Verify** (`/verify`): commands and real output in the PR body, ending in `VERDICT: PASS`.
-7. **CI**, then a human approves the merge.
+7. **Independent review** (`npm run factory -- review run --base origin/<base>`): the builder's last act before the PR. The
+   local Codex CLI, a different model from the builder, reads the diff under the base's `REVIEW.md` with writes denied; its
+   evidence block goes in the PR body. A CRITICAL or HIGH finding is blocking: the builder fixes it and reviews again (at
+   most three blocking reviews in a row) or answers it in the PR body. `review check` right before the PR catches a review
+   of an older commit. A blocking and unanswered, stale or not-run review means the PR is opened as a draft that says so.
+   `factory doctor` fails if the build-task skill loses this step (`build-review-step`). Details: `factory/README.md`.
+8. **CI**, then a human approves the merge.
 
 A change to an agreed spec is its own PR: edit, human review, re-approve, recompile. Because approval is by hash, any edit to
 `spec.md` or `acceptance.feature` makes the approval and the work order stop matching.

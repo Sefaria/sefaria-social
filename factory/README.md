@@ -31,7 +31,29 @@ Agent lanes (F2; how to operate them: `docs/runbooks/agent-lanes.md`):
 | `retro.mjs`           | `retro --metrics <dir>`             | the weekly retro's numbers                                                 |
 | `quality-score.mjs`   | `quality-score [--check]`           | generates `docs/QUALITY_SCORE.md`                                          |
 | `holdout.mjs`         | `holdout validate\|score\|issues`   | holdout scenario format, satisfaction score, redacted issue bodies         |
-| `prompts/`            |                                     | holdout evaluator and judge prompts                                        |
+| `review.mjs`          | `review run --base <ref>`           | the builder's last act: Codex reviews base..HEAD, evidence for the PR body |
+| `prompts/`            |                                     | holdout evaluator and judge prompts; the Codex review prompt               |
 | `surface-map.yaml`    |                                     | path → QA surface                                                          |
 | `quarantine.yaml`     |                                     | flaky tests: reason, issue, expiry                                         |
 | `test/acceptance-08x` | `npm run test:factory`              | acceptance tests of specs 080–086 (CLI only, so prove-red can run them)    |
+
+## Independent review (`review run`)
+
+Spec 088. After `/verify` passes, the building agent runs `npm run factory -- review run --base origin/<base>` before it opens
+the pull request. The command has the local Codex CLI (a different model from the builder) review `base...HEAD` and prints an
+evidence block for the pull request body (`--out <file>` also writes it).
+
+- The rules are `REVIEW.md` as it is on the base (`git show <base>:REVIEW.md`), so a change cannot weaken its own review.
+- The invocation, checked against codex-cli 0.172.0: `codex exec -s read-only --ephemeral -o <file> -`, prompt on stdin
+  (`prompts/codex-review.md`). `codex review --base` is not used: it refuses custom instructions together with `--base`.
+- Sign-in is checked first with `codex login status`.
+- Results: `PASSED` (exit 0); `BLOCKING` when the counts or a finding name a CRITICAL or HIGH (exit 1); `NOT RUN` with a reason
+  and a fix (exit 1) when Codex is not installed, not signed in, fails, runs past `--timeout-ms` (default 20 minutes) or leaves
+  out the `SEVERITY-COUNTS:` line. Not run is never a pass. `codex --version` and `codex login status` get 30 seconds each.
+- Every review is recorded in `.factory/review.json` (not committed), under the active task (`.factory/active.json`) or, with
+  no active task, the branch. `review check` reads the latest one: `STALE` (exit 1) when HEAD is no longer the commit it read,
+  otherwise that review's result. Run it right before opening the pull request. Both files are validated on every read; a
+  malformed state is an error (`review: FAIL`, with the fix), never an empty state and never a pass.
+- After three blocking reviews of one task in a row, `review run` prints `LIMIT REACHED` with the third review's findings and
+  does not call Codex again (exit 1). A pass resets the count; a review that did not run neither counts nor resets.
+- Tests put a fake `codex` on `PATH` (written by `test/acceptance-088.test.mjs`); no test calls the real one.
