@@ -1,7 +1,8 @@
 - id: T-001
-  title: Email invitations through the Sefaria lookup and the email provider
+  title: Email invitations through Sefaria, which tells Social of an account or sends the email itself
   acs: [AC-001, AC-002, AC-003, AC-004, AC-005]
   files:
+    - "app/src/server/services/sefaria-internal.ts"
     - "app/src/server/services/sefaria-lookup.ts"
     - "app/src/server/services/mailer.ts"
     - "app/src/server/services/invites.ts"
@@ -25,6 +26,10 @@
     - "docker-compose.yaml"
     - "docs/runbooks/server.md"
     - "docs/runbooks/setup-checklist.md"
+    - "docs/decisions/0015-email-sent-by-sefaria.md"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+    - "docs/features/tools/2026-11-29-room-056-email-via-sefaria.mjs"
   depends_on: []
   parallel: false
   completes: [ROOM-056]
