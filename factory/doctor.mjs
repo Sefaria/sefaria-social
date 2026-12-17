@@ -28,6 +28,7 @@ import { RULES as TEST_HEALTH } from "./test-health.mjs";
 import { RULES as RETRO } from "./retro.mjs";
 import { RULES as QUALITY } from "./quality-score.mjs";
 import { RULES as HOLDOUT } from "./holdout.mjs";
+import { RULES as REVIEW } from "./review.mjs";
 import { listSpecs, loadFeatures, loadSpec } from "./lib/spec.mjs";
 import { RULES as GUARD_PATHS } from "../.claude/hooks/guard-paths.mjs";
 import { RULES as STOP_VERIFY } from "../.claude/hooks/stop-verify.mjs";
@@ -48,6 +49,7 @@ export const RULES = [
   "surface-map",
   "owners",
   "approval-workflow",
+  "build-review-step",
 ];
 
 export const CLAUDE_MD_MAX = 150;
@@ -71,6 +73,7 @@ export function allGuards() {
     ...ns("retro", RETRO),
     ...ns("quality-score", QUALITY),
     ...ns("holdout", HOLDOUT),
+    ...ns("review", REVIEW),
     ...ns("doctor", RULES),
     ...ns("hook/guard-paths", GUARD_PATHS),
     ...ns("hook/stop-verify", STOP_VERIFY),
@@ -500,6 +503,39 @@ export function checkApprovalWorkflow(root) {
   return problems;
 }
 
+const BUILD_SKILL = ".claude/skills/build-task/SKILL.md";
+
+/**
+ * Spec 088: the build-task skill runs the independent review after /verify and before the pull request, and says that a
+ * blocking, stale or not-run review makes the pull request a draft. The skill is the only place that step lives, so an
+ * edit that drops or moves it would end the review without anything turning red.
+ */
+export function checkBuildReview(root) {
+  const text = readText(root, BUILD_SKILL)?.replace(/\r\n/g, "\n");
+  if (text == null) return [`${BUILD_SKILL} is missing, so no build runs the independent review`];
+  const section = text.split(/^## Steps[ \t]*$/m)[1]?.split(/^## /m)[0] ?? "";
+  const steps = section.split(/\n(?=\d+\. )/).filter((s) => /^\s*\d+\. /.test(s));
+  const first = (re) => steps.findIndex((s) => re.test(s));
+  const review = first(/factory -- review run\b/);
+  const verify = first(/(^|[^\w-])\/verify\b/);
+  const pr = first(/\bopen\w* (the|a) (draft )?(PR|pull request)\b/i);
+  const problems = [];
+  if (review === -1)
+    problems.push(`${BUILD_SKILL} has no step that runs \`npm run factory -- review run\`, so no build is reviewed`);
+  else {
+    if (verify === -1 || review <= verify)
+      problems.push(`${BUILD_SKILL}: the review step must come after the step that runs /verify`);
+    if (pr === -1 || review >= pr)
+      problems.push(`${BUILD_SKILL}: the review step must come before the step that opens the pull request`);
+  }
+  const paragraphs = text.split(/\n[ \t]*\n|\n(?=\d+\. )/);
+  if (!paragraphs.some((p) => [/\bblocking\b/i, /\bstale\b/i, /\bnot[ -]run\b/i, /\bdraft\b/i].every((re) => re.test(p))))
+    problems.push(
+      `${BUILD_SKILL} does not say that a blocking, stale or not-run review makes the pull request a draft (one rule or step must name all four words)`,
+    );
+  return problems;
+}
+
 export function runChecks(root) {
   return [
     ["hooks-registered", checkHooks(root)],
@@ -517,6 +553,7 @@ export function runChecks(root) {
     ["surface-map", checkSurfaceMap(root)],
     ["owners", checkOwners(root)],
     ["approval-workflow", checkApprovalWorkflow(root)],
+    ["build-review-step", checkBuildReview(root)],
   ];
 }
 

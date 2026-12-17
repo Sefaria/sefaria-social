@@ -100,6 +100,36 @@ const reviewCalls = (root) => calls(root).filter((c) => c.argv[0] === "exec");
 const run = (root, o = {}, extra = []) => cli(root, ["review", "run", "--base", "main", ...extra], envFor(root, o));
 const check = (root) => cli(root, ["review", "check"], envFor(root));
 
+const BUILD_SKILL = ".claude/skills/build-task/SKILL.md";
+const VERIFY_STEP = "Run `/verify`. No PR on FAIL.";
+const REVIEW_STEP = "Commit, then run `npm run factory -- review run --base origin/<base> --out .factory/review.md`.";
+const PR_STEP = "Open the PR against the milestone branch.";
+const DRAFT_RULE =
+  "If the latest review is blocking and unanswered, stale, not run or at the limit of three, the pull request is a draft.";
+/** A build-task skill with the review step in its place; each AC-008 fault is one edit of it. */
+const GOOD_SKILL = [
+  "---",
+  "name: build-task",
+  "description: Builds one task. Use when a work order exists. Do not use without one.",
+  "---",
+  "",
+  "# Build one task",
+  "",
+  "**Critical rules**",
+  "",
+  "1. Test first.",
+  `2. ${DRAFT_RULE}`,
+  "",
+  "## Steps",
+  "",
+  "1. Read the work order.",
+  `2. ${VERIFY_STEP}`,
+  `3. ${REVIEW_STEP}`,
+  `4. ${PR_STEP}`,
+  "5. Deactivate.",
+  "",
+].join("\n");
+
 describe("spec 088: a Codex review before the pull request", () => {
   // @ac 088/AC-001
   it("AC-001 Codex is called once to review the change from the base to the head commit, with file writes denied", () => {
@@ -194,6 +224,36 @@ describe("spec 088: a Codex review before the pull request", () => {
     expect(r.out).toContain(head);
     expect(r.out).toContain(later);
     expect(r.code).toBe(1);
+  });
+
+  // @ac 088/AC-008
+  it("AC-008 doctor fails, naming the build-task skill and the missing rule, when the skill loses the review step", () => {
+    const doctor = (skill) => {
+      const root = makeRepo();
+      write(root, { [BUILD_SKILL]: skill });
+      return cli(root, ["doctor", "--skip-tests"]);
+    };
+    const about = (r) => r.out.split("\n").filter((l) => l.includes(BUILD_SKILL) && l.includes("review"));
+    const swap = (a, b) => GOOD_SKILL.replace(a, "@@").replace(b, a).replace("@@", b);
+
+    expect(GOOD_SKILL).toContain(REVIEW_STEP);
+    expect(about(doctor(GOOD_SKILL))).toEqual([]);
+    expect(doctor(GOOD_SKILL).out).toContain("ok build-review-step");
+
+    const faults = [
+      GOOD_SKILL.replace(REVIEW_STEP, "Tidy the branch."),
+      swap(VERIFY_STEP, REVIEW_STEP),
+      swap(REVIEW_STEP, PR_STEP),
+      GOOD_SKILL.replace(DRAFT_RULE, "Be careful with the pull request."),
+    ].map(doctor);
+    expect(faults.map((r) => r.code)).toEqual([1, 1, 1, 1]);
+    expect(faults.map((r) => about(r).join("\n"))).toEqual([
+      expect.stringContaining("has no step that runs `npm run factory -- review run`"),
+      expect.stringContaining("the review step must come after the step that runs /verify"),
+      expect.stringContaining("the review step must come before the step that opens the pull request"),
+      expect.stringContaining("does not say that a blocking, stale or not-run review makes the pull request a draft"),
+    ]);
+    expect(faults.map((r) => r.out.includes("x [build-review-step]"))).toEqual([true, true, true, true]);
   });
 
   // @ac 088/AC-007
