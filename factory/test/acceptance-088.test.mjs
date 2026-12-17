@@ -5,7 +5,7 @@
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { cli, commit, exists, git, humanEnv, makeRepo } from "./helpers.mjs";
+import { cli, commit, exists, git, humanEnv, makeRepo, write } from "./helpers.mjs";
 
 const REVIEW_MD = [
   "# Review rules",
@@ -30,7 +30,7 @@ const finding = (severity, where, text) => `[${severity}] ${where} — ${text}`;
 /**
  * A stand-in for the Codex CLI: records how it was called and answers as the environment tells it to.
  *   FAKE_CODEX_LOG     file to append one JSON line per call to: { argv, stdin }
- *   FAKE_CODEX_MODE    ok (default) | signed-out | fail | slow
+ *   FAKE_CODEX_MODE    ok (default) | signed-out | slow-login | fail | slow
  *   FAKE_CODEX_OUTPUT  the review text `exec` writes as its last message (mode ok)
  */
 const FAKE_CODEX = `#!/usr/bin/env node
@@ -44,7 +44,8 @@ else if (argv[0] === "login" && argv[1] === "status") {
   if (mode === "signed-out") {
     console.error("Not logged in");
     process.exitCode = 1;
-  } else console.log("Logged in using ChatGPT");
+  } else if (mode === "slow-login") setTimeout(() => {}, 60000);
+  else console.log("Logged in using ChatGPT");
 } else if (argv[0] === "exec") {
   log(readFileSync(0, "utf8"));
   console.error("model: fake-model-1");
@@ -81,7 +82,7 @@ function envFor(root, { installed = true, mode, output } = {}) {
   const tools = path.join(root, ".factory/tools");
   mkdirSync(bin, { recursive: true });
   mkdirSync(tools, { recursive: true });
-  symlinkSync(process.execPath, path.join(tools, "node"));
+  if (!exists(root, ".factory/tools/node")) symlinkSync(process.execPath, path.join(tools, "node"));
   if (installed) writeFileSync(path.join(bin, "codex"), FAKE_CODEX, { mode: 0o755 });
   return humanEnv({
     PATH: [...(installed ? [bin] : []), tools, "/usr/bin", "/bin"].join(path.delimiter),
@@ -97,6 +98,37 @@ const calls = (root) =>
     : [];
 const reviewCalls = (root) => calls(root).filter((c) => c.argv[0] === "exec");
 const run = (root, o = {}, extra = []) => cli(root, ["review", "run", "--base", "main", ...extra], envFor(root, o));
+const check = (root) => cli(root, ["review", "check"], envFor(root));
+
+const BUILD_SKILL = ".claude/skills/build-task/SKILL.md";
+const VERIFY_STEP = "Run `/verify`. No PR on FAIL.";
+const REVIEW_STEP = "Commit, then run `npm run factory -- review run --base origin/<base> --out .factory/review.md`.";
+const PR_STEP = "Open the PR against the milestone branch.";
+const DRAFT_RULE =
+  "If the latest review is blocking and unanswered, stale, not run or at the limit of three, the pull request is a draft.";
+/** A build-task skill with the review step in its place; each AC-008 fault is one edit of it. */
+const GOOD_SKILL = [
+  "---",
+  "name: build-task",
+  "description: Builds one task. Use when a work order exists. Do not use without one.",
+  "---",
+  "",
+  "# Build one task",
+  "",
+  "**Critical rules**",
+  "",
+  "1. Test first.",
+  `2. ${DRAFT_RULE}`,
+  "",
+  "## Steps",
+  "",
+  "1. Read the work order.",
+  `2. ${VERIFY_STEP}`,
+  `3. ${REVIEW_STEP}`,
+  `4. ${PR_STEP}`,
+  "5. Deactivate.",
+  "",
+].join("\n");
 
 describe("spec 088: a Codex review before the pull request", () => {
   // @ac 088/AC-001
@@ -165,6 +197,7 @@ describe("spec 088: a Codex review before the pull request", () => {
   it.each([
     ["no codex on PATH", { installed: false }, "not installed"],
     ["a codex that is not signed in", { mode: "signed-out" }, "not signed in"],
+    ["a codex whose sign-in check never answers", { mode: "slow-login" }, "timed out"],
     ["a codex that exits with status 1", { mode: "fail" }, "codex failed"],
     ["a codex that runs past the time limit", { mode: "slow" }, "timed out"],
     ["a codex whose output has no counts line", { output: "Looks fine to me." }, "no severity counts"],
@@ -178,5 +211,65 @@ describe("spec 088: a Codex review before the pull request", () => {
     const block = readFileSync(path.join(root, ".factory/evidence.md"), "utf8");
     expect(block).toContain(`not run (${reason})`);
     expect(block).not.toContain("critical=");
+  });
+
+  // @ac 088/AC-005
+  it("AC-005 a commit after the review makes it stale, and both commits are named", () => {
+    const { root, head } = repo();
+    expect(run(root, { output: COUNTS() }).code).toBe(0);
+    expect(check(root).out).toContain(`review: PASSED at ${head}`);
+    const later = commit(root, { "app/src/later.ts": "export const later = 2;\n" }, "later");
+    const r = check(root);
+    expect(r.out).toContain("review: STALE");
+    expect(r.out).toContain(head);
+    expect(r.out).toContain(later);
+    expect(r.code).toBe(1);
+  });
+
+  // @ac 088/AC-008
+  it("AC-008 doctor fails, naming the build-task skill and the missing rule, when the skill loses the review step", () => {
+    const doctor = (skill) => {
+      const root = makeRepo();
+      write(root, { [BUILD_SKILL]: skill });
+      return cli(root, ["doctor", "--skip-tests"]);
+    };
+    const about = (r) => r.out.split("\n").filter((l) => l.includes(BUILD_SKILL) && l.includes("review"));
+    const swap = (a, b) => GOOD_SKILL.replace(a, "@@").replace(b, a).replace("@@", b);
+
+    expect(GOOD_SKILL).toContain(REVIEW_STEP);
+    expect(about(doctor(GOOD_SKILL))).toEqual([]);
+    expect(doctor(GOOD_SKILL).out).toContain("ok build-review-step");
+
+    const faults = [
+      GOOD_SKILL.replace(REVIEW_STEP, "Tidy the branch."),
+      swap(VERIFY_STEP, REVIEW_STEP),
+      swap(REVIEW_STEP, PR_STEP),
+      GOOD_SKILL.replace(DRAFT_RULE, "Be careful with the pull request."),
+    ].map(doctor);
+    expect(faults.map((r) => r.code)).toEqual([1, 1, 1, 1]);
+    expect(faults.map((r) => about(r).join("\n"))).toEqual([
+      expect.stringContaining("has no step that runs `npm run factory -- review run`"),
+      expect.stringContaining("the review step must come after the step that runs /verify"),
+      expect.stringContaining("the review step must come before the step that opens the pull request"),
+      expect.stringContaining("does not say that a blocking, stale or not-run review makes the pull request a draft"),
+    ]);
+    expect(faults.map((r) => r.out.includes("x [build-review-step]"))).toEqual([true, true, true, true]);
+  });
+
+  // @ac 088/AC-007
+  it("AC-007 after three blocking reviews of the active task, a fourth does not call Codex and says the limit is reached", () => {
+    const { root } = repo();
+    write(root, { ".factory/active.json": { spec: "900", task: "T-001" } });
+    const blockingOutput = (n) =>
+      [finding("HIGH", `app/src/new.ts:${n}`, `Blocking finding number ${n}.`), "", COUNTS({ high: 1 })].join("\n");
+    const codes = [1, 2, 3].map((n) => run(root, { output: blockingOutput(n) }).code);
+    expect(codes).toEqual([1, 1, 1]);
+    const r = run(root, { output: COUNTS() });
+    expect(reviewCalls(root)).toHaveLength(3);
+    expect(r.out).toContain("review: LIMIT REACHED");
+    expect(r.out).toContain("limit of three");
+    expect(r.out).toContain("Blocking finding number 3.");
+    expect(r.out).not.toContain("review: PASSED");
+    expect(r.code).toBe(1);
   });
 });

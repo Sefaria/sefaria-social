@@ -1,7 +1,28 @@
 // Unit tests for factory/review.mjs: the pure parts (prompt, counts, findings, classification, evidence).
 // Guards are tagged @guard review/<rule>; the end-to-end cases with a fake codex are in acceptance-088.test.mjs.
 import { describe, expect, it } from "vitest";
-import { buildPrompt, classify, evidenceBlock, parseCounts, parseFindings } from "../review.mjs";
+import {
+  LIMIT,
+  blockingStreak,
+  buildPrompt,
+  checkLatest,
+  classify,
+  evidenceBlock,
+  loadState,
+  parseCounts,
+  parseFindings,
+  reviewKey,
+} from "../review.mjs";
+import { cli, makeRepo, write } from "./helpers.mjs";
+
+const ENTRY = {
+  at: "2026-01-02T10:00:00.000Z",
+  base: "b".repeat(40),
+  head: "a".repeat(40),
+  result: "passed",
+  counts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
+  blocking: [],
+};
 
 const COUNTS = "SEVERITY-COUNTS: critical=0 high=0 medium=0 low=0 info=0";
 const base = { baseRef: "origin/main", base: "b".repeat(40), head: "h".repeat(40), version: "codex-cli 1.0.0", model: "m-1" };
@@ -93,5 +114,61 @@ describe("review", () => {
     expect(block).toContain(`- Base: \`origin/main\` ${base.base}; head: ${base.head}`);
     expect(block).toContain("- Severity counts: critical=0 high=0 medium=1 low=0 info=0");
     expect(block).toContain("[MEDIUM] a.ts:3 — x");
+  });
+
+  // @guard review/stale
+  it("calls the latest review stale when HEAD is another commit, and none when there is no review", () => {
+    const reviews = [{ head: "aaa", result: "passed", blocking: [] }];
+    expect(checkLatest(reviews, "bbb")).toEqual({ result: "stale", reviewed: "aaa", head: "bbb" });
+    expect(checkLatest(reviews, "aaa").result).toBe("passed");
+    expect(checkLatest([], "aaa")).toEqual({ result: "none" });
+    expect(checkLatest([...reviews, { head: "aaa", result: "not-run", reason: "timed out" }], "aaa")).toEqual({
+      result: "not-run",
+      reason: "timed out",
+      blocking: [],
+      head: "aaa",
+    });
+  });
+
+  // @guard review/state-valid
+  it.each([
+    ["an entry whose blocking list is a string", { "900/T-001": [{ ...ENTRY, blocking: "invalid" }] }],
+    ["a null entry", { "900/T-001": [null] }],
+    ["an unknown result", { "900/T-001": [{ ...ENTRY, result: "fine" }] }],
+    ["a head that is not a commit id", { "900/T-001": [{ ...ENTRY, head: "abc" }] }],
+    ["reviews that are not a list", { "900/T-001": { ...ENTRY } }],
+    ["a state that is a list", [ENTRY]],
+  ])("refuses a review state with %s, naming the file and a fix", (_name, state) => {
+    const root = makeRepo();
+    write(root, { ".factory/review.json": state });
+    expect(() => loadState(root)).toThrow(/\.factory\/review\.json is not a valid review state/);
+    const r = cli(root, ["review", "check"]);
+    expect(r.out).toContain("review: FAIL");
+    expect(r.out).toMatch(/fix: .*\.factory\/review\.json/);
+    expect(r.out).not.toContain("review: PASSED");
+    expect(r.code).toBe(1);
+  });
+
+  // @guard review/state-valid
+  it("accepts the state it writes, and refuses an active-task file that does not name a spec and a task", () => {
+    const root = makeRepo();
+    write(root, { ".factory/review.json": { "900/T-001": [ENTRY] } });
+    expect(loadState(root)).toEqual({ "900/T-001": [ENTRY] });
+    write(root, { ".factory/active.json": { spec: 900, task: ["T-001"] } });
+    expect(() => reviewKey(root)).toThrow(/\.factory\/active\.json does not name a spec and a task/);
+    write(root, { ".factory/active.json": { spec: "900", task: "T-001" } });
+    expect(reviewKey(root)).toBe("900/T-001");
+  });
+
+  // @guard review/limit
+  it("counts blocking reviews in a row: a pass resets the count, a review that did not run does neither", () => {
+    const b = { result: "blocking" };
+    const p = { result: "passed" };
+    const n = { result: "not-run" };
+    expect(blockingStreak([b, b, b])).toBe(LIMIT);
+    expect(blockingStreak([b, b, n, b, n])).toBe(3);
+    expect(blockingStreak([b, b, p, b])).toBe(1);
+    expect(blockingStreak([b, b, b, p])).toBe(0);
+    expect(blockingStreak([])).toBe(0);
   });
 });

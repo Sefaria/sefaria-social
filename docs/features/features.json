@@ -1992,7 +1992,7 @@
       "area": "ops",
       "name": "Codex reviews a task before its pull request is opened",
       "description": "After /verify passes, the building agent has the local Codex CLI review the change against the base, with REVIEW.md from the base and no file writes. The evidence goes in the pull request body; a blocking, stale or not-run review makes the pull request a draft.",
-      "status": "planned",
+      "status": "built",
       "spec": "088",
       "acs": [
         "088/AC-001",

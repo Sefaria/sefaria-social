@@ -28,7 +28,8 @@ const USAGE = `usage: npm run factory -- <command> [args]   (global: --root <dir
   retro --metrics <dir> …      the weekly retro's numbers (docs/retros/ format)
   quality-score [--check]      generate docs/QUALITY_SCORE.md (or check it is current)
   holdout validate|score|issues …  holdout scenario format, satisfaction score, redacted issue bodies
-  review run --base <ref>      the builder's last act: Codex reviews base..HEAD under the base's REVIEW.md (--out <file>)`;
+  review run --base <ref>      the builder's last act: Codex reviews base..HEAD under the base's REVIEW.md (--out <file>)
+  review check                 is the latest review of this task a review of HEAD? (stale, blocking and not run exit 1)`;
 
 const COMMANDS = {
   compile: async () => (await import("./compile.mjs")).runCompile,
