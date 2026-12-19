@@ -8,12 +8,19 @@ the version with those columns to the `factory-data` branch (`reports/QUALITY_SC
 
 | Surface | Features | L0 | L1 | L2 | L3 | L4a | Quarantined | Escaped (open) | Flaky (nightly) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| feed | 9 | 0 | 7 | 0 | 0 | 2 | 0 | n/a | n/a |
-| room-lobby | 7 | 0 | 6 | 0 | 0 | 2 | 0 | n/a | n/a |
-| shiur | 1 | 0 | 1 | 0 | 0 | 1 | 0 | n/a | n/a |
-| settings | 1 | 0 | 1 | 0 | 0 | 1 | 0 | n/a | n/a |
-| session | 13 | 0 | 24 | 0 | 0 | 2 | 0 | n/a | n/a |
-| presence | 0 | 0 | 1 | 0 | 0 | 0 | 0 | n/a | n/a |
-| host-integration | 6 | 0 | 10 | 0 | 0 | 1 | 0 | n/a | n/a |
-| identity | 1 | 0 | 2 | 0 | 0 | 0 | 0 | n/a | n/a |
-| api | 3 | 0 | 9 | 0 | 0 | 0 | 0 | n/a | n/a |
+| feed | 27 | 0 | 26 | 0 | 0 | 4 | 0 | n/a | n/a |
+| room-lobby | 31 | 0 | 43 | 0 | 0 | 6 | 0 | n/a | n/a |
+| shiur | 5 | 0 | 6 | 0 | 0 | 1 | 0 | n/a | n/a |
+| settings | 5 | 0 | 8 | 0 | 0 | 2 | 0 | n/a | n/a |
+| rooms | 9 | 0 | 11 | 0 | 0 | 3 | 0 | n/a | n/a |
+| call | 8 | 0 | 14 | 0 | 0 | 3 | 0 | n/a | n/a |
+| recording | 10 | 0 | 16 | 0 | 0 | 3 | 0 | n/a | n/a |
+| broadcast | 3 | 0 | 7 | 0 | 0 | 1 | 0 | n/a | n/a |
+| session | 49 | 2 | 70 | 0 | 0 | 11 | 0 | n/a | n/a |
+| post | 17 | 0 | 21 | 0 | 0 | 2 | 0 | n/a | n/a |
+| profile | 15 | 0 | 16 | 0 | 0 | 1 | 0 | n/a | n/a |
+| notifications | 3 | 0 | 4 | 0 | 0 | 2 | 0 | n/a | n/a |
+| presence | 7 | 1 | 13 | 0 | 0 | 3 | 0 | n/a | n/a |
+| host-integration | 11 | 1 | 23 | 0 | 0 | 2 | 0 | n/a | n/a |
+| identity | 9 | 0 | 16 | 0 | 0 | 1 | 0 | n/a | n/a |
+| api | 50 | 0 | 68 | 0 | 0 | 5 | 0 | n/a | n/a |
