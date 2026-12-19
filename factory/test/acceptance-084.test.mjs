@@ -81,6 +81,7 @@ describe("spec 084: nightly", () => {
       E2E_DATABASE_URL: "postgres://social:social@127.0.0.1:5432/social_test",
     });
     expect(tests.env.DATABASE_URL).toBeUndefined();
+    expect(tests.services.postgres.options).toContain("-d social_test");
     const build = tests.steps.findIndex((step) => step.run === "npm run build && npm run build:surface && npm run build:harness");
     const repeats = tests.steps.findIndex((step) => step.name === "Run every suite three times");
     expect(build).toBeGreaterThanOrEqual(0);
