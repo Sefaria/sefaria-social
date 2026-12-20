@@ -236,6 +236,7 @@ describe("when a device goes away or the browser refuses it (spec 075)", () => {
     await joinFromPreJoin();
     const call = t.engine.last();
     // LiveKit first reports a placeholder, then the device the track opened on (the browser lists no "default" here).
+    expect(typeof call.moveTo, "the fake engine plays LiveKit moving devices").toBe("function");
     await act(async () => (call.moveTo("audioinput", "default"), call.setRemote([])));
     await act(async () => (call.moveTo("audioinput", "mic-1"), call.setRemote([])));
     await unplug(t.engine, "mic-1");
