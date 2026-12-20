@@ -9,11 +9,11 @@
 // Publishing the page is the agent's act, not this command's.
 import { lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { OWNERS_FILE, RECORDER, approvalFromEvidence, loadOwners, parseRecords } from "./approval.mjs";
+import { OWNERS_FILE, approvalFromEvidence, loadOwners } from "./approval.mjs";
 import { FactoryError, readJson, readText } from "./lib/repo.mjs";
 import { loadSpec, loadTasks, normalizeId, sections } from "./lib/spec.mjs";
 
-export const RULES = ["page-complete", "figures-safe", "report-valid", "evidence-valid"];
+export const RULES = ["page-complete", "figures-safe", "report-valid", "evidence-valid", "stop-first"];
 
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -344,12 +344,33 @@ export const DIFFERENCE_KINDS = [
   "finding-open",
 ];
 
+/**
+ * Why a build stops (spec 091, AC-012): the review still blocks at its limit, CI is red after two fixes, a task needs a file
+ * outside its list, the spec would have to change. Defined here, not in build.mjs, so present.mjs imports nothing of the build
+ * and build.mjs may import present.mjs without a cycle.
+ */
+export const STOP_REASONS = ["review-limit", "ci-red", "file-outside-task", "spec-change"];
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** What is wrong with a stop { reason, task, detail, at }, each problem naming its field under `where`. */
+export function stopProblems(stop, where = "stop") {
+  if (!isObject(stop)) return [`${where} must be null or an object { reason, task, detail, at }`];
+  const problems = [];
+  if (!STOP_REASONS.includes(stop.reason)) problems.push(`${where}.reason must be one of ${STOP_REASONS.join(", ")}`);
+  if (typeof stop.task !== "string" || !/^T-\d{3}$/.test(stop.task)) problems.push(`${where}.task must be T-NNN`);
+  if (typeof stop.detail !== "string" || stop.detail.trim() === "") problems.push(`${where}.detail must be a non-empty text`);
+  if (typeof stop.at !== "string" || !ISO_TIME.test(stop.at) || Number.isNaN(Date.parse(stop.at)))
+    problems.push(`${where}.at must be an ISO time`);
+  return problems;
+}
 
 /**
  * What is wrong with a build report (what `factory report NNN --json` prints) for spec `id`, each problem naming its field:
  * { spec: "NNN", tasks: [{ id: "T-001", state: merged|ready|waiting }], differences: [{ kind, detail }],
- *   pull_url: "https://github.com/<owner>/<repo>/pull/<n>" | null }. Other top-level keys are allowed and ignored.
+ *   pull_url: "https://github.com/<owner>/<repo>/pull/<n>" | null, stop?: null | { reason, task, detail, at } }.
+ * Other top-level keys are allowed and ignored.
  */
 export function reportProblems(report, id) {
   if (!isObject(report)) return ["the report must be a JSON object"];
@@ -373,6 +394,7 @@ export function reportProblems(report, id) {
     });
   if (report.pull_url !== null && !(typeof report.pull_url === "string" && PULL_URL.test(report.pull_url)))
     problems.push("pull_url must be a GitHub pull request URL (https://github.com/<owner>/<repo>/pull/<n>) or null");
+  if (report.stop !== undefined && report.stop !== null) problems.push(...stopProblems(report.stop));
   return problems;
 }
 
@@ -420,29 +442,20 @@ export function evidenceProblems(evidence) {
 }
 
 /**
- * The short commit of the record behind an approval approvalFromEvidence accepted. A matching record whose commit is not a
- * hex commit is refused, naming the comment it is in.
+ * The short commit of an approval approvalFromEvidence accepted: the commit it answers, so the band shows the record that
+ * decided. A commit that is not a hex commit is refused, naming the pull request it was recorded on.
  */
-function approvalCommit(evidence, id, hash, approval) {
-  const i = evidence.pulls.findIndex((p) => p.url === approval.pull);
-  const pull = evidence.pulls[i];
-  const comments = pull?.comments ?? [];
-  const signals = [...comments, ...(pull?.reviews ?? [])];
-  for (const [j, c] of comments.entries()) {
-    if (c.login !== RECORDER.login || c.type !== RECORDER.type) continue;
-    for (const rec of parseRecords(c.body)) {
-      if (rec.spec !== id || rec.hash !== hash) continue;
-      const source = signals.find((s) => s.kind === rec.source && String(s.id) === String(rec.source_id));
-      if (source?.url !== approval.url) continue;
-      if (typeof rec.commit !== "string" || !/^[0-9a-f]{7,40}$/.test(rec.commit))
-        throw new FactoryError(
-          `pulls[${i}].comments[${j}]: the approval record's commit must be a hex commit of 7 to 40 characters`,
-          "Pass the evidence the recording workflow's comments hold, unchanged.",
-        );
-      return rec.commit.slice(0, 7);
-    }
+function approvalCommit(evidence, approval) {
+  const commit = approval.commit;
+  if (commit === undefined || commit === null || commit === "") return "";
+  if (typeof commit !== "string" || !/^[0-9a-f]{7,40}$/.test(commit)) {
+    const i = evidence.pulls.findIndex((p) => p.url === approval.pull);
+    throw new FactoryError(
+      `pulls[${i}]: the approval record's commit must be a hex commit of 7 to 40 characters (the record of ${approval.url})`,
+      "Pass the evidence the recording workflow's comments hold, unchanged.",
+    );
   }
-  return "";
+  return commit.slice(0, 7);
 }
 
 /** The approval band's facts: approved (by, commit, url) when the evidence holds an owner's approval of this content. */
@@ -462,7 +475,7 @@ function approvalBand(root, evidenceRel, model, pullUrl) {
   if (ownerProblems.length) throw new FactoryError(ownerProblems.join("; "), `List the owners' GitHub logins in ${OWNERS_FILE}.`);
   const r = approvalFromEvidence(evidence, { id: model.id, hash: model.hash, owners });
   if (!r.ok) return pending;
-  return { kind: "approved", by: r.by, url: r.url, commit: approvalCommit(evidence, model.id, model.hash, r) };
+  return { kind: "approved", by: r.by, url: r.url, commit: approvalCommit(evidence, r) };
 }
 
 /** The result band's facts: the report, checked. */
@@ -490,12 +503,20 @@ function band(model) {
 </section>`;
   if (b.kind === "result") {
     const r = b.report;
+    // A stopped build shows the stop first, before anything else in the band, and is never "built as planned".
+    const stop = r.stop
+      ? `<div class="stop"><p>The build stopped: <b>${esc(r.stop.reason)}</b> at <b>${esc(r.stop.task)}</b>: ${esc(r.stop.detail)}</p>
+<p>Recorded ${esc(r.stop.at)}. A person clears it by deleting the spec's <code>stop.json</code>.</p></div>
+`
+      : "";
     const diffs = r.differences.length
       ? `<p>${r.differences.length} difference(s) from the approved plan:</p>
 <ul class="diff">${r.differences.map((d) => `<li><b>${esc(d.kind)}</b> ${esc(d.detail)}</li>`).join("")}</ul>`
-      : `<p>Spec ${id} was built as planned: no difference from the approved plan.</p>`;
-    return `<section id="band" class="band result"><h2>Result</h2>
-${diffs}
+      : r.stop
+        ? "<p>No difference from the approved plan so far.</p>"
+        : `<p>Spec ${id} was built as planned: no difference from the approved plan.</p>`;
+    return `<section id="band" class="band result${r.stop ? " stopped" : ""}"><h2>Result</h2>
+${stop}${diffs}
 <ul class="states">${r.tasks.map((t) => `<li><b>${esc(t.id)}</b> ${esc(t.state)}</li>`).join("")}</ul>
 <p>${link(r.pull_url, "The pull request to main") || "No pull request to main yet."}</p>
 </section>`;
@@ -543,7 +564,7 @@ header p,.sc,.files{color:var(--muted)}h1{font-size:22px;margin:0 0 4px}h2{font-
 .w{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
 code{font-size:13px}a{color:inherit}figure{margin:0}svg{max-width:100%;height:auto}
 .band{border:2px solid var(--line);border-radius:6px;padding:10px 12px;margin:16px 0}.band h2{margin:0 0 6px}
-.pending{border-color:#c80}.approved{border-color:#2a2}button{font:inherit}
+.pending{border-color:#c80}.approved{border-color:#2a2}.stopped{border-color:#c22}.stop{font-weight:600}button{font:inherit}
 </style></head><body>
 <header><h1>Spec ${esc(model.id)}: ${esc(model.title)}</h1>
 <p>Rendered from <code>${esc(model.dir)}</code>: ${model.acs.length} criteria, ${model.tasks.length} task(s).</p></header>
@@ -622,8 +643,10 @@ function presentArgs(root, args) {
       if (opt[a] !== undefined) return { usage: `${a} is given twice` };
       if (args[k + 1] === undefined || args[k + 1].startsWith("-")) return { usage: `${a} needs ${VALUED[a]}` };
       opt[a] = args[++k];
-    } else if (a === "--result") result = true;
-    else if (a.startsWith("-")) return { usage: `unknown argument '${a}'` };
+    } else if (a === "--result") {
+      if (result) return { usage: "--result is given twice" };
+      result = true;
+    } else if (a.startsWith("-")) return { usage: `unknown argument '${a}'` };
     else ids.push(a);
   }
   if (ids.length !== 1) return { usage: "give one spec number" };

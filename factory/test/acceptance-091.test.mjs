@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { symlinkSync } from "node:fs";
 import path from "node:path";
-import { REPO, cli, commit, exists, makeRepo, read, specFiles, write } from "./helpers.mjs";
+import { REPO, cli, commit, exists, git, makeRepo, read, specFiles, write } from "./helpers.mjs";
 import { formatRecord } from "../approval.mjs";
 import { contentHash } from "../lib/spec.mjs";
 
@@ -153,6 +153,172 @@ const evidenceOf = (recorded) => ({
       ],
     },
   ],
+});
+
+// @feature OPS-102 After approval the build runs task by task to one pull request for main
+/** Tasks for the parallel cases: T-002 and T-003 both wait on T-001; `two` and `three` override them. */
+const PARALLEL_TASKS = (two = {}, three = {}) =>
+  [
+    ["T-001", ["AC-001"], ["app/src/one.ts"], [], false],
+    ["T-002", ["AC-002"], two.files ?? ["app/src/two.ts"], ["T-001"], two.parallel ?? true],
+    ["T-003", ["AC-003"], three.files ?? ["app/src/three.ts"], ["T-001"], three.parallel ?? true],
+  ]
+    .map(
+      ([id, acs, files, deps, parallel]) =>
+        `- id: ${id}\n  title: Build ${id}\n  acs: [${acs.join(", ")}]\n  files: [${files.map((f) => `"${f}"`).join(", ")}]\n  depends_on: [${deps.join(", ")}]\n  parallel: ${parallel}\n  verify: ["npm test"]\n`,
+    )
+    .join("");
+
+/** Spec 900 with its plan, approved by an owner at HEAD (the record covers the plan), on its build branch cut from there. */
+function approvedBuild(files = {}) {
+  const root = repoWith(files);
+  commit(root, {}, "spec 900 with its plan");
+  write(root, { ".factory/evidence.json": evidenceOf(recordApproval(root).stdout) });
+  git(root, "checkout", "-q", "-b", "b/900-fixture");
+  return root;
+}
+/** A commit on the build branch that merges a task, with the trailers a task's pull request carries. */
+const mergeTask = (root, id) =>
+  git(root, "commit", "-q", "--allow-empty", "-m", `build ${id}`, "--trailer", "Spec: 900", "--trailer", `Task: ${id}`);
+const parsed = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+/** `factory next 900 --json` with the fixture's evidence: [exit code, the JSON it printed (null when none)]. */
+const nextOf = (root) => {
+  const r = cli(root, ["next", "900", "--evidence", ".factory/evidence.json", "--json"]);
+  return [r.code, parsed(r.stdout)];
+};
+const answer = (state, tasks, merged) => ({ spec: "900", state, tasks, merged });
+
+describe("spec 091: factory next prints the task to build next", () => {
+  // @ac 091/AC-008
+  it("prints T-001 when nothing is merged", () => {
+    expect(nextOf(approvedBuild())).toEqual([0, answer("next", ["T-001"], [])]);
+  });
+
+  // @ac 091/AC-008
+  it("prints T-002 once T-001 is merged into the build branch", () => {
+    const root = approvedBuild();
+    mergeTask(root, "T-001");
+    expect(nextOf(root)).toEqual([0, answer("next", ["T-002"], ["T-001"])]);
+  });
+
+  // @ac 091/AC-008
+  it("prints both ready tasks when each is parallel and they share no file", () => {
+    const root = approvedBuild({ [`${DIR}/tasks.yaml`]: PARALLEL_TASKS() });
+    mergeTask(root, "T-001");
+    expect(nextOf(root)).toEqual([0, answer("next", ["T-002", "T-003"], ["T-001"])]);
+  });
+
+  // @ac 091/AC-008
+  it("prints only the first of two parallel tasks that share a file", () => {
+    const root = approvedBuild({ [`${DIR}/tasks.yaml`]: PARALLEL_TASKS({}, { files: ["app/src/two.ts"] }) });
+    mergeTask(root, "T-001");
+    expect(nextOf(root)).toEqual([0, answer("next", ["T-002"], ["T-001"])]);
+  });
+
+  // @ac 091/AC-008
+  it("prints only the first ready task when the other is not marked parallel", () => {
+    const root = approvedBuild({ [`${DIR}/tasks.yaml`]: PARALLEL_TASKS({}, { parallel: false }) });
+    mergeTask(root, "T-001");
+    expect(nextOf(root)).toEqual([0, answer("next", ["T-002"], ["T-001"])]);
+  });
+
+  // @ac 091/AC-008
+  it("prints done when every task is merged", () => {
+    const root = approvedBuild();
+    mergeTask(root, "T-001");
+    mergeTask(root, "T-002");
+    expect(nextOf(root)).toEqual([0, answer("done", [], ["T-001", "T-002"])]);
+  });
+
+  // @ac 091/AC-008
+  it("refuses when the approval's record has no plan hash, saying how an owner fixes it", () => {
+    const root = approvedBuild({ [`${DIR}/tasks.yaml`]: null });
+    write(root, { [`${DIR}/tasks.yaml`]: TASKS });
+    const r = cli(root, ["next", "900", "--evidence", ".factory/evidence.json"]);
+    expect([r.code, r.stdout]).toEqual([1, ""]);
+    expect(r.stderr).toContain("the approval of spec 900 does not cover a plan (its record has no plan_hash)");
+    expect(r.stderr).toContain("comments 'approve spec 900' on the pull request that holds the plan");
+  });
+
+  // @ac 091/AC-008
+  it("refuses when the spec is not approved", () => {
+    const root = approvedBuild({ "factory/owners.json": { owners: ["someone-else"] } });
+    const [code, json] = nextOf(root);
+    expect([code, json?.state, json?.tasks, json?.reason?.startsWith("spec 900 is not approved")]).toEqual([
+      1,
+      "refused",
+      [],
+      true,
+    ]);
+  });
+});
+
+describe("spec 091: a stop is recorded, shown first and blocks the build until a person clears it", () => {
+  // @ac 091/AC-012
+  it("records the stop, prints it instead of a task, shows it first on the result page, and prints the task again once cleared", () => {
+    const root = approvedBuild();
+    const stopped = cli(root, ["stop", "900", "--reason", "ci-red", "--task", "T-001", "--detail", "CI is red after two fixes"]);
+    expect(stopped.code).toBe(0);
+    const stop = parsed(read(root, `${DIR}/stop.json`));
+    expect({ ...stop, at: typeof stop?.at }).toEqual({
+      spec: "900",
+      reason: "ci-red",
+      task: "T-001",
+      detail: "CI is red after two fixes",
+      at: "string",
+    });
+
+    const blocked = cli(root, ["next", "900", "--evidence", ".factory/evidence.json"]);
+    expect([blocked.code, blocked.stdout]).toEqual([1, ""]);
+    expect(blocked.stderr.split("\n").slice(0, 2)).toEqual([
+      "next 900: STOPPED (ci-red) at T-001",
+      "  detail: CI is red after two fixes",
+    ]);
+    expect(blocked.stderr).toContain(`a person clears it by deleting ${DIR}/stop.json`);
+    expect(nextOf(root)).toEqual([1, { ...answer("stopped", [], []), stop }]);
+
+    const { spec: _spec, ...reported } = stop;
+    write(root, {
+      ".factory/report.json": {
+        spec: "900",
+        tasks: [
+          { id: "T-001", state: "ready" },
+          { id: "T-002", state: "waiting" },
+        ],
+        differences: [],
+        pull_url: null,
+        stop: reported,
+      },
+    });
+    const p = page(root, ["--result", "--report", ".factory/report.json"]);
+    const band = p.html.slice(p.html.indexOf('<section id="band"'));
+    const stopAt = band.indexOf("The build stopped: <b>ci-red</b> at <b>T-001</b>: CI is red after two fixes");
+    expect([p.code, stopAt > 0, stopAt < band.indexOf('<ul class="states">')]).toEqual([0, true, true]);
+    expect(band.slice(0, stopAt).replace(/\s+/g, " ")).toBe(
+      '<section id="band" class="band result stopped"><h2>Result</h2> <div class="stop"><p>',
+    );
+    expect(p.html.includes("built as planned")).toBe(false);
+
+    write(root, { [`${DIR}/stop.json`]: null });
+    expect(nextOf(root)).toEqual([0, answer("next", ["T-001"], [])]);
+  });
+
+  // @ac 091/AC-012
+  it("refuses a stop reason that is not on the fixed list, writing nothing", () => {
+    const root = approvedBuild();
+    const r = cli(root, ["stop", "900", "--reason", "tired", "--task", "T-001", "--detail", "x"]);
+    expect([r.code, r.out.split("\n")[0], exists(root, `${DIR}/stop.json`)]).toEqual([
+      2,
+      "stop: --reason must be one of review-limit, ci-red, file-outside-task, spec-change",
+      false,
+    ]);
+  });
 });
 
 describe("spec 091: one approval covers the spec, its plan and its tasks", () => {

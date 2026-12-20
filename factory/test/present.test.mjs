@@ -3,7 +3,7 @@
 import { chmodSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { cli, exists, makeRepo, specFiles, write } from "./helpers.mjs";
+import { cli, exists, makeRepo, read, specFiles, write } from "./helpers.mjs";
 import {
   COPY_SCRIPT,
   RULES,
@@ -16,6 +16,8 @@ import {
   renderFigures,
   renderPage,
   reportProblems,
+  STOP_REASONS,
+  stopProblems,
 } from "../present.mjs";
 import { FactoryError } from "../lib/repo.mjs";
 
@@ -38,7 +40,7 @@ const model = (files) => () => pageModel(repoWith(files), "900");
 
 describe("present: rules", () => {
   it("exports its rule ids", () => {
-    expect(RULES).toEqual(["page-complete", "figures-safe", "report-valid", "evidence-valid"]);
+    expect(RULES).toEqual(["page-complete", "figures-safe", "report-valid", "evidence-valid", "stop-first"]);
   });
 });
 
@@ -325,7 +327,7 @@ const REPORT = {
   tasks: [{ id: "T-001", state: "merged" }],
   differences: [{ kind: "plan-changed", detail: "plan.md changed" }],
   pull_url: "https://github.com/o/r/pull/3",
-  stop: { later: "a later task adds this" },
+  extra: { later: "a key the report does not know" },
 };
 
 describe("present: the report a result page is rendered from", () => {
@@ -429,7 +431,97 @@ describe("present: the commit of the approval record", () => {
     write(root, { ".factory/evidence.json": withPull({ comments: [SIGNAL, recorder], reviews: [] }) });
     const r = cli(root, ["present", "900", "--evidence", ".factory/evidence.json", "--out", "out/page.html"]);
     expect(r.code).toBe(1);
-    expect(r.out).toContain("pulls[0].comments[1]: the approval record's commit must be a hex commit of 7 to 40 characters");
+    expect(r.out).toContain("pulls[0]: the approval record's commit must be a hex commit of 7 to 40 characters");
     expect(exists(root, "out/page.html")).toBe(false);
+  });
+});
+
+describe("present: an option given twice", () => {
+  it("refuses --result given twice as a usage error, writing nothing", () => {
+    const root = repoWith();
+    const r = cli(root, ["present", "900", "--result", "--result", "--report", "r.json", "--out", "out/page.html"]);
+    expect([r.code, r.out.split("\n")[0]]).toEqual([2, "present: --result is given twice"]);
+    expect(exists(root, "out/page.html")).toBe(false);
+  });
+
+  it("refuses a valued option given twice as a usage error", () => {
+    const r = cli(repoWith(), ["present", "900", "--out", "out/a.html", "--out", "out/b.html"]);
+    expect([r.code, r.out.split("\n")[0]]).toEqual([2, "present: --out is given twice"]);
+  });
+});
+
+describe("present: the approval band's commit is the one approvalFromEvidence answers", () => {
+  it("shows the commit of the newest plan-covering record, not the first matching record's", () => {
+    const root = repoWith({ "factory/owners.json": { owners: ["owner-one"] } });
+    const hash = pageModel(root, "900").hash;
+    const plan = `sha256:${"a".repeat(64)}`;
+    const recorder = (id, at, rec) => ({
+      ...SIGNAL,
+      id,
+      url: `https://github.com/o/r/pull/7#issuecomment-${id}`,
+      login: "github-actions[bot]",
+      type: "Bot",
+      via_app: "github-actions",
+      created_at: at,
+      updated_at: at,
+      body: `Recorded.\n<!-- factory:spec-approval ${JSON.stringify({ v: 1, spec: "900", hash, by: "owner-one", source: "comment", source_id: 1, ...rec })} -->`,
+    });
+    write(root, {
+      ".factory/evidence.json": withPull({
+        comments: [
+          SIGNAL,
+          recorder(8, "2026-01-02T10:00:00Z", { commit: "1111111111111111111111111111111111111111" }),
+          recorder(9, "2026-01-03T10:00:00Z", { commit: "2222222222222222222222222222222222222222", plan_hash: plan }),
+        ],
+        reviews: [],
+      }),
+    });
+    const r = cli(root, ["present", "900", "--evidence", ".factory/evidence.json", "--out", "out/page.html"]);
+    expect(r.code).toBe(0);
+    const html = read(root, "out/page.html");
+    expect([html.includes("<code>2222222</code>"), html.includes("1111111")]).toEqual([true, false]);
+  });
+});
+
+const STOP = { reason: "ci-red", task: "T-002", detail: "CI is red after two fixes", at: "2026-12-20T10:00:00.000Z" };
+const RESULT = { spec: "900", tasks: [{ id: "T-001", state: "merged" }], differences: [], pull_url: null };
+
+describe("present: a stop on the result page", () => {
+  it("lists the four stop reasons", () => {
+    expect(STOP_REASONS).toEqual(["review-limit", "ci-red", "file-outside-task", "spec-change"]);
+  });
+
+  it("accepts a report with no stop, a null stop, or a well-formed one", () => {
+    expect([reportProblems(RESULT, "900"), reportProblems({ ...RESULT, stop: null }, "900")]).toEqual([[], []]);
+    expect(reportProblems({ ...RESULT, stop: STOP }, "900")).toEqual([]);
+  });
+
+  it.each([
+    ["a stop that is not an object", "stop", "stop must be null or an object { reason, task, detail, at }"],
+    [
+      "an unknown reason",
+      { ...STOP, reason: "tired" },
+      "stop.reason must be one of review-limit, ci-red, file-outside-task, spec-change",
+    ],
+    ["a task that is not T-NNN", { ...STOP, task: "2" }, "stop.task must be T-NNN"],
+    ["an empty detail", { ...STOP, detail: "" }, "stop.detail must be a non-empty text"],
+    ["a time that is not ISO", { ...STOP, at: "yesterday" }, "stop.at must be an ISO time"],
+  ])("refuses %s, naming the field", (_name, stop, named) => {
+    expect(reportProblems({ ...RESULT, stop }, "900")).toEqual([named]);
+  });
+
+  it("checks a stop on its own with stopProblems", () => {
+    expect([stopProblems(STOP), stopProblems({ ...STOP, reason: "x" }).length]).toEqual([[], 1]);
+  });
+
+  // @guard present/stop-first
+  it("shows the stop first in the result band, before the task states, and does not say built as planned", () => {
+    const html = renderPage({ ...pageModel(repoWith(), "900"), band: { kind: "result", report: { ...RESULT, stop: STOP } } });
+    const band = html.slice(html.indexOf('<section id="band"'), html.indexOf("</section>", html.indexOf('<section id="band"')));
+    const stopAt = band.indexOf('<div class="stop">');
+    expect([stopAt > 0, stopAt < band.indexOf('<ul class="states">')]).toEqual([true, true]);
+    expect(band.slice(0, stopAt).replace(/\s+/g, " ")).toBe('<section id="band" class="band result stopped"><h2>Result</h2> ');
+    expect(band).toContain("<b>ci-red</b> at <b>T-002</b>: CI is red after two fixes");
+    expect(band.includes("built as planned")).toBe(false);
   });
 });

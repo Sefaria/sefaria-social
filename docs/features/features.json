@@ -2078,7 +2078,7 @@
       "acs": ["091/AC-008", "091/AC-009", "091/AC-010", "091/AC-011", "091/AC-012"],
       "surfaces": [],
       "depends_on": {},
-      "tests": [],
+      "tests": ["factory/test/acceptance-091.test.mjs"],
       "since": null,
       "changed": []
     },

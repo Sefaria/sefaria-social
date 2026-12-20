@@ -15,6 +15,8 @@ The deterministic half of the software factory (plan sections 5.3–5.5, 5.9, 5.
 | `atlas.mjs`       | `atlas [--base <ref>]`       | feature atlas checks                                                                              |
 | `atlas-build.mjs` | `atlas:build`                | atlas → one HTML page                                                                             |
 | `present.mjs`     | `present NNN [--out <file>]` | a spec's plan page, one self-contained HTML file rendered from its files                          |
+| `build.mjs`       | `next NNN`, `stop NNN`       | the build of an approved spec: what to build next on its build branch, and why it stopped         |
+| `lib/gh.mjs`      |                              | the one place that runs the GitHub CLI (`gh api`, read only; the runner is injectable)            |
 | `lib/paths.mjs`   |                              | protected, product, housekeeping paths: the one list hooks, gate and doctor share                 |
 | `schemas/`        |                              | JSON Schemas: spec frontmatter, `tasks.yaml`, `workorder.json`, `features.json`, `approvals.json` |
 | `test/`           | `npm run test:factory`       | every rule's negative test, in fixture git repos (`@guard <module>/<rule>`)                       |
@@ -91,13 +93,15 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
     `reportProblems`: `{ "spec": "NNN", "tasks": [{ "id": "T-001", "state": "merged" | "ready" | "waiting" }],
 "differences": [{ "kind": "task-added" | "task-dropped" | "task-reordered" | "plan-changed" | "file-outside-tasks" |
 "criterion-untested" | "finding-open", "detail": "<text>" }], "pull_url": "https://github.com/…/pull/<n>" | null }`;
-    other top-level keys are ignored. The band shows each task's state, each difference, and the pull request to main;
+    an optional `stop` (`null` or `{ "reason", "task", "detail", "at" }`, reason from `STOP_REASONS`, checked by
+    `stopProblems`); other top-level keys are ignored. A stop is shown first in the band, before the differences and
+    the task states, and a stopped build never says "built as planned" (guard `present/stop-first`). The band shows each task's state, each difference, and the pull request to main;
     with no difference it says the spec was built as planned. A report for another spec, or one that fails the shape, is
     refused (exit 1) naming the field. `--result` without `--report`, `--report` without `--result`, and `--result`
     with `--evidence` or `--pull-url` are usage errors.
   - A URL from the evidence or the report becomes a link only when it is a `https://github.com/` URL.
-- Guards: `present/page-complete`, `present/figures-safe`, `present/report-valid` and `present/evidence-valid`
-  (`test/present.test.mjs`).
+- Guards: `present/page-complete`, `present/figures-safe`, `present/report-valid`, `present/evidence-valid` and
+  `present/stop-first` (`test/present.test.mjs`).
 - The planning skill ends with the page (AC-004): `/plan-spec` renders it, publishes it as a private artifact and writes
   `specs/NNN-slug/page.json` (`url`, `slug`). Publishing is the agent's act, never this command's. `doctor`'s
   `plan-page-step` check fails when the skill's Steps lack, after the compile step and in this order, a step naming
@@ -121,6 +125,42 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
   plan at that commit does not hash to `plan_hash`.
 - `approval check NNN --evidence <file>`, when approved, prints one `notice:` line per plan file that differs from the
   approved plan, or that the approval covers no plan, or why the plan cannot be compared, and still exits 0.
+
+## The build (`next`, `stop`, spec 091)
+
+- The build branch of a spec is `b/<spec folder>` (`buildBranch`), cut from the approved commit (the `commit` of the
+  approval record). A task is **merged** when a commit reachable from the build branch and not from the approved commit
+  carries a `Spec:` trailer naming the spec and a `Task:` trailer naming the task, `T-001` or `NNN/T-001` (a qualified
+  trailer for another spec does not count) (`mergedTasks`). It is read from git; there is no state file.
+- `npm run factory -- next NNN [--evidence <file>] [--branch <ref>] [--json]` (AC-008, AC-012), in this order:
+  1. A stop file `specs/NNN-slug/stop.json` blocks the build: it prints the stop (reason, task, detail, time) and that a
+     person clears it by deleting the file, prints no task, and exits 1. A malformed stop file is a stop too, never
+     ignored (guard `build/stop-blocks`).
+  2. It needs an approval that covers a plan: `approvalFromEvidence` with the owners of `factory/owners.json` at
+     `origin/main` when that exists, else in the working tree (it says which), approved, with a `plan_hash` and a hex
+     `commit`. Otherwise it refuses (exit 1), saying whether the spec is not approved or the approval covers no plan; the
+     fix is an owner's `approve spec NNN` on the pull request that holds the plan (guard `build/plan-covered`). The
+     evidence is `--evidence <file>` (the JSON `approval check` reads, checked by `evidenceProblems`), or else read with
+     `gh` from the pull requests of the commits that last changed the spec (`spec.md`, `acceptance.feature`) and its plan
+     (`plan.md`, `tasks.yaml`) (`specPulls`).
+  3. The branch is `--branch`, else the local build branch, else `origin/<build branch>`, else none (nothing merged).
+     `nextTasks` answers the first unmerged task in `tasks.yaml` order whose `depends_on` are all merged, then each further
+     ready task while it and the first are `parallel: true` and no file glob is shared with a chosen task (the same text,
+     or one glob matching the other); `done` when every task is merged. No ready task and not all merged (a cycle, a
+     dependency on a task the plan lacks) is refused, naming each waiting task.
+  - `--json` prints one object: `{ "spec", "state": "next" | "done" | "stopped" | "refused", "tasks": [ids], "merged":
+[ids], "stop"?: {...}, "reason"?: "..." }` (`merged` is empty when stopped or refused). Exit 0 for next and done.
+- `npm run factory -- stop NNN --reason <id> --task T-xxx --detail <text>` (AC-012) writes `specs/NNN-slug/stop.json`:
+  `{ "spec", "reason", "task", "detail", "at" }` (`at` an ISO time). The reasons are a fixed list, `STOP_REASONS` (defined
+  in `present.mjs`, re-exported by `build.mjs`): `review-limit` (the review still blocks at its limit), `ci-red` (CI is
+  red after two fixes), `file-outside-task` (a task needs a file outside its list), `spec-change` (the spec would have to
+  change). Any other reason, a missing or repeated option, or an unknown argument is a usage error (exit 2). The task must
+  be in `tasks.yaml`. It never overwrites a stop (exit 1, printing the one there). The file is committed on the build
+  branch, so it survives the session; clearing it is deleting it, by a person or at a person's word.
+- `lib/gh.mjs` `ghClient({ run })`: `get(path)` and `getAll(path)` as `gh api repos/{owner}/{repo}<path>` (`--paginate
+--slurp` for lists), the same shape as `approval-github.mjs`'s `client()`, so `fetchEvidence` reads through it
+  unchanged. `run` defaults to `execFileSync("gh", …)` with no shell and a 60 s limit; gh's output is never printed. A
+  missing or signed-out `gh` is a refusal with a fix line.
 
 ## Independent review (`review run`)
 
