@@ -7,6 +7,7 @@ import {
   allGuards,
   checkAgents,
   checkApprovalWorkflow,
+  checkBuildReview,
   checkClaudeMd,
   checkCodeowners,
   checkDocLinks,
@@ -15,6 +16,7 @@ import {
   checkPinnedContract,
   checkRequiredChecks,
   checkResultNeeds,
+  checkScheduledRetro,
   checkSkills,
 } from "../doctor.mjs";
 
@@ -34,7 +36,11 @@ function copyOfRepo() {
     "factory/README.md",
   ]) {
     mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
-    cpSync(path.join(REPO, rel), path.join(root, rel), { recursive: true });
+    // Not .claude/worktrees: other sessions' checkouts of this repo, which are no part of what doctor reads.
+    cpSync(path.join(REPO, rel), path.join(root, rel), {
+      recursive: true,
+      filter: (src) => src !== path.join(REPO, ".claude", "worktrees"),
+    });
   }
   return root;
 }
@@ -258,5 +264,124 @@ describe("doctor: approval on the pull request is wired (spec 087)", () => {
     expect(checkApprovalWorkflow(root)).toEqual([
       `${WF} is missing: an owner's 'approve spec NNN' comment would never be recorded`,
     ]);
+  });
+});
+
+describe("doctor: the build skill runs the independent review (spec 088)", () => {
+  const SKILL = ".claude/skills/build-task/SKILL.md";
+  const RULE = "A blocking, stale or not run review means the pull request is a draft.";
+  const VERIFY = "Run `/verify`.";
+  const REVIEW = "Run `npm run factory -- review run --base origin/<base>`.";
+  const PR = "Open the PR.";
+  const steps = (...lines) => ["# Build", "", RULE, "", "## Steps", "", ...lines.map((l, i) => `${i + 1}. ${l}`), ""].join("\n");
+  const problemsOf = (skill) => {
+    const root = makeRepo();
+    write(root, { [SKILL]: skill });
+    return checkBuildReview(root);
+  };
+  const AFTER = "must come after the step that runs /verify";
+  const BEFORE = "must come before the step that opens the pull request";
+  const DRAFT = "does not say that a blocking, stale or not-run review makes";
+
+  it("the real repository's build-task skill passes, and so does the smallest skill with the step in place", () => {
+    expect(checkBuildReview(REPO)).toEqual([]);
+    expect(problemsOf(steps(VERIFY, REVIEW, PR))).toEqual([]);
+  });
+
+  // @guard doctor/build-review-step
+  it.each([
+    ["no review step", steps(VERIFY, PR), "has no step that runs `npm run factory -- review run`"],
+    ["the review before /verify", steps(REVIEW, VERIFY, PR), AFTER],
+    ["the review in the /verify step itself", steps(`${VERIFY} ${REVIEW}`, PR), AFTER],
+    ["the review after the pull request", steps(VERIFY, PR, REVIEW), BEFORE],
+    ["the review in the step that opens the pull request", steps(VERIFY, `${REVIEW} ${PR}`), BEFORE],
+    ["no step that opens the pull request", steps(VERIFY, REVIEW), BEFORE],
+    ["the review named only outside the steps", steps(VERIFY, PR).replace(RULE, `${RULE} ${REVIEW}`), "has no step that runs"],
+    ["no draft rule", steps(VERIFY, REVIEW, PR).replace(RULE, "Be careful."), DRAFT],
+    ["a draft rule that leaves out stale", steps(VERIFY, REVIEW, PR).replace("stale", "old"), DRAFT],
+    [
+      "the four words spread over separate rules",
+      steps(VERIFY, REVIEW, PR).replace(RULE, "Blocking is bad.\n\nStale, not run: a draft."),
+      DRAFT,
+    ],
+  ])("fails on %s", (_name, skill, problem) => {
+    const problems = problemsOf(skill).join("\n");
+    expect(problems).toContain(SKILL);
+    expect(problems).toContain(problem);
+  });
+
+  // @guard doctor/build-review-step
+  it("fails when the skill file is missing", () => {
+    expect(checkBuildReview(makeRepo())).toEqual([`${SKILL} is missing, so no build runs the independent review`]);
+  });
+});
+
+describe("doctor: the scheduled retro has something to run (spec 088)", () => {
+  const PROMPT = "factory/prompts/scheduled-retro.md";
+  const SKILL = ".claude/skills/retro/SKILL.md";
+  const skill = (description) => ["---", "name: retro", `description: ${description}`, "---", "", "# Retro", ""].join("\n");
+  const USE = `Use when retro.yml invokes it, or when a scheduled local session runs ${PROMPT}.`;
+  const GOOD_SKILL = skill(`Writes the narrative. ${USE} Do not use from a hook.`);
+  const GOOD_PROMPT = [
+    "0. `git worktree add --detach .factory/retro-main origin/main`",
+    "1. `node .factory/retro-main/factory/cli.mjs retro pending --out .factory/retro`",
+    `2. Follow \`${SKILL}\`.`,
+    "3. `node .factory/retro-main/factory/cli.mjs retro publish .factory/retro/<week>.md`",
+    "",
+  ].join("\n");
+  const problemsOf = (files) => {
+    const root = makeRepo();
+    write(root, files);
+    return checkScheduledRetro(root);
+  };
+  const NOT_ALLOWED = `${SKILL} does not allow a scheduled local session`;
+  const both = (prompt, skillText) => ({ [PROMPT]: prompt, [SKILL]: skillText });
+
+  it("the real repository passes, and so do the smallest prompt and skill that say what is needed", () => {
+    expect(checkScheduledRetro(REPO)).toEqual([]);
+    expect(problemsOf(both(GOOD_PROMPT, GOOD_SKILL))).toEqual([]);
+  });
+
+  // @guard doctor/scheduled-retro
+  it.each([
+    ["no prompt file", { [SKILL]: GOOD_SKILL }, `${PROMPT} is missing`],
+    [
+      "a prompt that never asks for the pending week",
+      both(GOOD_PROMPT.replace("retro pending", "retro"), GOOD_SKILL),
+      `${PROMPT} does not name 'cli.mjs retro pending'`,
+    ],
+    [
+      "a prompt that publishes some other way",
+      both(GOOD_PROMPT.replace("cli.mjs retro publish", "metrics.mjs publish"), GOOD_SKILL),
+      `${PROMPT} does not name 'cli.mjs retro publish'`,
+    ],
+    [
+      "a prompt that runs whatever is checked out",
+      both(GOOD_PROMPT.replace("origin/main", "HEAD"), GOOD_SKILL),
+      `${PROMPT} does not name 'origin/main'`,
+    ],
+    [
+      "a prompt that does not name the skill",
+      both(GOOD_PROMPT.replace(SKILL, "the rules"), GOOD_SKILL),
+      `${PROMPT} does not name '${SKILL}'`,
+    ],
+    ["no retro skill", { [PROMPT]: GOOD_PROMPT }, `${SKILL} is missing`],
+    [
+      "a skill that forbids a local session",
+      both(GOOD_PROMPT, skill("Use when retro.yml invokes it. Do not use from a local session or a hook.")),
+      NOT_ALLOWED,
+    ],
+    [
+      "a skill that names the prompt and still forbids a local session",
+      both(GOOD_PROMPT, skill(`${USE} Do not use from a local session.`)),
+      NOT_ALLOWED,
+    ],
+    [
+      "a skill that names the prompt only in its body",
+      both(GOOD_PROMPT, `${skill("Use when retro.yml invokes it. Never elsewhere.")}\nSee ${PROMPT}.\n`),
+      NOT_ALLOWED,
+    ],
+  ])("fails on %s", (_name, files, problem) => {
+    expect(problemsOf(files).join("\n")).toContain(problem);
   });
 });

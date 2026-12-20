@@ -28,6 +28,7 @@ import { RULES as TEST_HEALTH } from "./test-health.mjs";
 import { RULES as RETRO } from "./retro.mjs";
 import { RULES as QUALITY } from "./quality-score.mjs";
 import { RULES as HOLDOUT } from "./holdout.mjs";
+import { RULES as REVIEW } from "./review.mjs";
 import { listSpecs, loadFeatures, loadSpec } from "./lib/spec.mjs";
 import { RULES as GUARD_PATHS } from "../.claude/hooks/guard-paths.mjs";
 import { RULES as STOP_VERIFY } from "../.claude/hooks/stop-verify.mjs";
@@ -48,6 +49,8 @@ export const RULES = [
   "surface-map",
   "owners",
   "approval-workflow",
+  "build-review-step",
+  "scheduled-retro",
 ];
 
 export const CLAUDE_MD_MAX = 150;
@@ -71,6 +74,7 @@ export function allGuards() {
     ...ns("retro", RETRO),
     ...ns("quality-score", QUALITY),
     ...ns("holdout", HOLDOUT),
+    ...ns("review", REVIEW),
     ...ns("doctor", RULES),
     ...ns("hook/guard-paths", GUARD_PATHS),
     ...ns("hook/stop-verify", STOP_VERIFY),
@@ -500,6 +504,72 @@ export function checkApprovalWorkflow(root) {
   return problems;
 }
 
+const BUILD_SKILL = ".claude/skills/build-task/SKILL.md";
+
+/**
+ * Spec 088: the build-task skill runs the independent review after /verify and before the pull request, and says that a
+ * blocking, stale or not-run review makes the pull request a draft. The skill is the only place that step lives, so an
+ * edit that drops or moves it would end the review without anything turning red.
+ */
+export function checkBuildReview(root) {
+  const text = readText(root, BUILD_SKILL)?.replace(/\r\n/g, "\n");
+  if (text == null) return [`${BUILD_SKILL} is missing, so no build runs the independent review`];
+  const section = text.split(/^## Steps[ \t]*$/m)[1]?.split(/^## /m)[0] ?? "";
+  const steps = section.split(/\n(?=\d+\. )/).filter((s) => /^\s*\d+\. /.test(s));
+  const first = (re) => steps.findIndex((s) => re.test(s));
+  const review = first(/factory -- review run\b/);
+  const verify = first(/(^|[^\w-])\/verify\b/);
+  const pr = first(/\bopen\w* (the|a) (draft )?(PR|pull request)\b/i);
+  const problems = [];
+  if (review === -1)
+    problems.push(`${BUILD_SKILL} has no step that runs \`npm run factory -- review run\`, so no build is reviewed`);
+  else {
+    if (verify === -1 || review <= verify)
+      problems.push(`${BUILD_SKILL}: the review step must come after the step that runs /verify`);
+    if (pr === -1 || review >= pr)
+      problems.push(`${BUILD_SKILL}: the review step must come before the step that opens the pull request`);
+  }
+  const paragraphs = text.split(/\n[ \t]*\n|\n(?=\d+\. )/);
+  if (!paragraphs.some((p) => [/\bblocking\b/i, /\bstale\b/i, /\bnot[ -]run\b/i, /\bdraft\b/i].every((re) => re.test(p))))
+    problems.push(
+      `${BUILD_SKILL} does not say that a blocking, stale or not-run review makes the pull request a draft (one rule or step must name all four words)`,
+    );
+  return problems;
+}
+
+const RETRO_PROMPT = "factory/prompts/scheduled-retro.md";
+const RETRO_SKILL = ".claude/skills/retro/SKILL.md";
+
+/**
+ * Spec 088: the weekly retro's narrative is written by a scheduled local session whose whole instruction is one prompt file
+ * plus the retro skill. Nothing else in the repository runs that file, so losing it, or a skill that tells the session it
+ * may not be used there, would end the retro silently.
+ */
+export function checkScheduledRetro(root) {
+  const problems = [];
+  const prompt = readText(root, RETRO_PROMPT);
+  if (prompt === null) problems.push(`${RETRO_PROMPT} is missing, so the scheduled retro has nothing to run`);
+  else
+    for (const [needle, why] of [
+      ["cli.mjs retro pending", "find the week to write"],
+      ["cli.mjs retro publish", "publish through the command that protects the numbers"],
+      ["origin/main", "run the default branch's code rather than whatever is checked out"],
+      [RETRO_SKILL, "follow the retro skill"],
+    ])
+      if (!prompt.includes(needle)) problems.push(`${RETRO_PROMPT} does not name '${needle}', so the session would not ${why}`);
+  const skill = readText(root, RETRO_SKILL);
+  const description = String((skill === null ? null : frontmatter(skill))?.description ?? "");
+  if (skill === null) problems.push(`${RETRO_SKILL} is missing, so the scheduled retro has no rules`);
+  else if (
+    !description.includes(RETRO_PROMPT) ||
+    /\bnot\s+(to\s+be\s+)?use[d]?\s+from\s+a\s+local\s+session\b/i.test(description)
+  )
+    problems.push(
+      `${RETRO_SKILL} does not allow a scheduled local session: its description must name ${RETRO_PROMPT} as a use, and must not say "Do not use from a local session"`,
+    );
+  return problems;
+}
+
 export function runChecks(root) {
   return [
     ["hooks-registered", checkHooks(root)],
@@ -517,6 +587,8 @@ export function runChecks(root) {
     ["surface-map", checkSurfaceMap(root)],
     ["owners", checkOwners(root)],
     ["approval-workflow", checkApprovalWorkflow(root)],
+    ["build-review-step", checkBuildReview(root)],
+    ["scheduled-retro", checkScheduledRetro(root)],
   ];
 }
 
