@@ -623,17 +623,25 @@ const SPEC_SKILL = ".claude/skills/build-spec/SKILL.md";
  * merges, pinned with `--match-head-commit` and only on `landable: yes`; no `--admin` anywhere; no `--facts` or
  * `--evidence` in a command (a backticked span) of a step, though a rule may say never to pass them; and the critical
  * rules say "never merge into the default branch" and "never proof".
+ *
+ * Spec 092 (AC-005): the build then lands on the landing branch. A step that names the landing branch is a landing step;
+ * the task steps above are the others. After the report and the result page, a step runs `factory -- landable` for the
+ * build's pull request into the landing branch; exactly one later step merges it (`gh pr merge`), pinned with
+ * `--match-head-commit <head_sha>` and only on `landable: yes`; at or after that merge a step sends the owner the lines of
+ * `factory -- report NNN --notify`, and so does the stop rule (the rule or step that names `factory -- stop`).
  */
 export function checkBuildSpec(root) {
   const text = readText(root, SPEC_SKILL)?.replace(/\r\n/g, "\n");
   if (text == null) return [`${SPEC_SKILL} is missing, so no session can build an approved spec to the end`];
   const steps = skillSteps(text);
   const first = (re) => steps.findIndex((s) => re.test(s));
+  const task = (re) => steps.findIndex((s) => re.test(s) && !LANDING_STEP.test(s));
   const next = first(/factory -- next\b/);
   const build = first(/`build-task`/);
-  const landable = first(/factory -- landable\b/);
-  const merge = first(/\bgh pr merge\b/);
-  const report = first(/factory -- report\b/);
+  const landable = task(/factory -- landable\b/);
+  const merge = task(/\bgh pr merge\b/);
+  // The report the result page renders; the owner's message (`report … --notify`) is checked on its own.
+  const report = first(/factory -- report\b(?![^`\n]*--notify)/);
   const present = first(/factory -- present\b[^\n]*--result\b/);
   const problems = [];
   if (next === -1) problems.push(`${SPEC_SKILL} has no step that asks for the next task (\`npm run factory -- next\`)`);
@@ -671,6 +679,64 @@ export function checkBuildSpec(root) {
   if (!/factory -- stop\b/.test(text))
     problems.push(`${SPEC_SKILL} does not say how to record a stop (\`npm run factory -- stop\`)`);
   problems.push(...buildSpecProtections(text, steps, next));
+  problems.push(...buildSpecLanding(text, steps, Math.max(report, present), landable));
+  return problems;
+}
+
+/** A step of the build-spec skill that names the landing branch is about the build's pull request into it (spec 092). */
+const LANDING_STEP = /\blanding branch\b/i;
+const NOTIFY = /factory -- report\b[^`\n]*--notify\b/;
+
+/**
+ * The landing steps of the build-spec skill (see checkBuildSpec); `page` is the index of the later of the report and the
+ * result page steps (-1 when neither is there, which checkBuildSpec reports), `landable` the task landable step's. A skill
+ * with no landable step at all gets one problem for it, the task step's, not a second for the landing.
+ */
+function buildSpecLanding(text, steps, page, landable) {
+  const problems = [];
+  const check = steps.findIndex((s) => LANDING_STEP.test(s) && /factory -- landable\b/.test(s));
+  const merges = steps.flatMap((s, i) => (LANDING_STEP.test(s) && /\bgh pr merge\b/.test(s) ? [i] : []));
+  if (check === -1) {
+    if (landable !== -1)
+      problems.push(
+        `${SPEC_SKILL} has no step that runs \`npm run factory -- landable\` for the build's pull request into the landing branch, so a build could land unchecked`,
+      );
+  } else if (page !== -1 && check <= page)
+    problems.push(
+      `${SPEC_SKILL}: the landable check for the landing branch must come after the report (\`factory -- report\`) and the result page (\`factory -- present --result\`)`,
+    );
+  if (merges.length === 0)
+    problems.push(`${SPEC_SKILL} has no step that merges the build's pull request into the landing branch (\`gh pr merge\`)`);
+  else {
+    if (merges.length > 1)
+      problems.push(
+        `${SPEC_SKILL}: ${merges.length} steps run \`gh pr merge\` into the landing branch; exactly one may, so every landing is the one checked by landable`,
+      );
+    const merge = steps[merges[0]];
+    if (check !== -1 && merges[0] <= check)
+      problems.push(
+        `${SPEC_SKILL}: the merge into the landing branch (\`gh pr merge\`) must come in a step after the landable check for the landing branch`,
+      );
+    if (!/--match-head-commit <head_sha>/.test(merge))
+      problems.push(
+        `${SPEC_SKILL}: the step that merges into the landing branch (\`gh pr merge\`) does not pass \`--match-head-commit <head_sha>\`, so a commit pushed after the landable check could land unchecked`,
+      );
+    if (!(/\bonly\b/i.test(merge) && /`landable: yes`/.test(merge)))
+      problems.push(
+        `${SPEC_SKILL}: the step that merges into the landing branch (\`gh pr merge\`) does not say it runs only when landable printed \`landable: yes\``,
+      );
+  }
+  const from = merges.length > 0 ? merges[0] : Math.max(check, 0);
+  if (!steps.some((s, i) => i >= from && NOTIFY.test(s)))
+    problems.push(
+      `${SPEC_SKILL} has no step after the merge into the landing branch that sends the owner the lines of \`npm run factory -- report NNN --notify\``,
+    );
+  const rules = text.split(/^## Steps[ \t]*$/m)[0].split(/\n[ \t]*\n|\n(?=\d+\. )/);
+  const stop = [...rules, ...steps].find((s) => /factory -- stop\b/.test(s));
+  if (stop !== undefined && !NOTIFY.test(stop))
+    problems.push(
+      `${SPEC_SKILL}: the stop rule (\`factory -- stop\`) does not send the owner the lines of \`npm run factory -- report NNN --notify\``,
+    );
   return problems;
 }
 
@@ -685,7 +751,7 @@ function buildSpecProtections(text, steps, next) {
         `${SPEC_SKILL}: the step that asks for the next task does not first run \`git fetch origin\`, so it could read a stale build branch`,
       );
   }
-  const merges = steps.filter((s) => /\bgh pr merge\b/.test(s));
+  const merges = steps.filter((s) => /\bgh pr merge\b/.test(s) && !LANDING_STEP.test(s));
   if (merges.length > 1)
     problems.push(
       `${SPEC_SKILL}: ${merges.length} steps run \`gh pr merge\`; exactly one may, so every merge is the one checked by landable`,

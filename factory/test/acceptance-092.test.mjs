@@ -3,6 +3,76 @@
 import { describe, expect, it } from "vitest";
 import { REPO, cli, commit, git, makeRepo, read, specFiles, write } from "./helpers.mjs";
 
+const BUILD_SPEC = ".claude/skills/build-spec/SKILL.md";
+/**
+ * Doctor's build-spec-steps lines, and its exit code, on a fixture whose orchestrating skill is the real one with every
+ * `from` replaced by `to` (on a skill without that text, the real skill unchanged).
+ */
+function buildSpecLines(from, to) {
+  const skill = read(REPO, BUILD_SPEC).replace(/\r\n/g, "\n").replaceAll(from, to);
+  const r = cli(makeRepo({ [BUILD_SPEC]: skill }), ["doctor", "--skip-tests"]);
+  return { code: r.code, lines: r.out.split("\n").filter((l) => /^ {2}(ok |x \[)build-spec-steps\b/.test(l)) };
+}
+const LANDING_CHECK =
+  "`npm run factory -- landable --pr <pr>` (with each\n   `--review-root` step 4 used) for the build's pull request into the landing branch.";
+
+describe("spec 092: doctor checks that the orchestrating skill lands the build and tells the owner", () => {
+  // @ac 092/AC-005
+  // @feature OPS-102 After approval the build runs task by task to one pull request for main
+  it("passes the real skill, whose landable check for the build's pull request into the landing branch follows the result page", () => {
+    const skill = read(REPO, BUILD_SPEC).replace(/\r\n/g, "\n");
+    expect([buildSpecLines("", "").lines, skill.split(LANDING_CHECK).length]).toEqual([["  ok build-spec-steps"], 2]);
+  });
+
+  // @ac 092/AC-005
+  // @feature OPS-102 After approval the build runs task by task to one pull request for main
+  it("fails doctor and names the missing step when the landable check for the landing branch is removed", () => {
+    expect(buildSpecLines(LANDING_CHECK, "a check of your own.")).toEqual({
+      code: 1,
+      lines: [
+        `  x [build-spec-steps] ${BUILD_SPEC} has no step that runs \`npm run factory -- landable\` for the build's pull request into the landing branch, so a build could land unchecked`,
+      ],
+    });
+  });
+
+  // @ac 092/AC-005
+  // @feature OPS-102 After approval the build runs task by task to one pull request for main
+  it("fails doctor when the merge into the landing branch is not in a step after its landable check", () => {
+    expect(buildSpecLines("printed and end.\n9. Only when step 8 printed", "printed and end. Only when step 8 printed")).toEqual({
+      code: 1,
+      lines: [
+        `  x [build-spec-steps] ${BUILD_SPEC}: the merge into the landing branch (\`gh pr merge\`) must come in a step after the landable check for the landing branch`,
+      ],
+    });
+  });
+
+  // @ac 092/AC-005
+  // @feature OPS-102 After approval the build runs task by task to one pull request for main
+  it("fails doctor and names the missing step when the stop rule does not send the owner report --notify", () => {
+    const atStop =
+      "send the owner the lines of `npm run factory -- report NNN --notify` with the\n   session's notification tool";
+    expect(buildSpecLines(atStop, "tell the owner with the\n   session's notification tool")).toEqual({
+      code: 1,
+      lines: [
+        `  x [build-spec-steps] ${BUILD_SPEC}: the stop rule (\`factory -- stop\`) does not send the owner the lines of \`npm run factory -- report NNN --notify\``,
+      ],
+    });
+  });
+
+  // @ac 092/AC-005
+  // @feature OPS-102 After approval the build runs task by task to one pull request for main
+  it("fails doctor and names the missing step when nothing sends the owner report --notify after the landing", () => {
+    const atLanding =
+      "send the owner the lines of `npm run factory -- report NNN --notify` with the session's\n    notification tool";
+    expect(buildSpecLines(atLanding, "tell the owner with the session's\n    notification tool")).toEqual({
+      code: 1,
+      lines: [
+        `  x [build-spec-steps] ${BUILD_SPEC} has no step after the merge into the landing branch that sends the owner the lines of \`npm run factory -- report NNN --notify\``,
+      ],
+    });
+  });
+});
+
 const PAGE_URL = "https://claude.ai/artifact/fixture-result-page";
 /**
  * Spec 123 on its build branch b/123-fixture-notify, with its result page's address in page.json, and `dev` as origin has
@@ -25,6 +95,7 @@ function notifyBuild({ landed = false, stop = null } = {}) {
 
 describe("spec 092: the message to the owner when a build lands or stops", () => {
   // @ac 092/AC-006
+  // @feature OPS-102 After approval the build runs task by task to one pull request for main
   it("prints three plain lines for a landed build: the spec, 'landed on dev' and the result page's address", () => {
     expect(notifyBuild({ landed: true })).toEqual({
       code: 0,
@@ -34,6 +105,7 @@ describe("spec 092: the message to the owner when a build lands or stops", () =>
   });
 
   // @ac 092/AC-006
+  // @feature OPS-102 After approval the build runs task by task to one pull request for main
   it("prints three plain lines for a stopped build: the spec, the stop with its reason and task, and the address", () => {
     const stop = { spec: "123", reason: "ci-red", task: "T-001", detail: "red twice", at: "2026-01-04T10:00:00.000Z" };
     expect(notifyBuild({ stop })).toEqual({
