@@ -230,6 +230,62 @@ describe("when a device goes away or the browser refuses it (spec 075)", () => {
 
   // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-004
+  it("learns the microphone behind LiveKit's first 'default' once it opens, and says so when it is unplugged", async () => {
+    const t = await mounted();
+    await openPreJoin();
+    await joinFromPreJoin();
+    const call = t.engine.last();
+    // LiveKit first reports a placeholder, then the device the track opened on (the browser lists no "default" here).
+    await act(async () => (call.moveTo("audioinput", "default"), call.setRemote([])));
+    await act(async () => (call.moveTo("audioinput", "mic-1"), call.setRemote([])));
+    await unplug(t.engine, "mic-1");
+    await vi.waitFor(() =>
+      expect(notice()).toEqual(["status", "Your microphone was disconnected. Using the default microphone."]),
+    );
+    expect(call.switches).toEqual([{ kind: "audioinput", deviceId: "mic-2" }]);
+  });
+
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
+  // @ac 075/AC-004
+  it("falls back from the latest list when the device it was falling back to is unplugged meanwhile", async () => {
+    const engine = createFakeEngine({ canChooseSpeaker: true });
+    engine.devices = {
+      ...engine.devices,
+      audioInputs: [
+        { deviceId: "mic-1", label: "Built-in microphone" },
+        { deviceId: "mic-2", label: "Headset" },
+        { deviceId: "mic-3", label: "USB microphone" },
+      ],
+    };
+    await mounted({ engine });
+    await openPreJoin();
+    await pickInPreJoin("audio", "mic-1");
+    await joinFromPreJoin();
+    const call = engine.last();
+    await press('[data-action="devices"]');
+    const switchNow = call.switchDevice.bind(call);
+    const held: (() => void)[] = [];
+    call.switchDevice = (kind, id) => new Promise<void>((go) => held.push(go)).then(() => switchNow(kind, id));
+    await unplug(engine, "mic-1");
+    await vi.waitFor(() => expect(held.length).toBe(1));
+    await unplug(engine, "mic-2");
+    await act(async () => held[0]!());
+    await vi.waitFor(() => expect(held.length).toBe(2));
+    await act(async () => held[1]!());
+    await vi.waitFor(() => expect(call.switches.length).toBe(2));
+    expect([call.switches, options("audioinput"), selected("audioinput"), notice()]).toEqual([
+      [
+        { kind: "audioinput", deviceId: "mic-2" },
+        { kind: "audioinput", deviceId: "mic-3" },
+      ],
+      ["USB microphone"],
+      "mic-3",
+      ["status", "Your microphone was disconnected. Using the default microphone."],
+    ]);
+  });
+
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
+  // @ac 075/AC-004
   it("says no other microphone could be used when the default one taken over is unplugged too", async () => {
     const engine = createFakeEngine({ canChooseSpeaker: true });
     engine.devices = {

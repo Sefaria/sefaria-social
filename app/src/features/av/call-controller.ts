@@ -230,6 +230,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
 
   function watch(m: CallMedia, roomId: string) {
     seen = {};
+    lostFrom = {};
     const count = () => {
       learnDevices();
       peak = Math.max(peak, m.participants().length);
@@ -312,13 +313,23 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   // here, never by LiveKit moving on its own, so an unplug is noticed even after LiveKit has already moved off the device.
   let seen: Partial<Record<DeviceKind, string>> = {};
 
-  /** Learn the device of each kind not yet known (a call joined on the defaults reports its devices once they open). */
+  // The device a "lost" notice was given for, so later changes with still nothing to use do not say it again.
+  let lostFrom: Partial<Record<DeviceKind, string>> = {};
+
+  /**
+   * Learn the device of each kind not yet known (a call joined on the defaults reports its devices once they open). LiveKit
+   * may first report the "default" placeholder and the device the track opened on later, so "default" is learned over.
+   */
   function learnDevices() {
     for (const kind of ["audioinput", "videoinput", "audiooutput"] as const) {
-      const active = seen[kind] === undefined ? controller.activeDevice(kind) : null;
+      if (seen[kind] !== undefined && seen[kind] !== "default") continue;
+      const active = controller.activeDevice(kind);
       if (active !== null) seen[kind] = active;
     }
   }
+
+  const devicesOf = (list: DeviceList | null, kind: DeviceKind) =>
+    kind === "audioinput" ? list?.audioInputs : kind === "videoinput" ? list?.videoInputs : list?.audioOutputs;
 
   /** One switch of a kind at a time, through any going back after a failure, so the last one asked for is the one in use. */
   function enqueue(kind: DeviceKind, work: () => Promise<void>): Promise<void> {
@@ -376,35 +387,26 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       return;
     }
     if (media !== m) return;
-    const before = deviceList;
     deviceList = list;
-    const lists: [DeviceKind, { deviceId: string }[] | undefined, number][] = [
-      ["audioinput", list.audioInputs, before?.audioInputs.length ?? 0],
-      ["videoinput", list.videoInputs, before?.videoInputs.length ?? 0],
-      ["audiooutput", list.audioOutputs, before?.audioOutputs?.length ?? 0],
-    ];
-    for (const [kind, devices, listedBefore] of lists) {
-      // The device known to be in use before the change: LiveKit may already have moved off one that went away
-      // (`selectDefaultDevices` runs before it emits `MediaDevicesChanged`), so what it reports now is not enough.
-      const inUse = seen[kind] ?? controller.activeDevice(kind);
-      if (!devices || inUse == null) continue;
-      // The browser's "default" follows whatever is plugged in, until nothing of its kind is left.
-      const lastGone = devices.length === 0 && listedBefore > 0;
-      if (!lastGone && (inUse === "default" || devices.some((d) => d.deviceId === inUse))) continue;
-      const fallback = devices.find((d) => d.deviceId === "default")?.deviceId ?? devices[0]?.deviceId ?? null;
-      void enqueue(kind, () => fallBack(m, kind, inUse, fallback));
-    }
+    // Each kind is checked in its turn with the viewer's switches, against the list as it is then.
+    for (const kind of ["audioinput", "videoinput", "audiooutput"] as const) void enqueue(kind, () => recover(m, kind));
     emit();
   }
 
   /**
-   * The device in use went away: use the default (not remembered: the one picked is still the one for next time). Only a
-   * switch that worked is announced as "using the default"; with nothing left to use, or a default that cannot be opened,
-   * the notice says so and the report names the kind of device only.
+   * If the device of this kind in use is no longer listed, use the default (not remembered: the one picked is still the one
+   * for next time). "In use" is the device known before the change: LiveKit may already have moved off one that went away
+   * (`selectDefaultDevices` runs before it emits `MediaDevicesChanged`). The browser's "default" follows whatever is plugged
+   * in, until nothing of its kind is left. Only a switch that worked is announced as "using the default"; with nothing left
+   * to use, or a default that cannot be opened, the notice says so and the report names the kind of device only.
    */
-  async function fallBack(m: CallMedia, kind: DeviceKind, gone: string, fallback: string | null) {
-    // A switch that ran meanwhile already moved off the device that went away.
-    if (media !== m || seen[kind] !== gone) return;
+  async function recover(m: CallMedia, kind: DeviceKind): Promise<void> {
+    const devices = devicesOf(deviceList, kind);
+    const inUse = seen[kind] ?? controller.activeDevice(kind);
+    if (media !== m || !devices || inUse === null) return;
+    if (devices.length > 0 && (inUse === "default" || devices.some((d) => d.deviceId === inUse))) return;
+    if (devices.length === 0 && lostFrom[kind] === inUse) return; // already said
+    const fallback = devices.find((d) => d.deviceId === "default")?.deviceId ?? devices[0]?.deviceId ?? null;
     let switched = false;
     if (fallback !== null && m.switchDevice)
       switched = await m.switchDevice(kind, fallback).then(
@@ -413,11 +415,17 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       );
     if (media !== m) return;
     using(kind, null);
-    if (switched && fallback !== null) seen[kind] = fallback;
-    else delete seen[kind];
-    deviceNotice = { kind, reason: switched ? "unplugged" : "lost" };
-    if (!switched) report("av.error", { kind: `device_${kind}_lost` }); // AC-008: the kind only
+    if (switched && fallback !== null) {
+      seen[kind] = fallback;
+      delete lostFrom[kind];
+      deviceNotice = { kind, reason: "unplugged" };
+    } else {
+      seen[kind] = lostFrom[kind] = inUse;
+      deviceNotice = { kind, reason: "lost" };
+      report("av.error", { kind: `device_${kind}_lost` }); // AC-008: the kind only
+    }
     emit();
+    // A change that came while switching (the device fallen back to unplugged too) queued its own check behind this one.
   }
 
   function reconnect(roomId: string) {
