@@ -98,6 +98,11 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
   - A URL from the evidence or the report becomes a link only when it is a `https://github.com/` URL.
 - Guards: `present/page-complete`, `present/figures-safe`, `present/report-valid` and `present/evidence-valid`
   (`test/present.test.mjs`).
+- The planning skill ends with the page (AC-004): `/plan-spec` renders it, publishes it as a private artifact and writes
+  `specs/NNN-slug/page.json` (`url`, `slug`). Publishing is the agent's act, never this command's. `doctor`'s
+  `plan-page-step` check fails when the skill's Steps lack, after the compile step and in this order, a step naming
+  `factory -- present`, a step that publishes, and a step naming `page.json` (guard `doctor/plan-page-step`). How to write
+  a figures file, with a worked example that a test keeps accepted: `.claude/skills/plan-spec/references/plan-page.md`.
 
 ## Independent review (`review run`)
 

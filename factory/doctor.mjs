@@ -4,7 +4,8 @@
 // agent's frontmatter is invalid, or a SKILL.md contains `$` followed by a digit; a protected path has no code owner;
 // CLAUDE.md is over 150 lines; a relative docs link is broken; the pinned contract's hash differs from its recorded hash;
 // an agent job is uncapped, ungated or holds a credential it must not (F2); a workflow job has no time limit, an unknown
-// `needs`, or an unpinned third-party action; a surface used by a spec or the atlas is missing from factory/surface-map.yaml.
+// `needs`, or an unpinned third-party action; a surface used by a spec or the atlas is missing from factory/surface-map.yaml;
+// the build skill loses its review step, or the plan skill its closing steps (render, publish, record the page).
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
@@ -29,6 +30,7 @@ import { RULES as RETRO } from "./retro.mjs";
 import { RULES as QUALITY } from "./quality-score.mjs";
 import { RULES as HOLDOUT } from "./holdout.mjs";
 import { RULES as REVIEW } from "./review.mjs";
+import { RULES as PRESENT } from "./present.mjs";
 import { listSpecs, loadFeatures, loadSpec } from "./lib/spec.mjs";
 import { RULES as GUARD_PATHS } from "../.claude/hooks/guard-paths.mjs";
 import { RULES as STOP_VERIFY } from "../.claude/hooks/stop-verify.mjs";
@@ -50,6 +52,7 @@ export const RULES = [
   "owners",
   "approval-workflow",
   "build-review-step",
+  "plan-page-step",
   "scheduled-retro",
 ];
 
@@ -75,6 +78,7 @@ export function allGuards() {
     ...ns("quality-score", QUALITY),
     ...ns("holdout", HOLDOUT),
     ...ns("review", REVIEW),
+    ...ns("present", PRESENT),
     ...ns("doctor", RULES),
     ...ns("hook/guard-paths", GUARD_PATHS),
     ...ns("hook/stop-verify", STOP_VERIFY),
@@ -514,8 +518,7 @@ const BUILD_SKILL = ".claude/skills/build-task/SKILL.md";
 export function checkBuildReview(root) {
   const text = readText(root, BUILD_SKILL)?.replace(/\r\n/g, "\n");
   if (text == null) return [`${BUILD_SKILL} is missing, so no build runs the independent review`];
-  const section = text.split(/^## Steps[ \t]*$/m)[1]?.split(/^## /m)[0] ?? "";
-  const steps = section.split(/\n(?=\d+\. )/).filter((s) => /^\s*\d+\. /.test(s));
+  const steps = skillSteps(text);
   const first = (re) => steps.findIndex((s) => re.test(s));
   const review = first(/factory -- review run\b/);
   const verify = first(/(^|[^\w-])\/verify\b/);
@@ -534,6 +537,51 @@ export function checkBuildReview(root) {
     problems.push(
       `${BUILD_SKILL} does not say that a blocking, stale or not-run review makes the pull request a draft (one rule or step must name all four words)`,
     );
+  return problems;
+}
+
+/** The numbered items of a skill's `## Steps` section, in order (an item runs until the next numbered line). */
+function skillSteps(text) {
+  const section = text.split(/^## Steps[ \t]*$/m)[1]?.split(/^## /m)[0] ?? "";
+  return section.split(/\n(?=\d+\. )/).filter((s) => /^\s*\d+\. /.test(s));
+}
+
+const PLAN_SKILL = ".claude/skills/plan-spec/SKILL.md";
+
+/**
+ * Spec 091 (AC-004): the plan-spec skill ends with the page the owner approves from. After the compile step, in this order:
+ * a step that renders it (`factory -- present`), a step that publishes it, and a step that records its address in page.json.
+ * Nothing else makes a planning session do these, so an edit that drops or reorders one would go unnoticed.
+ */
+export function checkPlanPage(root) {
+  const text = readText(root, PLAN_SKILL)?.replace(/\r\n/g, "\n");
+  if (text == null) return [`${PLAN_SKILL} is missing, so no plan ends with a page`];
+  const steps = skillSteps(text);
+  const first = (re) => steps.findIndex((s) => re.test(s));
+  const compile = first(/factory -- compile\b/);
+  const present = first(/factory -- present\b/);
+  const publish = first(/\bpublish/i);
+  const record = first(/\bpage\.json\b/);
+  const problems = [];
+  if (compile === -1) problems.push(`${PLAN_SKILL} has no step that compiles the work order (\`factory -- compile\`)`);
+  if (present === -1)
+    problems.push(
+      `${PLAN_SKILL} has no step that renders the plan page with \`npm run factory -- present\`, so no plan gets a page`,
+    );
+  else if (compile !== -1 && present <= compile)
+    problems.push(`${PLAN_SKILL}: the step that renders the page (\`factory -- present\`) must come after the compile step`);
+  if (publish === -1)
+    problems.push(`${PLAN_SKILL} has no step that publishes the rendered page, so the owner has no page to approve from`);
+  else if (present !== -1 && publish <= present)
+    problems.push(
+      `${PLAN_SKILL}: the step that publishes the page must come after the step that renders it (\`factory -- present\`)`,
+    );
+  if (record === -1)
+    problems.push(
+      `${PLAN_SKILL} has no step that records the page's address in \`specs/NNN-slug/page.json\`, so nobody can find the page`,
+    );
+  else if (publish !== -1 && record <= publish)
+    problems.push(`${PLAN_SKILL}: the step that writes page.json must come after the step that publishes the page`);
   return problems;
 }
 
@@ -588,6 +636,7 @@ export function runChecks(root) {
     ["owners", checkOwners(root)],
     ["approval-workflow", checkApprovalWorkflow(root)],
     ["build-review-step", checkBuildReview(root)],
+    ["plan-page-step", checkPlanPage(root)],
     ["scheduled-retro", checkScheduledRetro(root)],
   ];
 }

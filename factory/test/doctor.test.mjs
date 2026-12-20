@@ -14,6 +14,7 @@ import {
   checkGuardTests,
   checkHooks,
   checkPinnedContract,
+  checkPlanPage,
   checkRequiredChecks,
   checkResultNeeds,
   checkScheduledRetro,
@@ -313,6 +314,71 @@ describe("doctor: the build skill runs the independent review (spec 088)", () =>
   // @guard doctor/build-review-step
   it("fails when the skill file is missing", () => {
     expect(checkBuildReview(makeRepo())).toEqual([`${SKILL} is missing, so no build runs the independent review`]);
+  });
+});
+
+describe("doctor: the planning skill ends with the page (spec 091)", () => {
+  const SKILL = ".claude/skills/plan-spec/SKILL.md";
+  const COMPILE = "Compile: `npm run factory -- compile NNN`.";
+  const PRESENT = "Render the page: `npm run factory -- present NNN`.";
+  const PUBLISH = "Publish `.factory/pages/NNN/index.html` as a private artifact.";
+  const RECORD = "Write `specs/NNN-slug/page.json` with its address and commit it.";
+  const steps = (...lines) =>
+    ["# Plan", "", "## Steps", "", ...lines.map((l, i) => `${i + 1}. ${l}`), "", "## After", ""].join("\n");
+  const problemsOf = (skill) => {
+    const root = makeRepo();
+    write(root, { [SKILL]: skill });
+    return checkPlanPage(root);
+  };
+  const NO_PRESENT = `${SKILL} has no step that renders the plan page with \`npm run factory -- present\`, so no plan gets a page`;
+  const NO_PUBLISH = `${SKILL} has no step that publishes the rendered page, so the owner has no page to approve from`;
+  const NO_RECORD = `${SKILL} has no step that records the page's address in \`specs/NNN-slug/page.json\`, so nobody can find the page`;
+  const PRESENT_ORDER = `${SKILL}: the step that renders the page (\`factory -- present\`) must come after the compile step`;
+  const PUBLISH_ORDER = `${SKILL}: the step that publishes the page must come after the step that renders it (\`factory -- present\`)`;
+  const RECORD_ORDER = `${SKILL}: the step that writes page.json must come after the step that publishes the page`;
+
+  it("the real repository's plan-spec skill passes, and so does the smallest skill with the steps in place", () => {
+    expect(checkPlanPage(REPO)).toEqual([]);
+    expect(problemsOf(steps(COMPILE, PRESENT, PUBLISH, RECORD))).toEqual([]);
+  });
+
+  // @guard doctor/plan-page-step
+  it.each([
+    [
+      "no compile step",
+      steps(PRESENT, PUBLISH, RECORD),
+      [`${SKILL} has no step that compiles the work order (\`factory -- compile\`)`],
+    ],
+    ["no present step", steps(COMPILE, PUBLISH, RECORD), [NO_PRESENT]],
+    ["no publish step", steps(COMPILE, PRESENT, RECORD), [NO_PUBLISH]],
+    ["no page.json step", steps(COMPILE, PRESENT, PUBLISH), [NO_RECORD]],
+    ["none of the three", steps(COMPILE), [NO_PRESENT, NO_PUBLISH, NO_RECORD]],
+    ["present before compile", steps(PRESENT, COMPILE, PUBLISH, RECORD), [PRESENT_ORDER]],
+    ["present in the compile step itself", steps(`${COMPILE} ${PRESENT}`, PUBLISH, RECORD), [PRESENT_ORDER]],
+    ["publish before present", steps(COMPILE, PUBLISH, PRESENT, RECORD), [PUBLISH_ORDER]],
+    ["publish in the present step itself", steps(COMPILE, `${PRESENT} ${PUBLISH}`, RECORD), [PUBLISH_ORDER]],
+    ["page.json before publish", steps(COMPILE, PRESENT, RECORD, PUBLISH), [RECORD_ORDER]],
+    ["page.json in the publish step itself", steps(COMPILE, PRESENT, `${PUBLISH} ${RECORD}`), [RECORD_ORDER]],
+    [
+      "the steps named only outside the Steps list",
+      steps(COMPILE).replace("# Plan", `# Plan\n\n${PRESENT} ${PUBLISH} ${RECORD}`),
+      [NO_PRESENT, NO_PUBLISH, NO_RECORD],
+    ],
+  ])("fails on %s", (_name, skill, problems) => {
+    expect(problemsOf(skill)).toEqual(problems);
+  });
+
+  // @guard doctor/plan-page-step
+  it("fails when the skill file is missing", () => {
+    expect(checkPlanPage(makeRepo())).toEqual([`${SKILL} is missing, so no plan ends with a page`]);
+  });
+});
+
+describe("doctor: every module's guards are required", () => {
+  it("requires a negative test for each of the plan page's rules", () => {
+    expect(allGuards()).toEqual(
+      expect.arrayContaining(["present/page-complete", "present/figures-safe", "present/report-valid", "present/evidence-valid"]),
+    );
   });
 });
 

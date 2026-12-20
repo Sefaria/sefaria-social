@@ -2035,14 +2035,19 @@
       "area": "ops",
       "name": "A plan page and a result page for every spec, rendered from its files",
       "description": "`factory present NNN` renders one self-contained page from the spec, its scenarios, the plan and the tasks: every criterion, every task, the risks and the planner's figures, with an approval band before the build and a result band after it. The planning skill ends by publishing it.",
-      "status": "planned",
+      "status": "built",
       "spec": "091",
       "acs": ["091/AC-001", "091/AC-002", "091/AC-003", "091/AC-004", "091/AC-005"],
       "surfaces": [],
       "depends_on": {},
       "tests": ["factory/test/acceptance-091.test.mjs"],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "091",
+          "date": "2026-12-20"
+        }
+      ]
     },
     {
       "id": "OPS-101",

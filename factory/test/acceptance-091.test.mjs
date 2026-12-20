@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { symlinkSync } from "node:fs";
 import path from "node:path";
-import { cli, exists, makeRepo, read, specFiles, write } from "./helpers.mjs";
+import { REPO, cli, exists, makeRepo, read, specFiles, write } from "./helpers.mjs";
 import { formatRecord } from "../approval.mjs";
 import { contentHash } from "../lib/spec.mjs";
 
@@ -488,5 +488,83 @@ describe("spec 091: the bands' arguments", () => {
     expect(r.code).toBe(2);
     expect(r.out).toContain(`present: ${named}`);
     expect(exists(root, PAGE)).toBe(false);
+  });
+});
+
+const PLAN_SKILL = ".claude/skills/plan-spec/SKILL.md";
+const EXAMPLE = ".claude/skills/plan-spec/references/plan-page-example.html";
+
+/** The real plan-spec skill with its numbered Steps passed through `edit` (an array of step texts in, one out), renumbered. */
+function editedSkill(edit) {
+  const text = read(REPO, PLAN_SKILL).replace(/\r\n/g, "\n");
+  const [head, rest] = text.split(/^## Steps[ \t]*\n/m);
+  const [body, ...tail] = rest.split(/\n(?=## )/);
+  const items = body
+    .trim()
+    .split(/\n(?=\d+\. )/)
+    .filter((s) => /^\d+\. /.test(s));
+  const steps = edit(items).map((s, i) => s.replace(/^\d+\./, `${i + 1}.`));
+  return [`${head}## Steps\n\n${steps.join("\n")}\n`, ...tail].join("\n");
+}
+const without = (re) => (items) => items.filter((s) => !re.test(s));
+/** Move the first step matching `moved` to just before the first step matching `before` (unchanged when either is absent). */
+const moveBefore = (moved, before) => (items) => {
+  const m = items.findIndex((s) => moved.test(s));
+  const rest = items.filter((_, i) => i !== m);
+  const b = rest.findIndex((s) => before.test(s));
+  return m < 0 || b < 0 ? items : [...rest.slice(0, b), items[m], ...rest.slice(b)];
+};
+
+/** Doctor's lines for the plan-page check, on a fixture repository holding the given plan-spec skill. */
+function planPageLines(skill) {
+  const root = makeRepo({ [PLAN_SKILL]: skill });
+  const r = cli(root, ["doctor", "--skip-tests"]);
+  return { code: r.code, lines: r.out.split("\n").filter((l) => l.includes("[plan-page-step]")) };
+}
+
+describe("spec 091: the planning skill ends with the page", () => {
+  // @ac 091/AC-004
+  it("passes doctor on this repository, with the plan-page check among the checks that pass", () => {
+    const r = cli(REPO, ["doctor", "--skip-tests"]);
+    expect(r.stderr).toBe("");
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("  ok plan-page-step\n");
+  });
+
+  // @ac 091/AC-004
+  it("fails doctor when the step that renders the page is removed", () => {
+    const r = planPageLines(editedSkill(without(/factory -- present\b/)));
+    expect(r.code).toBe(1);
+    expect(r.lines).toEqual([
+      `  x [plan-page-step] ${PLAN_SKILL} has no step that renders the plan page with \`npm run factory -- present\`, so no plan gets a page`,
+    ]);
+  });
+
+  // @ac 091/AC-004
+  it("fails doctor when the step that publishes the page is moved before the step that renders it", () => {
+    const r = planPageLines(editedSkill(moveBefore(/\bpublish/i, /factory -- present\b/)));
+    expect(r.code).toBe(1);
+    expect(r.lines).toEqual([
+      `  x [plan-page-step] ${PLAN_SKILL}: the step that publishes the page must come after the step that renders it (\`factory -- present\`)`,
+    ]);
+  });
+
+  // @ac 091/AC-004
+  it("fails doctor when no step records the page's address in page.json", () => {
+    const r = planPageLines(editedSkill(without(/\bpage\.json\b/)));
+    expect(r.code).toBe(1);
+    expect(r.lines).toEqual([
+      `  x [plan-page-step] ${PLAN_SKILL} has no step that records the page's address in \`specs/NNN-slug/page.json\`, so nobody can find the page`,
+    ]);
+  });
+});
+
+describe("spec 091: the planning skill's worked example of a figures file", () => {
+  it("is accepted by factory present and appears in the page", () => {
+    const root = repoWith({ [`${DIR}/figures.html`]: read(REPO, EXAMPLE) });
+    const r = cli(root, ["present", "900"]);
+    expect(r.out).toBe(`present: wrote ${PAGE}\n`);
+    expect(r.code).toBe(0);
+    expect(read(root, PAGE)).toContain('<marker id="arrow"');
   });
 });

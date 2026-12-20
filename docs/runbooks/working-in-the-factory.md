@@ -9,7 +9,10 @@ The commands are `npm run factory -- <command>`; `npm run factory -- help` lists
 2. **Agreement**: a human code owner reviews the spec PR (CODEOWNERS covers `specs/**`) and, after approving, runs in their own
    terminal `npm run factory -- approve NNN --by <their email>`. This writes `specs/approvals.json` with the content hash of
    `spec.md` + `acceptance.feature`. The command refuses bot/agent emails and refuses to run inside an agent session or CI.
-3. **Plan** (`/plan-spec NNN`): `plan.md` + `tasks.yaml`.
+3. **Plan** (`/plan-spec NNN`): `plan.md` + `tasks.yaml`, compiled (step 4). The planning session ends with the plan
+   page the owner approves from: `npm run factory -- present NNN` renders it from the spec's files (the planner adds only
+   an optional `figures.html` drawing), the session publishes it as a private artifact and records its address in
+   `specs/NNN-slug/page.json`. `factory doctor` fails if the plan-spec skill loses these steps (`plan-page-step`).
 4. **Compile**: `npm run factory -- compile NNN` writes `workorder.json` (and creates `planned` atlas entries). Before approval,
    `compile NNN --draft` writes a work order marked `"approved": false`: agents may build from it locally, but CI's
    `spec-gate` refuses it.
@@ -102,4 +105,5 @@ The hooks guard the file tools, not shell commands; CI's `spec-gate` is the back
 `npm run factory -- doctor` checks: hooks registered ⇔ present; every guard rule has a negative test tagged `@guard <id>` and
 those tests pass; required checks exist as jobs; every CI job is aggregated by `result`; skill and agent frontmatter, and no
 `$` followed by a digit in a `SKILL.md`; protected paths have a code owner; `CLAUDE.md` ≤ 150 lines; relative doc links
-resolve; the pinned contract matches its recorded hash (from P1). CI runs it with `--skip-tests` right after the factory tests.
+resolve; the pinned contract matches its recorded hash (from P1); the build-task skill keeps its review step and the
+plan-spec skill its closing steps (render, publish, `page.json`). CI runs it with `--skip-tests` right after the factory tests.
