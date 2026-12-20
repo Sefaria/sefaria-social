@@ -133,7 +133,137 @@ const connectedWith = (engine: FakeEngine) => {
   return { audioDeviceId: o?.audioDeviceId, videoDeviceId: o?.videoDeviceId, audioOutputId: o?.audioOutputId };
 };
 
+/** The notice about what happened to a device, and the live region it is in. */
+const notice = () => [$("[data-device-notice]")?.getAttribute("role"), $("[data-device-notice]")?.textContent];
+/** Play the browser: this device disappears from its list (unplugged), and the call hears that the devices changed. */
+const unplug = async (engine: FakeEngine, deviceId: string) => {
+  expect(typeof engine.unplug, "the fake engine plays unplugging").toBe("function");
+  await act(async () => engine.unplug(deviceId));
+};
+/** Play the browser: the next switch of this kind is refused, as blocked by the browser or as a busy device. */
+const refuseNextSwitch = (engine: FakeEngine, kind: "audioinput" | "videoinput", how: "blocked" | "busy") => {
+  const call = engine.last();
+  expect(typeof call.refuseNextSwitch, "the fake engine plays refusals").toBe("function");
+  call.refuseNextSwitch(kind, how);
+};
+
+describe("when a device goes away or the browser refuses it (spec 075)", () => {
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
+  // @ac 075/AC-004
+  it("switches to the default microphone when the one in use is unplugged, says so, and refreshes the chooser", async () => {
+    const t = await mounted();
+    await openPreJoin();
+    await pickInPreJoin("audio", "mic-2");
+    await joinFromPreJoin();
+    const call = t.engine.last();
+    await press('[data-action="devices"]');
+    expect(selected("audioinput")).toBe("mic-2");
+    await unplug(t.engine, "mic-2");
+    await vi.waitFor(() => expect(call.switches).toEqual([{ kind: "audioinput", deviceId: "mic-1" }]));
+    expect(notice()).toEqual(["status", "Your microphone was disconnected. Using the default microphone."]);
+    expect([options("audioinput"), selected("audioinput")]).toEqual([["Built-in microphone"], "mic-1"]);
+    expect(t.calls.view()).toMatchObject({ kind: "in-call", mic: true });
+    // a reconnect uses the default, not the device that went away
+    await act(async () => call.drop("disconnected", "other"));
+    await vi.waitFor(() => expect(t.engine.calls.connects.length).toBe(2), { timeout: 4_000 });
+    expect(connectedWith(t.engine).audioDeviceId).toBeNull();
+  });
+
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
+  // @ac 075/AC-004
+  it("only refreshes the choosers when a device not in use is unplugged", async () => {
+    const t = await mounted();
+    await openPreJoin();
+    await pickInPreJoin("video", "cam-1");
+    await joinFromPreJoin();
+    const call = t.engine.last();
+    await press('[data-action="devices"]');
+    await unplug(t.engine, "cam-2");
+    await vi.waitFor(() => expect(options("videoinput")).toEqual(["Built-in camera"]));
+    expect([call.switches, selected("videoinput"), notice()]).toEqual([[], "cam-1", ["status", ""]]);
+  });
+
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
+  // @ac 075/AC-004
+  it("tells a Hebrew viewer in Hebrew that the camera was disconnected", async () => {
+    const t = await mounted({ lang: "hebrew" });
+    await openPreJoin();
+    await pickInPreJoin("video", "cam-2");
+    await joinFromPreJoin();
+    await unplug(t.engine, "cam-2");
+    await vi.waitFor(() => expect(notice()).toEqual(["status", "המצלמה נותקה. משתמשים במצלמת ברירת המחדל."]));
+  });
+
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
+  // @ac 075/AC-005
+  it("keeps the call and the camera in use when the browser blocks the camera, and says how to allow it", async () => {
+    const t = await mounted();
+    await openPreJoin();
+    await joinFromPreJoin();
+    const call = t.engine.last();
+    await press('[data-action="devices"]');
+    refuseNextSwitch(t.engine, "videoinput", "blocked");
+    await pick("videoinput", "cam-2");
+    expect(notice()).toEqual([
+      "status",
+      "Your browser is blocking the camera. To allow it, open the site settings (the icon beside the address), allow the camera, then choose it again.",
+    ]);
+    expect([selected("videoinput"), t.calls.view().kind, call.disconnected, t.engine.connections.length]).toEqual([
+      "cam-1",
+      "in-call",
+      false,
+      1,
+    ]);
+  });
+
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
+  // @ac 075/AC-005
+  it("keeps the microphone in use when the one picked is busy, and says so", async () => {
+    const t = await mounted();
+    await openPreJoin();
+    await joinFromPreJoin();
+    const call = t.engine.last();
+    await press('[data-action="devices"]');
+    refuseNextSwitch(t.engine, "audioinput", "busy");
+    await pick("audioinput", "mic-2");
+    expect(notice()).toEqual([
+      "status",
+      "That microphone could not be opened: another app may be using it, or it was disconnected. Still using the microphone before.",
+    ]);
+    expect([selected("audioinput"), t.calls.view()]).toMatchObject(["mic-1", { kind: "in-call", mic: true }]);
+    expect(call.disconnected).toBe(false);
+    // picking a device that works clears the notice
+    await pick("audioinput", "mic-2");
+    expect([selected("audioinput"), notice()]).toEqual(["mic-2", ["status", ""]]);
+  });
+
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
+  // @ac 075/AC-008
+  it("reports a failed switch by the kind of device and failure only, never a device name or id", async () => {
+    const logged = (["log", "info", "warn", "error", "debug"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => undefined),
+    );
+    const t = await mounted();
+    await openPreJoin();
+    await joinFromPreJoin();
+    await press('[data-action="devices"]');
+    refuseNextSwitch(t.engine, "videoinput", "blocked");
+    await pick("videoinput", "cam-2");
+    refuseNextSwitch(t.engine, "audioinput", "busy");
+    await pick("audioinput", "mic-2");
+    const reports = t.fake.calls.report;
+    expect(reports.filter((r) => r.name === "av.error")).toEqual([
+      { kind: "error", name: "av.error", data: { kind: "device_videoinput_denied" } },
+      { kind: "error", name: "av.error", data: { kind: "device_audioinput_unavailable" } },
+    ]);
+    const everything = JSON.stringify([reports, logged.map((spy) => spy.mock.calls)]);
+    // the fake's device ids and names: mic-1, cam-2, spk-1 …, "Built-in microphone", "Headset", "USB camera", "Headphones"
+    expect(everything).not.toMatch(/mic-|cam-|spk-|Built-in|Headset|USB camera|Headphones/);
+  });
+});
+
 describe("the Devices panel in a call (spec 075)", () => {
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-001
   it("lists the microphones, cameras and speakers the browser reports, with the ones in use selected", async () => {
     localStorage.setItem(DEVICES_KEY, JSON.stringify({ audiooutput: "spk-2" }));
@@ -153,6 +283,7 @@ describe("the Devices panel in a call (spec 075)", () => {
     expect([selected("audioinput"), selected("videoinput"), selected("audiooutput")]).toEqual(["mic-2", "cam-2", "spk-2"]);
   });
 
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-001
   it("offers no speaker chooser where the browser cannot route audio to a chosen output", async () => {
     await mounted({ engine: createFakeEngine({ canChooseSpeaker: false }) });
@@ -162,6 +293,7 @@ describe("the Devices panel in a call (spec 075)", () => {
     expect(kinds()).toEqual(["audioinput", "videoinput"]);
   });
 
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-001
   it("gives a broadcast's view-only viewer the speaker only, listing devices only when the panel opens", async () => {
     const t = await mounted({ engine: createFakeEngine({ canChooseSpeaker: true }) });
@@ -179,6 +311,7 @@ describe("the Devices panel in a call (spec 075)", () => {
     expect([t.engine.calls.listDevices, options("audiooutput")]).toEqual([1, ["Built-in speakers", "Headphones"]]);
   });
 
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-002
   it("switches the microphone, camera and speaker mid-call without leaving, and remembers them", async () => {
     const t = await mounted();
@@ -205,6 +338,7 @@ describe("the Devices panel in a call (spec 075)", () => {
     });
   });
 
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-002
   it("turns a camera that was off on from the camera picked while it was off", async () => {
     const t = await mounted();
@@ -218,6 +352,7 @@ describe("the Devices panel in a call (spec 075)", () => {
     expect(call.turnedOnWith).toEqual([{ kind: "videoinput", deviceId: "cam-2" }]);
   });
 
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-002
   it("reconnects a dropped call with the device switched to", async () => {
     const t = await mounted();
@@ -230,6 +365,7 @@ describe("the Devices panel in a call (spec 075)", () => {
     expect(connectedWith(t.engine).audioDeviceId).toBe("mic-2");
   });
 
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-002
   it("keeps the call and the device in use when a switch fails", async () => {
     const t = await mounted();
@@ -243,6 +379,7 @@ describe("the Devices panel in a call (spec 075)", () => {
     expect(localStorage.getItem(DEVICES_KEY)).toBeNull();
   });
 
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-002
   it("switches one device of a kind at a time, so the last one picked is the one in use", async () => {
     const t = await mounted();
@@ -292,6 +429,7 @@ describe("the Devices panel in a call (spec 075)", () => {
     expect([t.engine.connections.length, second.switches, localStorage.getItem(DEVICES_KEY)]).toEqual([2, [], null]);
   });
 
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-006
   it("names devices by number while the browser gives no names, never an empty option", async () => {
     const engine = createFakeEngine({ canChooseSpeaker: true });
@@ -314,6 +452,7 @@ describe("the Devices panel in a call (spec 075)", () => {
     ]);
   });
 
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-007
   it("works by keyboard in Hebrew: says whether it is open, Escape closes it and returns focus to the button", async () => {
     await mounted({ lang: "hebrew" });
@@ -344,6 +483,7 @@ describe("the Devices panel in a call (spec 075)", () => {
 });
 
 describe("keeping the picked devices for the next call (spec 075)", () => {
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-003
   it("selects the microphone and camera picked in the pre-join step the next time it opens, and joins with them", async () => {
     const engine = createFakeEngine();
@@ -361,6 +501,7 @@ describe("keeping the picked devices for the next call (spec 075)", () => {
     expect(connectedWith(engine)).toEqual({ audioDeviceId: "mic-2", videoDeviceId: "cam-2", audioOutputId: null });
   });
 
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-003
   it("uses the default for a remembered device the browser no longer lists, and the rest as remembered", async () => {
     const engine = createFakeEngine();
@@ -380,6 +521,7 @@ describe("keeping the picked devices for the next call (spec 075)", () => {
     expect(connectedWith(engine)).toEqual({ audioDeviceId: "mic-2", videoDeviceId: null, audioOutputId: null });
   });
 
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-003
   it("enters a room's call directly with the remembered microphone and camera", async () => {
     const t = await mounted();
@@ -394,6 +536,7 @@ describe("keeping the picked devices for the next call (spec 075)", () => {
     expect(connectedWith(t.engine)).toEqual({ audioDeviceId: "mic-2", videoDeviceId: "cam-2", audioOutputId: null });
   });
 
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-003
   it("plays the call through the remembered speaker where the browser lists it", async () => {
     localStorage.setItem(DEVICES_KEY, JSON.stringify({ audiooutput: "spk-2" }));
@@ -403,6 +546,7 @@ describe("keeping the picked devices for the next call (spec 075)", () => {
     expect(connectedWith(t.engine)).toEqual({ audioDeviceId: null, videoDeviceId: null, audioOutputId: "spk-2" });
   });
 
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-003
   it("keeps only the ids of the devices picked, replacing whatever else storage held", async () => {
     localStorage.setItem(DEVICES_KEY, JSON.stringify({ audioinput: 42, videoinput: "cam-2", label: "USB camera" }));
@@ -418,6 +562,7 @@ describe("keeping the picked devices for the next call (spec 075)", () => {
     expect(connectedWith(t.engine)).toEqual({ audioDeviceId: "mic-2", videoDeviceId: null, audioOutputId: null });
   });
 
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-003
   it("starts the pre-join step of the room switched to from the remembered devices", async () => {
     const OTHER = "7a2b3c4d-5e6f-4a7b-8c9d-001122334466";
