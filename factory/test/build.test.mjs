@@ -270,22 +270,52 @@ describe("build: next reads origin's build branch, never a stale local one", () 
     expect([r.code, JSON.parse(r.stdout)]).toEqual([0, { spec: "900", state: "done", tasks: [], merged: ["T-001"] }]);
   });
 
-  it("refuses a local build branch behind origin's, so it never hands out a task merged on GitHub", () => {
+  it("reads origin's build branch when the local one is behind it, so a task merged on GitHub is never handed out again", () => {
     const root = withOrigin();
     git(root, "reset", "-q", "--hard", "HEAD~1");
     const r = next(root);
-    expect([r.code, r.stdout]).toEqual([1, ""]);
-    expect(r.stderr).toContain("the local build branch 'b/900-fixture' (");
-    expect(r.stderr).toContain("is not origin/b/900-fixture (");
-    expect(r.stderr).toContain("git merge --ff-only origin/b/900-fixture");
+    expect([r.code, JSON.parse(r.stdout)]).toEqual([0, { spec: "900", state: "done", tasks: [], merged: ["T-001"] }]);
   });
 
-  it("refuses a local build branch ahead of origin's", () => {
+  it("refuses a local build branch ahead of origin's, naming the fix", () => {
     const root = withOrigin();
     git(root, "commit", "-q", "--allow-empty", "-m", "not pushed");
     const r = next(root);
     expect([r.code, r.stdout]).toEqual([1, ""]);
-    expect(r.stderr).toContain("is not origin/b/900-fixture (");
+    expect(r.stderr).toContain("the local build branch 'b/900-fixture' (");
+    expect(r.stderr).toContain("has commits origin/b/900-fixture (");
+    expect(r.stderr).toContain("Push them first (git push origin b/900-fixture)");
+  });
+
+  it("refuses a local build branch that has diverged from origin's", () => {
+    const root = withOrigin();
+    git(root, "reset", "-q", "--hard", "HEAD~1");
+    git(root, "commit", "-q", "--allow-empty", "-m", "not pushed");
+    const r = next(root);
+    expect([r.code, r.stdout]).toEqual([1, ""]);
+    expect(r.stderr).toContain("has commits origin/b/900-fixture (");
+  });
+
+  it("does not count a stop left on a local build branch behind origin's, where a person deleted it", () => {
+    const root = withOrigin();
+    commit(root, { [`${DIR}/stop.json`]: STOP }, "stop the build");
+    git(root, "rm", "-q", `${DIR}/stop.json`);
+    git(root, "commit", "-q", "-m", "clear the stop");
+    git(root, "push", "-q", "origin", "b/900-fixture");
+    git(root, "checkout", "-q", "pr");
+    git(root, "branch", "-q", "-f", "b/900-fixture", "b/900-fixture~1");
+    const r = next(root);
+    expect([r.code, JSON.parse(r.stdout)]).toEqual([0, { spec: "900", state: "done", tasks: [], merged: ["T-001"] }]);
+  });
+
+  it("reads the tasks from the build branch, not from an uncommitted edit of the checkout", () => {
+    const root = withOrigin();
+    const tasks = read(root, `${DIR}/tasks.yaml`);
+    commit(root, { [`${DIR}/tasks.yaml`]: `${tasks}${tasks.replace("T-001", "T-002")}` }, "plan T-002");
+    git(root, "push", "-q", "origin", "b/900-fixture");
+    write(root, { [`${DIR}/tasks.yaml`]: tasks });
+    const r = next(root);
+    expect([r.code, JSON.parse(r.stdout)]).toEqual([0, { spec: "900", state: "next", tasks: ["T-002"], merged: ["T-001"] }]);
   });
 });
 
@@ -477,6 +507,29 @@ describe("lib/gh: the one place that runs gh", () => {
     expect(await specPulls(ghClient({ run: f.run }), root, "900", "HEAD")).toEqual([5, 7]);
   });
 
+  it("still finds the pull request that carried the plan when a later commit changed tasks.yaml", async () => {
+    const root = makeRepo();
+    const specSha = commit(root, specFiles("900", { slug: "fixture" }), "spec 900");
+    const planSha = commit(root, { [`${DIR}/plan.md`]: "# Plan\n" }, "plan 900");
+    const laterSha = commit(root, { [`${DIR}/tasks.yaml`]: "[]\n" }, "a task changes the tasks");
+    const f = fakeGh({
+      [`/commits/${specSha}/pulls`]: [{ number: 5 }],
+      [`/commits/${planSha}/pulls`]: [{ number: 7 }],
+      [`/commits/${laterSha}/pulls`]: [{ number: 9 }],
+    });
+    expect(await specPulls(ghClient({ run: f.run }), root, "900", "HEAD")).toEqual([5, 9, 7]);
+  });
+
+  it("reads at most the latest 20 commits that changed the plan", async () => {
+    const root = makeRepo();
+    const specSha = commit(root, specFiles("900", { slug: "fixture" }), "spec 900");
+    const shas = Array.from({ length: 21 }, (_, k) => commit(root, { [`${DIR}/plan.md`]: `# Plan ${k}\n` }, `plan ${k}`));
+    const f = fakeGh(Object.fromEntries([specSha, ...shas].map((s) => [`/commits/${s}/pulls`, [{ number: 3 }]])));
+    const pulls = await specPulls(ghClient({ run: f.run }), root, "900", "HEAD");
+    const asked = f.calls.map((c) => c.at(-1)).filter((p) => p.endsWith("/pulls"));
+    expect([pulls, asked.length, asked.some((p) => p.includes(shas[0]))]).toEqual([[3], 21, false]);
+  });
+
   it.each([
     ["an answer that is not a list", { unexpected: true }],
     ["a pull with no number", [{ title: "x" }]],
@@ -555,6 +608,18 @@ describe("build: landable answers yes only on complete information", () => {
     const { root, head } = taskPullRepo();
     passedOn(root, head);
     expect(landable(factsFor(head), { root })).toEqual({ landable: true, refused: false, task: "T-001", reasons: [] });
+  });
+
+  it("reads the plan's tasks from the build branch, not from an uncommitted edit of the checkout", () => {
+    const { root, head } = taskPullRepo("T-002");
+    passedOn(root, head, "passed", { key: "900/T-002" });
+    const tasks = read(root, `${DIR}/tasks.yaml`);
+    write(root, { [`${DIR}/tasks.yaml`]: `${tasks}${tasks.replace("T-001", "T-002")}` });
+    expect(landable(factsFor(head), { root })).toEqual({
+      landable: false,
+      refused: false,
+      reasons: ["T-002 is not a task of spec 900"],
+    });
   });
 
   it("prints the full head commit it checked, and gives it in JSON, so the merge can be pinned to it", () => {

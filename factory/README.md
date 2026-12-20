@@ -134,22 +134,26 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
   trailer for another spec does not count) (`mergedTasks`). A commit that changes only `specs/<dir>/stop.json` or
   `specs/<dir>/page.json` merges no task, whatever its trailers. It is read from git; there is no state file.
 - The build branch read is `origin/<build branch>` when it exists (task pull requests merge there, on GitHub), else the
-  local one (`buildRef`). A local build branch that points at another commit than origin's, behind it after a merge on
-  GitHub or ahead of it, is refused (exit 1) with the fix: `git fetch origin && git switch <branch> && git merge --ff-only
-origin/<branch>` (push first when it holds commits origin lacks). It is never read stale.
+  local one (`buildRef`). A local build branch behind origin's (after a merge on GitHub) is not read: origin's holds all
+  of it, so the build goes on after each merge without fast-forwarding. One with commits origin lacks (ahead or diverged)
+  is refused (exit 1) with the fix: push them first, or reset it to `origin/<branch>`. A stale local branch is never read.
 - `npm run factory -- next NNN [--evidence <file>] [--branch <ref>] [--json]` (AC-008, AC-012), in this order:
   1. A stop file `specs/NNN-slug/stop.json` blocks the build: it prints the stop (reason, task, detail, time) and that a
      person clears it by deleting the file, prints no task, and exits 1. A stop counts wherever it is (`stopOf`): in the
-     checkout, or committed at `--branch`, the local build branch or `origin/<build branch>`; a malformed stop file in
-     any of them is a stop too, never ignored (guard `build/stop-blocks`).
+     checkout, or committed at `--branch`, `origin/<build branch>` or a local build branch with commits origin lacks (one
+     behind origin's is not read, so a stop a person deleted there does not live on); a malformed stop file in any of them
+     is a stop too, never ignored (guard `build/stop-blocks`).
   2. It needs an approval that covers a plan: `approvalFromEvidence` with the owners of `factory/owners.json` at
      `origin/main` when that exists, else in the working tree (it says which), approved, with a `plan_hash` and a hex
      `commit`. Otherwise it refuses (exit 1), saying whether the spec is not approved or the approval covers no plan; the
      fix is an owner's `approve spec NNN` on the pull request that holds the plan (guard `build/plan-covered`). The
      evidence is `--evidence <file>` (the JSON `approval check` reads, checked by `evidenceProblems`), or else read with
-     `gh` from the pull requests of the commits that last changed the spec (`spec.md`, `acceptance.feature`) and its plan
-     (`plan.md`, `tasks.yaml`) (`specPulls`; GitHub's answer is checked: a list of pull requests with positive integer numbers).
-  3. The branch is `--branch`, else the build branch as `buildRef` reads it (above), else none (nothing merged).
+     `gh` from the pull requests of the latest 20 commits that changed the spec (`spec.md`, `acceptance.feature`) and of
+     the latest 20 that changed its plan (`plan.md`, `tasks.yaml`), newest first, so a later task commit that changes
+     `tasks.yaml` does not hide the approved plan's (`specPulls`; GitHub's answer is checked: a list of pull requests with
+     positive integer numbers).
+  3. The branch is `--branch`, else the build branch as `buildRef` reads it (above), else none (nothing merged). The
+     tasks are read from `tasks.yaml` on that branch (HEAD when there is none), never from an edit of the checkout.
      `nextTasks` answers the first unmerged task in `tasks.yaml` order whose `depends_on` are all merged, then each further
      ready task while it and the first are `parallel: true` and no file glob is shared with a chosen task (the same text,
      one glob matching the other, a directory (trailing `/`) read as everything under it, or two wildcard globs whose literal directories nest: taken as shared, never wrongly
@@ -179,7 +183,7 @@ origin/<branch>` (push first when it holds commits origin lacks). It is never re
      `github-actions` must have completed with `success` (one failure is a failure, whatever ran after it; another app's
      `result` is not read); none, or one still running, is a no.
   4. The commits between the build branch and the head must name exactly one task of that spec (`Spec:`/`Task:`
-     trailers, read as `mergedTasks` reads them), and 088's latest review of `NNN/T-xxx` (the key `reviewKey` writes for
+     trailers, read as `mergedTasks` reads them), a task of `tasks.yaml` on the build branch (never the checkout's), and 088's latest review of `NNN/T-xxx` (the key `reviewKey` writes for
      an active task) in `--review-root`'s `.factory/review.json` (default: the repository root) must have passed on
      exactly the head (`checkLatest`), from a base on the build branch: its tip or an ancestor of it, never the head
      itself or a commit inside the pull request, so the review read the pull request's whole diff. No state, no review,

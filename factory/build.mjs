@@ -6,8 +6,8 @@
 //   factory report NNN  each task's state and the differences from the approved plan (AC-010)
 // The build branch is `b/<spec folder>`, cut from the approved commit. A task is merged when a commit on the build branch after
 // the approved commit carries `Spec: NNN` and `Task: T-xxx` (or `Task: NNN/T-xxx`). origin's build branch is read when it
-// exists (GitHub merges there); a local one that differs from it is refused, never read stale. A stop counts wherever it is:
-// in the checkout, or committed on the build branch (local or origin).
+// exists (GitHub merges there); a local one behind it is left unread, and one with commits origin lacks is refused. A stop
+// counts wherever it is: in the checkout, or committed on the build branch (origin's, or a local one origin lacks commits of).
 import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
@@ -40,19 +40,25 @@ const shaOf = (root, ref) => git(root, ["rev-parse", `${ref}^{commit}`]).trim();
 /** Is commit `a` an ancestor of commit `b`, or `b` itself? False when either is not in the repository. */
 const isAncestor = (root, a, b) => tryGit(root, ["merge-base", "--is-ancestor", a, b]) !== null;
 
+/** Does the local build branch `name` hold a commit that origin's does not (ahead or diverged)? False without either. */
+const localAhead = (root, name) =>
+  commitExists(root, `refs/heads/${name}`) &&
+  commitExists(root, `refs/remotes/origin/${name}`) &&
+  !isAncestor(root, `refs/heads/${name}`, `refs/remotes/origin/${name}`);
+
 /**
  * The ref to read for the build branch `name`: `origin/<name>` when it exists (pull requests merge there, on GitHub), else the
- * local branch, else null. A local branch that points elsewhere than origin's is refused: it is stale after a merge on
- * GitHub, or holds commits origin does not have, and either way reading one of the two could hand out the wrong task.
+ * local branch, else null. A local branch behind origin's (stale after a merge on GitHub) is simply not read: origin's holds
+ * all of it. A local branch with commits origin does not have is refused: reading either could hand out the wrong task.
  */
 export function buildRef(root, name) {
   const local = commitExists(root, `refs/heads/${name}`) ? shaOf(root, `refs/heads/${name}`) : null;
   const origin = commitExists(root, `refs/remotes/origin/${name}`) ? shaOf(root, `refs/remotes/origin/${name}`) : null;
   if (origin === null) return local === null ? null : name;
-  if (local !== null && local !== origin)
+  if (localAhead(root, name))
     throw new FactoryError(
-      `the local build branch '${name}' (${local.slice(0, 7)}) is not origin/${name} (${origin.slice(0, 7)})`,
-      `Fetch and fast-forward it: git fetch origin && git switch ${name} && git merge --ff-only origin/${name}; if it holds commits origin does not have, push them first.`,
+      `the local build branch '${name}' (${local.slice(0, 7)}) has commits origin/${name} (${origin.slice(0, 7)}) does not have`,
+      `Push them first (git push origin ${name}), or, if they are not wanted, reset it: git switch ${name} && git reset --hard origin/${name}.`,
     );
   return `origin/${name}`;
 }
@@ -170,18 +176,28 @@ export function readStop(root, spec, ref = null) {
 /**
  * The stop of a spec wherever it is: the checkout, `--branch`, the local build branch and origin's. A stop in any of them
  * stops the build, so a stop committed and pushed by one session is seen by every later one; a malformed one in any of them
- * is a stop too, never ignored.
+ * is a stop too, never ignored. A local build branch behind origin's is not read: origin's is newer, and a stop a person
+ * deleted there must not live on in a stale local branch.
  */
 export function stopOf(root, spec, given) {
   const name = buildBranch(spec);
-  const refs = [given, `refs/heads/${name}`, `refs/remotes/origin/${name}`].filter(
+  const behind = commitExists(root, `refs/remotes/origin/${name}`) && !localAhead(root, name);
+  const local = behind ? undefined : `refs/heads/${name}`;
+  const refs = [given, local, `refs/remotes/origin/${name}`].filter(
     (r, i, all) => r !== undefined && all.indexOf(r) === i && commitExists(root, r),
   );
   const found = [readStop(root, spec), ...refs.map((r) => readStop(root, spec, r))].filter((s) => s !== null);
   return found.find((s) => s.malformed) ?? found[0] ?? null;
 }
 
-/** The pull requests that may hold the approval of spec `id`: those of the commits that last changed its spec and its plan. */
+/** How many of the latest commits that changed the spec, and the plan, are asked for their pull requests. */
+const PLAN_COMMITS = 20;
+
+/**
+ * The pull requests that may hold the approval of spec `id`: those of the latest PLAN_COMMITS commits that changed its spec,
+ * then of those that changed its plan, newest first. Not only the last: a task's commit that later changes tasks.yaml must
+ * not hide the pull request that carried the approved plan.
+ */
 export async function specPulls(gh, root, id, ref = "HEAD") {
   const dir = (tryGit(root, ["ls-tree", "-d", "--name-only", `${ref}:specs`]) ?? "")
     .split("\n")
@@ -192,21 +208,29 @@ export async function specPulls(gh, root, id, ref = "HEAD") {
     ["spec.md", "acceptance.feature"],
     ["plan.md", "tasks.yaml"],
   ]) {
-    const sha = tryGit(root, ["log", "-1", "--format=%H", ref, "--", ...files.map((f) => `specs/${dir}/${f}`)])?.trim();
-    if (!sha) continue;
-    const pulls = await gh.get(`/commits/${sha}/pulls`);
-    // GitHub's answer crosses a boundary: only a list of objects with positive integer numbers is read.
-    if (
-      !Array.isArray(pulls) ||
-      !pulls.every((p) => p !== null && typeof p === "object" && Number.isInteger(p.number) && p.number > 0)
+    const shas = (
+      tryGit(root, ["log", `-${PLAN_COMMITS}`, "--format=%H", ref, "--", ...files.map((f) => `specs/${dir}/${f}`)]) ?? ""
     )
-      throw new FactoryError(
-        `gh api /commits/${sha}/pulls did not answer a list of pull requests with positive integer numbers`,
-        "Pass the evidence as a file: --evidence <file>.",
-      );
-    for (const p of pulls) numbers.add(p.number);
+      .split("\n")
+      .filter(Boolean);
+    for (const sha of shas) await pullsOf(gh, sha, numbers);
   }
   return [...numbers].slice(0, MAX_PULLS);
+}
+
+/** Add to `numbers` the pull requests of commit `sha`, validating GitHub's answer. */
+async function pullsOf(gh, sha, numbers) {
+  const pulls = await gh.get(`/commits/${sha}/pulls`);
+  // GitHub's answer crosses a boundary: only a list of objects with positive integer numbers is read.
+  if (
+    !Array.isArray(pulls) ||
+    !pulls.every((p) => p !== null && typeof p === "object" && Number.isInteger(p.number) && p.number > 0)
+  )
+    throw new FactoryError(
+      `gh api /commits/${sha}/pulls did not answer a list of pull requests with positive integer numbers`,
+      "Pass the evidence as a file: --evidence <file>.",
+    );
+  for (const p of pulls) numbers.add(p.number);
 }
 
 const FIX_APPROVAL = (id) =>
@@ -264,9 +288,9 @@ export async function nextState(root, id, { evidence, branch: given } = {}) {
   if (stop !== null) return { spec: nnn, state: "stopped", tasks: [], merged: [], stop };
   const { a, who, refused } = await coveringApproval(root, spec, evidence);
   if (refused) return { spec: nnn, state: "refused", tasks: [], merged: [], reason: refused, owners: who.where };
-  const { tasks, problems: taskProblems } = loadTasks(root, spec.dir);
-  if (taskProblems.length) throw new FactoryError(taskProblems.join("; "), `Fix ${spec.dir}/tasks.yaml.`);
   const branch = branchFor(root, spec, given);
+  // The tasks are read where the merged tasks are, never from an edit of the checkout (HEAD when there is no build branch).
+  const tasks = tasksAt(root, branch ?? "HEAD", spec.dir);
   const merged = mergedTasks(root, spec, { branch, since: a.commit });
   const next = nextTasks(tasks, merged);
   return { spec: nnn, state: next.state, tasks: next.tasks, merged, branch, owners: who.where };
@@ -502,8 +526,8 @@ function taskOfPull(root, spec, base, head, reasons) {
     );
     return {};
   }
-  const { tasks, problems } = loadTasks(root, spec.dir);
-  if (problems.length) throw new FactoryError(problems.join("; "), `Fix ${spec.dir}/tasks.yaml.`);
+  // The plan is the build branch's, never an edit of the checkout.
+  const tasks = tasksAt(root, baseRef, spec.dir);
   if (!tasks.some((t) => t.id === named[0])) {
     reasons.push(`${named[0]} is not a task of spec ${spec.id}`);
     return {};
