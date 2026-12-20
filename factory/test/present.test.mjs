@@ -2,7 +2,7 @@
 // through the CLI are in acceptance-091.test.mjs.
 import { describe, expect, it } from "vitest";
 import { makeRepo, specFiles, write } from "./helpers.mjs";
-import { RULES, esc, figureProblems, markdownTable, pageModel, renderPage } from "../present.mjs";
+import { RULES, esc, figureProblems, markdownTable, pageModel, parseFigures, renderFigures, renderPage } from "../present.mjs";
 import { FactoryError } from "../lib/repo.mjs";
 
 const DIR = "specs/900-fixture";
@@ -20,15 +20,7 @@ function repoWith(files = {}) {
   return root;
 }
 
-/** The FactoryError pageModel throws, as { message, fix } (null when it does not throw). */
-const refusal = (root) => {
-  try {
-    pageModel(root, "900");
-    return null;
-  } catch (e) {
-    return e instanceof FactoryError ? { message: e.message, fix: typeof e.fix } : { message: `not a FactoryError: ${e}` };
-  }
-};
+const model = (files) => () => pageModel(repoWith(files), "900");
 
 describe("present: rules", () => {
   it("exports its rule ids", () => {
@@ -73,7 +65,7 @@ describe("present: pageModel", () => {
     ]);
     expect(m.risks).toEqual({ header: ["Risk", "Answer"], rows: [["A risk", "An answer"]] });
     expect(m.testStrategy).toBe(null);
-    expect(m.figures).toBe("<svg></svg>\n");
+    expect(renderFigures(m.figures)).toBe("<svg></svg>\n");
   });
 
   it("has no figures when the file is absent", () => {
@@ -82,41 +74,36 @@ describe("present: pageModel", () => {
 
   // @guard present/page-complete
   it("refuses a missing plan, missing tasks, a plan without a Risks table, an unknown or an unplaced criterion", () => {
-    expect(refusal(repoWith({ [`${DIR}/plan.md`]: null }))?.message).toMatch(/no plan.*plan\.md is missing/);
-    expect(refusal(repoWith({ [`${DIR}/tasks.yaml`]: null }))?.message).toMatch(/no tasks.*tasks\.yaml is missing/);
-    expect(refusal(repoWith({ [`${DIR}/tasks.yaml`]: "[]\n" }))?.message).toMatch(/no tasks/);
-    expect(refusal(repoWith({ [`${DIR}/plan.md`]: "# Plan\n\n## Approach\n\nText.\n" }))?.message).toMatch(/no '## Risks' table/);
-    expect(refusal(repoWith({ [`${DIR}/plan.md`]: "## Risks\n\nNone.\n" }))?.message).toMatch(/no '## Risks' table/);
-    expect(refusal(repoWith({ [`${DIR}/tasks.yaml`]: TASKS(["AC-001", "AC-002", "AC-007"]) }))?.message).toMatch(
+    expect(model({ [`${DIR}/plan.md`]: null })).toThrow(/no plan.*plan\.md is missing/);
+    expect(model({ [`${DIR}/tasks.yaml`]: null })).toThrow(/no tasks.*tasks\.yaml is missing/);
+    expect(model({ [`${DIR}/tasks.yaml`]: "[]\n" })).toThrow(/no tasks/);
+    expect(model({ [`${DIR}/plan.md`]: "# Plan\n\n## Approach\n\nText.\n" })).toThrow(/no '## Risks' table/);
+    expect(model({ [`${DIR}/plan.md`]: "## Risks\n\nNone.\n" })).toThrow(/no '## Risks' table/);
+    expect(model({ [`${DIR}/tasks.yaml`]: TASKS(["AC-001", "AC-002", "AC-007"]) })).toThrow(
       /T-001 names AC-007, which the spec does not have/,
     );
-    expect(refusal(repoWith({ [`${DIR}/tasks.yaml`]: TASKS(["AC-001"]) }))?.message).toMatch(/AC-002 is named by no task/);
-    expect(refusal(repoWith({ [`${DIR}/tasks.yaml`]: TASKS(["AC-001"]) }))?.fix).toBe("string");
+    expect(model({ [`${DIR}/tasks.yaml`]: TASKS(["AC-001"]) })).toThrow(/AC-002 is named by no task/);
+    expect(model({ [`${DIR}/tasks.yaml`]: TASKS(["AC-001"]) })).toThrow(FactoryError);
   });
 
   // @guard present/page-complete
   it("refuses a tasks file or a spec that does not match its schema, naming the problem", () => {
-    expect(refusal(repoWith({ [`${DIR}/tasks.yaml`]: "- acs: [AC-001, AC-002]\n" }))?.message).toMatch(
-      /tasks\.yaml .*required property 'id'/,
-    );
-    expect(refusal(repoWith({ [`${DIR}/spec.md`]: "no frontmatter\n" }))?.message).toMatch(/spec\.md has no YAML frontmatter/);
-    expect(
-      refusal(repoWith(specFiles("900", { slug: "fixture", acs: ["AC-001", "AC-002"], tasks: TASKS(), fm: { risk: "huge" } })))
-        ?.message,
-    ).toMatch(/spec\.md frontmatter \/risk/);
-  });
-
-  it("refuses an unsafe figures file, naming the file and the attribute", () => {
-    expect(refusal(repoWith({ [`${DIR}/figures.html`]: '<svg onload="x()"></svg>' }))?.message).toMatch(
-      /specs\/900-fixture\/figures\.html .*attribute "onload" on <svg>/,
+    expect(model({ [`${DIR}/tasks.yaml`]: "- acs: [AC-001, AC-002]\n" })).toThrow(/tasks\.yaml .*required property 'id'/);
+    expect(model({ [`${DIR}/spec.md`]: "no frontmatter\n" })).toThrow(/spec\.md has no YAML frontmatter/);
+    expect(model(specFiles("900", { slug: "fixture", acs: ["AC-001", "AC-002"], tasks: TASKS(), fm: { risk: "huge" } }))).toThrow(
+      /spec\.md frontmatter \/risk/,
     );
   });
 
   // @guard present/page-complete
   it("refuses a task that depends on a task tasks.yaml does not have", () => {
     const tasks = TASKS().replace("depends_on: []", "depends_on: [T-999]");
-    expect(refusal(repoWith({ [`${DIR}/tasks.yaml`]: tasks }))?.message).toMatch(
-      /T-001 depends on T-999, which tasks\.yaml does not have/,
+    expect(model({ [`${DIR}/tasks.yaml`]: tasks })).toThrow(/T-001 depends on T-999, which tasks\.yaml does not have/);
+  });
+
+  it("refuses an unsafe figures file, naming the file and the attribute", () => {
+    expect(model({ [`${DIR}/figures.html`]: '<svg onload="x()"></svg>' })).toThrow(
+      /specs\/900-fixture\/figures\.html .*attribute "onload" on <svg>/,
     );
   });
 });
@@ -125,71 +112,148 @@ const FIGURE =
   '<figure><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60" role="img" aria-label="T-001 then T-002">' +
   '<defs><marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto" markerUnits="strokeWidth">' +
   '<path d="M0,0 L6,3 L0,6 z" fill="currentColor"/></marker></defs>' +
-  '<g class="task"><rect x="4" y="10" width="60" height="30" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/>' +
-  '<text x="34" y="30" text-anchor="middle" font-size="12">T-001</text></g>' +
+  '<g class="task" transform="translate(4, 10) scale(1.5)"><rect x="0" y="0" width="60" height="30" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/>' +
+  '<text x="30" y="20" text-anchor="middle" font-size="12">T-001</text></g>' +
   '<path d=\'M64,25 L130,25\' stroke="currentColor" marker-end="url(#ar)"/>' +
-  '<text x="134" y="30"><tspan>depends on = T-001 &amp; &lt;T-002&gt;</tspan></text></svg>' +
-  "<figcaption>The build &amp; its <b>order</b></figcaption></figure>\n";
+  '<text x="134" y="30"><tspan>depends on = T-001 &amp; &lt;T-002&gt;</tspan><title>T-002 &quot;waits&quot;</title></text></svg>' +
+  "<figcaption>The build &amp; its <b>order</b><br>in two steps</figcaption></figure>\n";
 
-describe("present: figureProblems", () => {
+const FIGURE_OUT =
+  '<figure><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60" role="img" aria-label="T-001 then T-002">' +
+  '<defs><marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto" markerUnits="strokeWidth">' +
+  '<path d="M0,0 L6,3 L0,6 z" fill="currentColor"/></marker></defs>' +
+  '<g class="task" transform="translate(4, 10) scale(1.5)"><rect x="0" y="0" width="60" height="30" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/>' +
+  '<text x="30" y="20" text-anchor="middle" font-size="12">T-001</text></g>' +
+  '<path d="M64,25 L130,25" stroke="currentColor" marker-end="url(#ar)"/>' +
+  '<text x="134" y="30"><tspan>depends on = T-001 &amp; &lt;T-002&gt;</tspan><title>T-002 &quot;waits&quot;</title></text></svg>' +
+  "<figcaption>The build &amp; its <b>order</b><br>in two steps</figcaption></figure>\n";
+
+describe("present: the figures are parsed and rewritten, never inserted", () => {
   // @guard present/figures-safe
   it.each([
-    ["a script element", "<svg><script>x()</script></svg>", "<script>"],
-    ["a script element in capitals", "<SCRIPT>x()</SCRIPT>", "<SCRIPT>"],
-    ["an event attribute", '<svg><rect onclick="x()"/></svg>', 'attribute "onclick" on <rect>'],
-    ["an event attribute after a slash", "<svg/onload=x>", "malformed"],
-    ["an iframe", '<iframe srcdoc="x"></iframe>', "<iframe>"],
-    ["an object", "<object></object>", "<object>"],
-    ["an embed", "<embed>", "<embed>"],
-    ["a link element", '<link rel="stylesheet">', "<link>"],
-    ["a meta element", '<meta http-equiv="refresh">', "<meta>"],
-    ["a base element", "<base>", "<base>"],
-    ["a style element with an @import", "<style>@import 'x.css';</style>", "<style>"],
-    ["an escaped @import", '<style>@\\import "https://example.test/x.css";</style>', "<style>"],
-    ["a css image-set() in a style element", "<style>a{background:-webkit-image-set('p.png' 1x)}</style>", "<style>"],
-    ["a style attribute", '<rect style="fill:url(https://example.test/p)"/>', 'attribute "style" on <rect>'],
-    ["a style attribute with image-set()", "<rect style='fill:image-set(\"https://example.test/p.png\" 1x)'/>", '"style"'],
-    ["a link", '<a href="https://example.test/">x</a>', "<a>"],
-    ["an href on an allowed element", '<rect href="https://example.test/"/>', 'attribute "href" on <rect>'],
-    ["an xlink:href", "<svg><use xlink:href='other.svg#a'/></svg>", "<use>"],
-    ["an image", '<img src="pic.png">', "<img>"],
-    ["an svg image", '<svg><image href="pic.png"/></svg>', "<image>"],
-    ["a srcset with a later external candidate", '<img srcset="#a 1x, https://example.test/p.png 2x">', "<img>"],
-    ["a src on an allowed element", '<rect src="https://example.test/p.png"/>', 'attribute "src" on <rect>'],
-    ["an animated href", '<svg><set attributeName="href" to="https://example.test/"/></svg>', "<set>"],
-    ["an animation", '<svg><animate attributeName="x" values="0;1"/></svg>', "<animate>"],
-    ["a foreignObject", "<svg><foreignObject><p>x</p></foreignObject></svg>", "<foreignObject>"],
-    ["an external url() in a presentation attribute", '<rect fill="url(https://example.test/p)"/>', "url(#id)"],
-    ["a fragment url() followed by another", '<rect fill="url(#a) url(https://example.test/p)"/>', "url(#id)"],
-    ["a backslash in a value", '<text font-family="\\75rl">x</text>', "backslash"],
-    ["a numeric character reference", '<rect fill="u&#114;l(https://example.test/p)"/>', "character reference"],
-    ["a named reference that spells punctuation", '<rect fill="url&lpar;https://example.test/p&rpar;"/>', "character reference"],
-    ["nested quotes", `<img title="src='#" src="https://example.test/p.png" alt="'">`, "<img>"],
-    ["nested quotes on an allowed element", `<rect class="src='#" src="https://example.test/p.png" id="'"/>`, '"src"'],
-    ["an unquoted attribute", "<rect width=10/>", "malformed"],
-    ["an attribute with no value", "<rect hidden/>", "malformed"],
-    ["a tag that never ends", '<rect width="10"', "malformed"],
+    // Elements outside the allowlist, refused by name.
+    ["a script element", "<svg><script>x()</script></svg>", "element <script> is not allowed"],
+    ["a script element in capitals", "<SCRIPT>x()</SCRIPT>", "element <SCRIPT> is not allowed"],
+    ["an iframe", "<iframe></iframe>", "element <iframe> is not allowed"],
+    ["an object", "<object></object>", "element <object> is not allowed"],
+    ["an embed", "<embed>", "element <embed> is not allowed"],
+    ["a link element", "<link>", "element <link> is not allowed"],
+    ["a meta element", "<meta>", "element <meta> is not allowed"],
+    ["a base element", "<base>", "element <base> is not allowed"],
+    ["a style element", "<style></style>", "element <style> is not allowed"],
+    ["an img", "<img>", "element <img> is not allowed"],
+    ["an a", "<a>x</a>", "element <a> is not allowed"],
+    ["an svg image", "<svg><image/></svg>", "element <image> is not allowed"],
+    ["a use", "<svg><use/></svg>", "element <use> is not allowed"],
+    ["a set", "<svg><set/></svg>", "element <set> is not allowed"],
+    ["an animate", "<svg><animate/></svg>", "element <animate> is not allowed"],
+    ["a foreignObject", "<svg><foreignObject></foreignObject></svg>", "element <foreignObject> is not allowed"],
+    // Attributes outside the allowlist, on allowed elements.
+    ["an event attribute", '<svg><rect onclick="x()"/></svg>', 'attribute "onclick" on <rect>: event handlers'],
+    ["an event attribute in capitals", '<svg ONLOAD="x()"></svg>', 'attribute "ONLOAD" on <svg>: event handlers'],
+    ["a style attribute", '<svg><rect style="fill:url(https://example.test/p)"/></svg>', 'attribute "style" on <rect>'],
+    ["an href", '<svg><rect href="https://example.test/"/></svg>', 'attribute "href" on <rect>'],
+    ["an xlink:href", "<svg><rect xlink:href='#a'/></svg>", 'attribute "xlink:href" on <rect>'],
+    ["a src", '<svg><rect src="https://example.test/p.png"/></svg>', 'attribute "src" on <rect>'],
+    ["a srcset", '<svg><rect srcset="#a 1x, https://example.test/p.png 2x"/></svg>', 'attribute "srcset" on <rect>'],
+    [
+      "nested quotes on a figure",
+      `<figure title="src='#" src="https://example.test/p.png" alt="'"></figure>`,
+      '"src" on <figure>',
+    ],
+    ["nested quotes on a rect", `<svg><rect class="src='#" src="https://example.test/p.png" id="'"/></svg>`, '"src" on <rect>'],
+    ["a foreign namespace", '<svg xmlns="http://www.w3.org/1999/xhtml"></svg>', 'attribute "xmlns" on <svg> must be'],
+    ["a foreign namespace in capitals", '<svg XMLNS="http://www.w3.org/1999/xhtml"></svg>', 'attribute "XMLNS" on <svg> must be'],
+    // Values.
+    ["an external url()", '<svg><rect fill="url(https://example.test/p)"/></svg>', '"fill" on <rect> holds a "("'],
+    [
+      "a fragment url() and another",
+      '<svg><rect fill="url(#a) url(https://example.test/p)"/></svg>',
+      '"fill" on <rect> holds a "("',
+    ],
+    ["an image-set()", "<svg><rect fill=\"-webkit-image-set('p.png' 1x)\"/></svg>", '"fill" on <rect> holds a "("'],
+    [
+      "a transform that is not a list of transforms",
+      '<svg><g transform="translate(url(#a))"></g></svg>',
+      '"transform" on <g> holds a "("',
+    ],
+    ["a backslash", '<svg><text font-family="\\75rl(x)">x</text></svg>', "backslash"],
+    ["a numeric reference", '<svg><rect fill="u&#114;l(https://example.test/p)"/></svg>', "character reference"],
+    ["a named reference", '<svg><rect fill="url&lpar;https://example.test/p&rpar;"/></svg>', "character reference"],
+    ["a numeric reference in text", "<p>&#60;script&#62;</p>", "character reference"],
+    ["a < in a value", '<svg><rect class="a<b"/></svg>', '"<" or ">"'],
+    ["a > in a value", '<svg><rect class="a>b"/></svg>', '"<" or ">"'],
+    ["a duplicate attribute", '<svg><rect x="1" X="2"/></svg>', 'attribute "X" on <rect> is given twice'],
+    // What the tokenizer cannot read for certain.
+    ["an unquoted attribute", "<svg><rect width=10/></svg>", "malformed"],
+    ["an attribute with no value", "<svg><rect hidden/></svg>", "malformed"],
+    ["an attribute after a slash", "<svg/onload=x>", "malformed"],
+    ["a no-break space after =", `<svg class=\u00a0"a' onload='alert(1)' id='b'"></svg>`, "malformed"],
+    ["a vertical tab after =", `<svg class=\x0b"a' onload='alert(1)' id='b'"></svg>`, "malformed"],
+    ["a no-break space between attributes", '<svg class="a"\u00a0id="b"></svg>', "malformed"],
+    ["a tag that never ends", '<svg width="10"', "malformed"],
     ["a comment", "<svg><!-- x --></svg>", "comment"],
     ["a CDATA section", "<svg><![CDATA[x]]></svg>", "CDATA"],
     ["a doctype", "<!doctype html><svg></svg>", "doctype"],
     ["a processing instruction", '<?xml version="1.0"?><svg></svg>', "processing instruction"],
     ["a stray <", "<p>a < b</p>", "well-formed tag"],
-    ["a foreign namespace", '<svg xmlns="http://www.w3.org/1999/xhtml"></svg>', 'attribute "xmlns" on <svg>'],
-    ["a closing tag of a refused element", "</script>", "</script>"],
+    // The tree: balance and nesting.
+    ["an unclosed element", "<svg><g></svg>", "end tag </svg> does not close <g>"],
+    ["a stray end tag", "<p>x</p></p>", "end tag </p> closes nothing"],
+    ["an element left open at the end", "<figure><p>x</p>", "<figure> is never closed"],
+    ["a self-closing group", "<svg><g/></svg>", "<g/> may not close itself"],
+    ["a closing tag of a refused element", "</script>", "end tag </script> closes nothing"],
+    ["a drawing element outside svg", '<rect width="1"/>', "<rect> is allowed only inside <svg>"],
+    ["an HTML element inside svg", "<svg><p>x</p></svg>", "<p> is not allowed inside <svg>"],
+    ["an svg inside svg", "<svg><svg></svg></svg>", "<svg> is not allowed inside <svg>"],
+    ["a block inside a p", "<p><div>x</div></p>", "<div> is not allowed inside <p>"],
+    ["an element inside a title", "<svg><title><tspan>x</tspan></title></svg>", "<title> may contain text only"],
+    [
+      "the title breakout",
+      '<title><rect id="</title><script>window.executed=1</script>">',
+      "<title> is allowed only inside <svg>",
+    ],
+    [
+      "the title breakout with a p",
+      '<title><p class="</title><script>alert(1)</script>">',
+      "<title> is allowed only inside <svg>",
+    ],
+    [
+      "the title breakout inside svg and desc",
+      '<svg><desc><title><rect id="</title><script>window.executed=1</script>"/></title></desc></svg>',
+      "<desc> may contain text only",
+    ],
   ])("refuses %s", (_name, html, named) => {
     expect(figureProblems(html).join("\n")).toContain(named);
   });
 
-  it("accepts a realistic figure: svg with a marker, shapes, text and a caption", () => {
+  it("accepts a realistic figure and writes it back from the tree, exactly", () => {
     expect(figureProblems(FIGURE)).toEqual([]);
+    expect(renderFigures(parseFigures(FIGURE).tree)).toBe(FIGURE_OUT);
+  });
+
+  it("writes every value in double quotes, escaped: a double quote inside single quotes comes out as &quot;", () => {
+    expect(renderFigures(parseFigures(`<svg><text font-family='a"b' class="c&amp;d">x</text></svg>`).tree)).toBe(
+      '<svg><text font-family="a&quot;b" class="c&amp;d">x</text></svg>',
+    );
+  });
+
+  it("writes names in the allowlist's spelling, whatever case the file used", () => {
+    expect(renderFigures(parseFigures('<SVG VIEWBOX="0 0 1 1"><Marker REFX="1"></Marker></SVG>').tree)).toBe(
+      '<svg viewBox="0 0 1 1"><marker refX="1"></marker></svg>',
+    );
+  });
+
+  it("refuses to write a tree from a file with problems", () => {
+    expect(parseFigures("<svg><script></script></svg>").tree).toBe(null);
   });
 });
 
 describe("present: renderPage", () => {
-  const model = () => pageModel(repoWith(), "900");
+  const plain = () => pageModel(repoWith(), "900");
 
   it("escapes every value taken from a file", () => {
-    const m = model();
+    const m = plain();
     m.title = "<i>t</i>";
     m.acs[0].text = "<img src=x>";
     m.tasks[0].files = ["<f>"];
@@ -200,16 +264,16 @@ describe("present: renderPage", () => {
     expect(html).toContain("<code>&lt;c&gt;</code>");
   });
 
-  it("puts the figures in as they are, and leaves the band's place right after the header", () => {
-    const m = model();
-    m.figures = "<svg><rect/></svg>";
+  it("writes the figures from their tree, and leaves the band's place right after the header", () => {
+    const m = plain();
+    m.figures = parseFigures("<svg><rect/></svg>").tree;
     const html = renderPage(m);
-    expect(html).toContain("<svg><rect/></svg>");
+    expect(html).toContain('<section id="figures"><h2>Figures</h2>\n<svg><rect/></svg>\n</section>');
     expect(html.indexOf("<!-- band -->")).toBeGreaterThan(html.indexOf("</header>"));
     expect(html.indexOf("<!-- band -->")).toBeLessThan(html.indexOf('id="criteria"'));
   });
 
   it("is the same string for the same model", () => {
-    expect(renderPage(model())).toBe(renderPage(model()));
+    expect(renderPage(plain())).toBe(renderPage(plain()));
   });
 });

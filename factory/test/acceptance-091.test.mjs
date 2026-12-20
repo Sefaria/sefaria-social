@@ -171,4 +171,35 @@ describe("spec 091: a spec the page cannot show is refused", () => {
     expect(r.out).toContain("<script");
     expect(r.written).toBe(false);
   });
+
+  // @ac 091/AC-003
+  it("removes the page an earlier run wrote when the spec can no longer be shown", () => {
+    const root = repoWith();
+    expect(cli(root, ["present", "900"]).code).toBe(0);
+    expect(exists(root, PAGE)).toBe(true);
+    write(root, { [`${DIR}/tasks.yaml`]: TASKS.replace("acs: [AC-003]", "acs: [AC-003, AC-009]") });
+    const r = cli(root, ["present", "900"]);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("AC-009");
+    expect(exists(root, PAGE)).toBe(false);
+  });
+});
+
+describe("spec 091: present's arguments", () => {
+  // @ac 091/AC-003
+  it.each([
+    ["an --out outside the repository", ["--out", "../outside.html"], "--out must name a file inside the repository"],
+    ["an --out under specs/", ["--out", "specs/900-fixture/page.html"], "--out must name a file outside specs/"],
+    ["an --out with no file", ["--out"], "--out needs a file"],
+    ["an --out=file form", ["--out=page.html"], "unknown argument '--out=page.html'"],
+    ["an unknown flag", ["--result"], "unknown argument '--result'"],
+    ["a second spec number", ["901"], "give one spec number"],
+  ])("refuses %s as a usage error, writing nothing", (_name, extra, named) => {
+    const root = repoWith();
+    const r = cli(root, ["present", "900", ...extra]);
+    expect(r.code).toBe(2);
+    expect(r.out).toContain(`present: ${named}`);
+    expect(exists(root, PAGE)).toBe(false);
+    expect(exists(root, "specs/900-fixture/page.html")).toBe(false);
+  });
 });
