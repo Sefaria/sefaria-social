@@ -3,7 +3,20 @@
 // the `gh` runner is a fake that answers the real `gh api` arguments.
 import { describe, expect, it } from "vitest";
 import { cli, commit, git, makeRepo, read, specFiles, write } from "./helpers.mjs";
-import { RULES, STOP_REASONS, buildBranch, globsShare, mergedTasks, nextTasks, readStop, runStop, specPulls } from "../build.mjs";
+import {
+  RULES,
+  STOP_REASONS,
+  buildBranch,
+  factsProblems,
+  globsShare,
+  landable,
+  mergedTasks,
+  nextTasks,
+  pullFacts,
+  readStop,
+  runStop,
+  specPulls,
+} from "../build.mjs";
 import { STOP_REASONS as PRESENT_STOP_REASONS } from "../present.mjs";
 import { ghClient } from "../lib/gh.mjs";
 import { fetchEvidence } from "../approval-github.mjs";
@@ -17,7 +30,7 @@ const task = (id, o = {}) => ({ id, title: `Task ${id}`, acs: ["AC-001"], files:
 
 describe("build: rules and names", () => {
   it("exports its rule ids and the stop reasons from one place", () => {
-    expect(RULES).toEqual(["plan-covered", "stop-blocks"]);
+    expect(RULES).toEqual(["plan-covered", "stop-blocks", "main-is-human", "landable"]);
     expect(STOP_REASONS).toBe(PRESENT_STOP_REASONS);
   });
 
@@ -369,5 +382,187 @@ describe("lib/gh: the one place that runs gh", () => {
       true,
       `gh api /commits/${sha}/pulls did not answer a list of pull requests with positive integer numbers`,
     ]);
+  });
+});
+
+/** A repository with spec 900 on its build branch, and a task branch whose one commit names `task`; the head commit. */
+function taskPullRepo(task = "T-001", trailers = ["Spec: 900", `Task: ${task}`]) {
+  const root = makeRepo(specFiles("900", { slug: "fixture" }));
+  git(root, "checkout", "-q", "-b", "b/900-fixture");
+  git(root, "checkout", "-q", "-b", "t/900");
+  write(root, { "app/src/hello.ts": "export const hello = 1;\n" });
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "build", ...trailers.flatMap((t) => ["--trailer", t]));
+  return { root, head: git(root, "rev-parse", "HEAD").trim() };
+}
+const factsFor = (head, o = {}) => ({
+  number: 12,
+  base_ref: "b/900-fixture",
+  head_ref: "t/900",
+  head_sha: head,
+  result: "success",
+  ...o,
+});
+const passedOn = (root, head, result = "passed", extra = {}) =>
+  write(root, {
+    ".factory/review.json": {
+      "900/T-001": [{ at: "2026-01-03T10:00:00.000Z", base: "a".repeat(40), head, result, blocking: [], ...extra }],
+    },
+  });
+
+describe("build: landable never lets the agent merge to main", () => {
+  // @guard build/main-is-human
+  it("refuses a base of main before reading anything else, even with no repository behind it", () => {
+    const r = landable(factsFor("f".repeat(40), { base_ref: "main" }), { root: "/nonexistent/repository" });
+    expect([r.landable, r.refused, r.reasons.length, r.reasons[0].includes("a human merges to main")]).toEqual([
+      false,
+      true,
+      1,
+      true,
+    ]);
+  });
+
+  // @guard build/main-is-human
+  it("refuses main through the CLI with every other fact perfect, and exits 1", () => {
+    const { root, head } = taskPullRepo();
+    passedOn(root, head);
+    write(root, { ".factory/facts.json": factsFor(head, { base_ref: "main" }) });
+    const r = cli(root, ["landable", "--pr", "12", "--facts", ".factory/facts.json", "--json"]);
+    expect([r.code, JSON.parse(r.stdout).refused, JSON.parse(r.stdout).landable]).toEqual([1, true, false]);
+  });
+});
+
+describe("build: landable answers yes only on complete information", () => {
+  it("answers yes, naming the task, when the base, result and review all hold", () => {
+    const { root, head } = taskPullRepo();
+    passedOn(root, head);
+    expect(landable(factsFor(head), { root })).toEqual({ landable: true, refused: false, task: "T-001", reasons: [] });
+  });
+
+  // @guard build/landable
+  it("answers no when result is missing", () => {
+    const { root, head } = taskPullRepo();
+    passedOn(root, head);
+    expect(landable(factsFor(head, { result: null }), { root }).landable).toBe(false);
+  });
+
+  // @guard build/landable
+  it("answers no when the review state is in another directory than the one read", () => {
+    const { root, head } = taskPullRepo();
+    passedOn(root, head);
+    const r = landable(factsFor(head), { root, reviewRoot: makeRepo() });
+    expect([r.landable, r.reasons.length, r.reasons[0].includes("no review state")]).toEqual([false, 1, true]);
+  });
+
+  // @guard build/landable
+  it("answers no when the latest review did not run", () => {
+    const { root, head } = taskPullRepo();
+    passedOn(root, head, "not-run", { reason: "not signed in" });
+    const r = landable(factsFor(head), { root });
+    expect([r.landable, r.reasons]).toEqual([
+      false,
+      ["the review of 900/T-001 at " + head.slice(0, 7) + " did not run (not signed in), which is not a pass"],
+    ]);
+  });
+
+  // @guard build/landable
+  it("answers no when the commits name no task, or two", () => {
+    const none = taskPullRepo("T-001", []);
+    passedOn(none.root, none.head);
+    const two = taskPullRepo("T-001", ["Spec: 900", "Task: T-001", "Task: T-002"]);
+    passedOn(two.root, two.head);
+    expect([
+      landable(factsFor(none.head), { root: none.root }).reasons[0].startsWith("no commit between"),
+      landable(factsFor(two.head), { root: two.root }).reasons[0].includes("name 2 tasks"),
+    ]).toEqual([true, true]);
+  });
+
+  // @guard build/landable
+  it("refuses malformed facts, naming each field, never answering yes", () => {
+    expect(factsProblems({ number: "12", base_ref: "", head_ref: "t", head_sha: "abc", result: 1 })).toEqual([
+      "number must be a positive integer",
+      "base_ref must be a non-empty text",
+      "head_sha must be a 40-character hex commit",
+      "result must be the check's conclusion (a non-empty text) or null",
+    ]);
+    const { root, head } = taskPullRepo();
+    write(root, { ".factory/facts.json": { ...factsFor(head), head_sha: "abc" } });
+    const r = cli(root, ["landable", "--pr", "12", "--facts", ".factory/facts.json"]);
+    expect([r.code, r.out.includes("head_sha must be a 40-character hex commit"), r.out.includes("landable: yes")]).toEqual([
+      1,
+      true,
+      false,
+    ]);
+  });
+
+  it("refuses facts of another pull request than --pr", () => {
+    const { root, head } = taskPullRepo();
+    write(root, { ".factory/facts.json": factsFor(head) });
+    const r = cli(root, ["landable", "--pr", "13", "--facts", ".factory/facts.json"]);
+    expect([r.code, r.out.includes("is the facts of pull request 12, not 13")]).toEqual([1, true]);
+  });
+});
+
+describe("build: pullFacts reads the pull request and its result check through gh", () => {
+  const sha = "e".repeat(40);
+  const runsPath = `/commits/${sha}/check-runs?check_name=result&per_page=100`;
+  const pull = { number: 12, base: { ref: "b/900-fixture" }, head: { ref: "t/900", sha } };
+  const run = (id, status, conclusion, name = "result") => ({ id, name, status, conclusion });
+
+  it("takes the latest run named result: a re-run that failed after a success is a failure", async () => {
+    const f = fakeGh({
+      "/pulls/12": pull,
+      [runsPath]: { check_runs: [run(2, "completed", "failure"), run(1, "completed", "success")] },
+    });
+    expect(await pullFacts(ghClient({ run: f.run }), 12)).toEqual({
+      number: 12,
+      base_ref: "b/900-fixture",
+      head_ref: "t/900",
+      head_sha: sha,
+      result: "failure",
+    });
+  });
+
+  it("answers null for a run still in progress, and for no run named result", async () => {
+    const running = fakeGh({ "/pulls/12": pull, [runsPath]: { check_runs: [run(1, "in_progress", null)] } });
+    const other = fakeGh({ "/pulls/12": pull, [runsPath]: { check_runs: [run(1, "completed", "success", "results")] } });
+    expect([
+      (await pullFacts(ghClient({ run: running.run }), 12)).result,
+      (await pullFacts(ghClient({ run: other.run }), 12)).result,
+    ]).toEqual([null, null]);
+  });
+
+  it("refuses a pull request or check runs in another shape, naming the request", async () => {
+    const badPull = fakeGh({ "/pulls/12": { number: 12, base: {} } });
+    const badRuns = fakeGh({ "/pulls/12": pull, [runsPath]: { check_runs: [{ id: "1" }] } });
+    const a = await pullFacts(ghClient({ run: badPull.run }), 12).catch((e) => e);
+    const b = await pullFacts(ghClient({ run: badRuns.run }), 12).catch((e) => e);
+    expect([
+      a instanceof FactoryError,
+      a.message.startsWith("gh api /pulls/12 did not answer"),
+      b.message.startsWith(`gh api /commits/${sha}/check-runs did not answer`),
+    ]).toEqual([true, true, true]);
+  });
+});
+
+describe("build: report", () => {
+  it("reports a plan that cannot be compared with the approved one as a difference, never as none", () => {
+    const root = approvedRepo({ plan_hash: `sha256:${"a".repeat(64)}` });
+    const r = cli(root, ["report", "900", "--evidence", ".factory/evidence.json", "--json"]);
+    const json = JSON.parse(r.stdout);
+    expect([r.code, json.differences.filter((d) => d.kind === "plan-changed").map((d) => d.detail.split(":")[0])]).toEqual([
+      1,
+      ["the approved plan could not be read"],
+    ]);
+  });
+
+  it("refuses without an approval that covers a plan, as next does", () => {
+    const r = cli(approvedRepo({}), ["report", "900", "--evidence", ".factory/evidence.json"]);
+    expect([r.code, r.out.includes("does not cover a plan (its record has no plan_hash)")]).toEqual([1, true]);
+  });
+
+  it("refuses a --pull-url that is not a GitHub pull request as a usage error", () => {
+    const r = cli(approvedRepo({}), ["report", "900", "--pull-url", "https://example.com/x"]);
+    expect([r.code, r.out.includes("--pull-url must be a GitHub pull request URL")]).toEqual([2, true]);
   });
 });

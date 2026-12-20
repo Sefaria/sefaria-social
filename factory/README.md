@@ -126,7 +126,7 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
 - `approval check NNN --evidence <file>`, when approved, prints one `notice:` line per plan file that differs from the
   approved plan, or that the approval covers no plan, or why the plan cannot be compared, and still exits 0.
 
-## The build (`next`, `stop`, spec 091)
+## The build (`next`, `stop`, `landable`, `report`, spec 091)
 
 - The build branch of a spec is `b/<spec folder>` (`buildBranch`), cut from the approved commit (the `commit` of the
   approval record). A task is **merged** when a commit reachable from the build branch and not from the approved commit
@@ -158,6 +158,42 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
   change). Any other reason, a missing or repeated option, or an unknown argument is a usage error (exit 2). The task must
   be in `tasks.yaml`. It never overwrites a stop (exit 1, printing the one there). The file is committed on the build
   branch, so it survives the session; clearing it is deleting it, by a person or at a person's word.
+- `npm run factory -- landable --pr <n> [--facts <file>] [--review-root <dir>] [--json]` (AC-009): may this task pull
+  request merge into the build branch? It prints `landable: yes`, or `landable: no` with one line per reason, and exits 0
+  only for yes. It never merges anything; the orchestrating skill runs `gh pr merge` only after a yes. In this order:
+  1. A base that is the default branch, `main`, is refused (`landable: no (refused)`) with "a human merges to main"
+     before anything else is read (guard `build/main-is-human`). **Branch protection on main is the real guarantee;
+     `landable` is the agent's own check.**
+  2. The base must be the build branch (`b/<spec folder>`) of a spec this repository has.
+  3. CI's `result` must be `success` on the head commit: the conclusion of the latest check run named exactly `result`
+     (several runs: the highest id decides); missing or still running is a no.
+  4. The commits between the build branch and the head must name exactly one task of that spec (`Spec:`/`Task:`
+     trailers, read as `mergedTasks` reads them), and 088's latest review of `NNN/T-xxx` (the key `reviewKey` writes for
+     an active task) in `--review-root`'s `.factory/review.json` (default: the repository root) must have passed on
+     exactly the head (`checkLatest`). No state, no review, a stale, blocking or not-run review is each a no with its
+     reason (guard `build/landable`: anything missing is a no, never a yes).
+  - The facts are `{ number, base_ref, head_ref, head_sha, result }` (`result` the conclusion, or null), from `--facts
+<file>` (checked field by field by `factsProblems`; a malformed file, or one for another `--pr`, exits 1 naming the
+    field) or read with `gh`: `/pulls/<n>` and `/commits/<sha>/check-runs?check_name=result` (`pullFacts`; both answers
+    are checked before use).
+- `npm run factory -- report NNN [--json] [--evidence <file>] [--branch <ref>] [--pull-url <url>] [--review-root <dir>]`
+  (AC-010): without an approval that covers a plan it refuses as `next` does (exit 1). Otherwise each task's state
+  (`merged`; `ready`, what `next` would hand out now; `waiting`), then the differences from the approved plan, in this
+  order (`DIFFERENCE_KINDS`):
+  - `task-added`, `task-dropped`, `task-reordered`: `tasks.yaml` now against `tasks.yaml` at the approved commit (`git
+show <commit>:<path>`).
+  - `plan-changed`: each of `plan.md`, `tasks.yaml` changed since the approval (`planDrift`). When the approved plan
+    cannot be read, one `plan-changed` saying why: unknown is never "no difference".
+  - `file-outside-tasks`: each file changed from the approved commit to the build branch that the gate governs (not
+    housekeeping, not under `specs/`) and that no task's `files` match.
+  - `criterion-untested`: each criterion of the spec with no test tagged `@ac NNN/AC-xxx` in the test globs (read with
+    prove-red's `parseAcTests`).
+  - `finding-open`: for each merged task, each blocking finding its latest review (in `--review-root`) left; a latest
+    review that did not run, or a state not found, is one `finding-open` saying the open findings are not known.
+  - Human output: a line per task, then the differences or "no differences from the approved plan". Exit 0 with no
+    difference and no stop, 1 otherwise. `--json` prints exactly what `present NNN --result --report <file>` reads:
+    `{ "spec", "tasks": [{ "id", "state" }], "differences": [{ "kind", "detail" }], "pull_url": --pull-url or null,
+"stop": the stop or null }`.
 - `lib/gh.mjs` `ghClient({ run })`: `get(path)` and `getAll(path)` as `gh api repos/{owner}/{repo}<path>` (`--paginate
 --slurp` for lists), the same shape as `approval-github.mjs`'s `client()`, so `fetchEvidence` reads through it
   unchanged. `run` defaults to `execFileSync("gh", …)` in the `--root` repository, with no shell and a 60 s limit; gh's output is never printed. A

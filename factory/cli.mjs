@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // The factory CLI: `npm run factory -- <command>`. Commands: compile, approve, approval, gate, doctor, prove-red, atlas, atlas:build, present, next, stop,
+// landable, report,
 // and the agent-lane commands (F2): preflight, metrics, surfaces, qa-recount, collection, flake, quarantine, retro,
 // quality-score, holdout, review.
 // Each prints what failed, why, and the command that fixes it; exit code 0 = pass, 1 = fail, 2 = usage error.
@@ -24,6 +25,11 @@ const USAGE = `usage: npm run factory -- <command> [args]   (global: --root <dir
                                that blocks the build, or a refusal without an approval that covers the plan
   stop NNN --reason <id> --task T-xxx --detail <text>   record why the build stopped (specs/NNN-slug/stop.json); reasons:
                                review-limit, ci-red, file-outside-task, spec-change; a person clears it by deleting the file
+  landable --pr <n> [--facts <file>] [--review-root <dir>] [--json]   may this task pull request merge into its build
+                               branch? yes only for base = build branch, result passed and the review passed on the head;
+                               a pull request into main is refused: a human merges to main. Merges nothing
+  report NNN [--json] [--evidence <file>] [--branch <ref>] [--pull-url <url>] [--review-root <dir>]   each task's state
+                               and the differences from the approved plan (exit 1 when there are any, or a stop)
 
   preflight <lane>             agent lanes: run or skip with a notice (review|qa|security|retro|holdout)
   metrics record|from-run …    append JSON lines to the factory-data branch (or --local <file>, --dry-run)
@@ -52,6 +58,8 @@ const COMMANDS = {
   present: async () => (await import("./present.mjs")).runPresent,
   next: async () => (await import("./build.mjs")).runNext,
   stop: async () => (await import("./build.mjs")).runStop,
+  landable: async () => (await import("./build.mjs")).runLandable,
+  report: async () => (await import("./build.mjs")).runReport,
   preflight: async () => (await import("./preflight.mjs")).runPreflight,
   metrics: async () => (await import("./metrics.mjs")).runMetrics,
   surfaces: async () => (await import("./surfaces.mjs")).runSurfaces,

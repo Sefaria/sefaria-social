@@ -194,6 +194,188 @@ const nextOf = (root) => {
 };
 const answer = (state, tasks, merged) => ({ spec: "900", state, tasks, merged });
 
+/** A review state as 088's `review run` keeps it: one review of `head` for the key, with the given result and findings. */
+const reviewState = (entries) =>
+  Object.fromEntries(
+    Object.entries(entries).map(([key, { head, result, blocking = [] }]) => [
+      key,
+      [{ at: "2026-01-03T10:00:00.000Z", base: "a".repeat(40), head, result, blocking }],
+    ]),
+  );
+/** A task's pull request: a branch cut from the build branch with one commit carrying the task's trailers; its head. */
+function taskPull(root, id) {
+  git(root, "checkout", "-q", "-b", `t/900-${id}`);
+  commit(root, { [`app/src/${id}.ts`]: `export const t = "${id}";\n` }, `build ${id}`);
+  git(root, "commit", "-q", "--amend", "--no-edit", "--trailer", "Spec: 900", "--trailer", `Task: ${id}`);
+  return git(root, "rev-parse", "HEAD").trim();
+}
+/**
+ * `factory landable --pr 12 --facts <file>` on a task pull request. `o.facts` overrides facts; `o.review(head)` answers the
+ * review state's entries (null: no review state at all); by default the review passed on the head.
+ */
+function landableOf(o = {}) {
+  const root = approvedBuild();
+  const head = taskPull(root, "T-001");
+  const facts = { number: 12, base_ref: "b/900-fixture", head_ref: "t/900-T-001", head_sha: head, result: "success" };
+  write(root, { ".factory/facts.json": { ...facts, ...(o.facts ?? {}) } });
+  const review = (o.review ?? ((h) => ({ "900/T-001": { head: h, result: "passed" } })))(head);
+  if (review !== null) write(root, { ".factory/review.json": reviewState(review) });
+  const r = cli(root, ["landable", "--pr", "12", "--facts", ".factory/facts.json"]);
+  return { code: r.code, first: r.out.split("\n")[0], out: r.out, head };
+}
+
+describe("spec 091: factory landable says whether a task's pull request may merge into the build branch", () => {
+  // @ac 091/AC-009
+  it("answers yes when the base is the build branch, result passed on the head and the review passed on the head", () => {
+    const r = landableOf();
+    expect([r.code, r.first]).toEqual([0, "landable: yes"]);
+  });
+
+  // @ac 091/AC-009
+  it("answers no when the base is not the spec's build branch", () => {
+    const r = landableOf({ facts: { base_ref: "b/901-other" } });
+    expect([
+      r.code,
+      r.first,
+      r.out.includes("the base 'b/901-other' names spec 901, which this repository does not have"),
+    ]).toEqual([1, "landable: no", true]);
+  });
+
+  // @ac 091/AC-009
+  it("answers no when CI's result failed on the head", () => {
+    const r = landableOf({ facts: { result: "failure" } });
+    expect([r.code, r.first, r.out.includes("CI's result check is 'failure'")]).toEqual([1, "landable: no", true]);
+  });
+
+  // @ac 091/AC-009
+  it("answers no when CI's result is missing or still running on the head", () => {
+    const r = landableOf({ facts: { result: null } });
+    expect([r.code, r.first, r.out.includes("missing or still running")]).toEqual([1, "landable: no", true]);
+  });
+
+  // @ac 091/AC-009
+  it("answers no when the review that passed read another commit", () => {
+    const r = landableOf({ review: () => ({ "900/T-001": { head: "b".repeat(40), result: "passed" } }) });
+    expect([r.code, r.first, r.out.includes("the latest review of 900/T-001 is stale")]).toEqual([1, "landable: no", true]);
+  });
+
+  // @ac 091/AC-009
+  it("answers no when the review of the head is blocking", () => {
+    const r = landableOf({
+      review: (head) => ({ "900/T-001": { head, result: "blocking", blocking: ["[HIGH] a token is logged"] } }),
+    });
+    expect([r.code, r.first, r.out.includes("is blocking: [HIGH] a token is logged")]).toEqual([1, "landable: no", true]);
+  });
+
+  // @ac 091/AC-009
+  it("answers no when there is no review state at all", () => {
+    const r = landableOf({ review: () => null });
+    expect([r.code, r.first, r.out.includes("no review state")]).toEqual([1, "landable: no", true]);
+  });
+
+  // @ac 091/AC-009
+  it("refuses a pull request into main, saying a human merges to main, even when everything else holds", () => {
+    const r = landableOf({ facts: { base_ref: "main" } });
+    expect([r.code, r.first, r.out.includes("a human merges to main")]).toEqual([1, "landable: no (refused)", true]);
+  });
+});
+
+/** Tests tagged for each criterion of spec 900, in T-001's test file. */
+const TAGGED =
+  ["AC-001", "AC-002", "AC-003"].map((ac) => ["// @ac", `900/${ac}`].join(" ") + `\nit("${ac}", () => {});\n`).join("") + "\n";
+/** A merge of a task into the build branch that changes `files`. */
+const mergeWith = (root, id, files) => {
+  commit(root, files, `build ${id}`);
+  git(root, "commit", "-q", "--amend", "--no-edit", "--trailer", "Spec: 900", "--trailer", `Task: ${id}`);
+};
+/** `factory report 900 --json` with the fixture's evidence: [exit code, the JSON it printed (null when none), all output]. */
+const reportOf = (root, extra = []) => {
+  const r = cli(root, ["report", "900", "--evidence", ".factory/evidence.json", "--json", ...extra]);
+  return [r.code, parsed(r.stdout)];
+};
+
+describe("spec 091: factory report lists each task's state and the differences from the approved plan", () => {
+  // @ac 091/AC-010
+  it("lists a dropped task, a changed file no task names and an open review finding, and exits 1", () => {
+    const root = approvedBuild();
+    mergeWith(root, "T-001", {
+      "app/src/one.ts": "export const one = 1;\n",
+      "app/src/one.test.ts": TAGGED,
+      "app/src/stray.ts": "export const stray = 1;\n",
+      [`${DIR}/tasks.yaml`]: TASKS.split("- id: T-002")[0],
+    });
+    write(root, {
+      ".factory/review.json": reviewState({
+        "900/T-001": { head: "c".repeat(40), result: "blocking", blocking: ["[HIGH] a token is logged"] },
+      }),
+    });
+    const [code, json] = reportOf(root);
+    expect([code, json?.tasks, json?.differences.map((d) => d.kind)]).toEqual([
+      1,
+      [{ id: "T-001", state: "merged" }],
+      ["task-dropped", "plan-changed", "file-outside-tasks", "finding-open"],
+    ]);
+    expect(json.differences.map((d) => d.detail).join("\n")).toContain("T-002");
+    expect(json.differences[2].detail).toContain("app/src/stray.ts");
+    expect(json.differences[3].detail).toContain("[HIGH] a token is logged");
+  });
+
+  // @ac 091/AC-010
+  it("prints each task's state and no difference for a clean build, exits 0, and its JSON renders as the result page", () => {
+    const root = approvedBuild();
+    mergeWith(root, "T-001", { "app/src/one.ts": "export const one = 1;\n", "app/src/one.test.ts": TAGGED });
+    mergeWith(root, "T-002", { "app/src/two.ts": "export const two = 2;\n" });
+    write(root, {
+      ".factory/review.json": reviewState({
+        "900/T-001": { head: "c".repeat(40), result: "passed" },
+        "900/T-002": { head: "d".repeat(40), result: "passed" },
+      }),
+    });
+    const human = cli(root, ["report", "900", "--evidence", ".factory/evidence.json"]);
+    expect([human.code, human.stdout.split("\n").slice(1, 4)]).toEqual([
+      0,
+      ["  T-001 merged", "  T-002 merged", "  no differences from the approved plan"],
+    ]);
+    const [code, json] = reportOf(root, ["--pull-url", "https://github.com/fixture/repo/pull/9"]);
+    expect([code, json]).toEqual([
+      0,
+      {
+        spec: "900",
+        tasks: [
+          { id: "T-001", state: "merged" },
+          { id: "T-002", state: "merged" },
+        ],
+        differences: [],
+        pull_url: "https://github.com/fixture/repo/pull/9",
+        stop: null,
+      },
+    ]);
+    write(root, { ".factory/report.json": json });
+    const p = page(root, ["--result", "--report", ".factory/report.json"]);
+    expect([p.code, p.html.includes("built as planned")]).toEqual([0, true]);
+  });
+
+  // @ac 091/AC-010
+  it("lists a plan.md changed since the approval as plan-changed", () => {
+    const root = approvedBuild();
+    mergeWith(root, "T-001", {
+      "app/src/one.ts": "export const one = 1;\n",
+      "app/src/one.test.ts": TAGGED,
+      [`${DIR}/plan.md`]: `${PLAN}\nOne more line.\n`,
+    });
+    write(root, { ".factory/review.json": reviewState({ "900/T-001": { head: "c".repeat(40), result: "passed" } }) });
+    const [code, json] = reportOf(root);
+    expect([code, json?.tasks, json?.differences]).toEqual([
+      1,
+      [
+        { id: "T-001", state: "merged" },
+        { id: "T-002", state: "ready" },
+      ],
+      [{ kind: "plan-changed", detail: expect.stringContaining(`${DIR}/plan.md`) }],
+    ]);
+  });
+});
+
 describe("spec 091: factory next prints the task to build next", () => {
   // @ac 091/AC-008
   it("prints T-001 when nothing is merged", () => {
