@@ -192,12 +192,18 @@ function connected(room: Room): CallMedia & { attachExisting(): void } {
 export function createLiveKitEngine(): MediaEngine {
   return {
     async listDevices() {
-      const [audio, video] = await Promise.all([
+      const speakers = canChooseSpeaker();
+      const [audio, video, outputs] = await Promise.all([
         Room.getLocalDevices("audioinput", false),
         Room.getLocalDevices("videoinput", false),
+        speakers ? Room.getLocalDevices("audiooutput", false).catch(() => []) : Promise.resolve([]),
       ]);
       const map = (d: MediaDeviceInfo) => ({ deviceId: d.deviceId, label: d.label });
-      return { audioInputs: audio.map(map), videoInputs: video.map(map) };
+      return {
+        audioInputs: audio.map(map),
+        videoInputs: video.map(map),
+        ...(speakers ? { audioOutputs: outputs.map(map) } : {}),
+      };
     },
     async preview(deviceId): Promise<Preview> {
       const track = await guard(createLocalVideoTrack(deviceId ? { deviceId } : {}));
@@ -210,7 +216,16 @@ export function createLiveKitEngine(): MediaEngine {
       };
     },
     async connect(o: ConnectOptions) {
-      const room = new Room({ adaptiveStream: true, dynacast: true, publishDefaults: { simulcast: true } });
+      // Spec 075 AC-003: the chosen devices are the room's defaults, so a microphone or camera that starts off still comes
+      // from the chosen device when it is turned on, and the call plays through the chosen speaker where the browser can.
+      const room = new Room({
+        adaptiveStream: true,
+        dynacast: true,
+        publishDefaults: { simulcast: true },
+        ...(o.audioDeviceId ? { audioCaptureDefaults: { deviceId: o.audioDeviceId } } : {}),
+        ...(o.videoDeviceId ? { videoCaptureDefaults: { deviceId: o.videoDeviceId } } : {}),
+        ...(o.audioOutputId && canChooseSpeaker() ? { audioOutput: { deviceId: o.audioOutputId } } : {}),
+      });
       // Listen before connecting: LiveKit subscribes a newcomer to the tracks already in the call during connect(), and
       // those TrackSubscribed events would otherwise be missed (no audio from people who were there first).
       const media = connected(room);
@@ -232,5 +247,11 @@ export function createLiveKitEngine(): MediaEngine {
       return media;
     },
     canShareScreen: () => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia,
+    canChooseSpeaker,
   };
+}
+
+/** Spec 075: audio can go to a chosen speaker (Chrome, Edge, Firefox; not every Safari). */
+function canChooseSpeaker(): boolean {
+  return typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype;
 }

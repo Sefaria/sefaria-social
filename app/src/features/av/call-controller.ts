@@ -16,7 +16,19 @@ import { loadLiveKit } from "./load-livekit";
 import { INITIAL_CALL, callRoom, transition, type CallEvent, type CallView, type DeviceChoice } from "./machine";
 import { MediaPermissionError, type CallMedia, type DeviceList, type LoadEngine, type MediaEngine, type Preview } from "./media";
 import { documentHostFor } from "~/features/host/document-host";
-import { rememberChoice, type CallChoice } from "./device-memory";
+import { rememberChoice, rememberDevice, rememberedDevices, type CallChoice } from "./device-memory";
+
+/** Spec 075 AC-003: each remembered device that the browser still lists, and null (the default) for one it does not. */
+function rememberedIn(list: DeviceList | null) {
+  const r = rememberedDevices();
+  const listed = (devices: { deviceId: string }[] | undefined, id: string | undefined) =>
+    id !== undefined && devices?.some((d) => d.deviceId === id) ? id : null;
+  return {
+    audioDeviceId: listed(list?.audioInputs, r.audioinput),
+    videoDeviceId: listed(list?.videoInputs, r.videoinput),
+    audioOutputId: listed(list?.audioOutputs, r.audiooutput),
+  };
+}
 
 /** How long a lost call keeps trying before it ends with Rejoin (AC-011). */
 export const RECONNECT_GIVE_UP_MS = 30_000;
@@ -125,12 +137,16 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   let generation = 0; // bumps on every leave or switch, so a late connect from an old attempt is dropped
   let role: "owner" | "member" | null = null;
   let notice: "muted-by-host" | null = null;
+  // Spec 075: a room entered directly whose devices are still being listed. Leaving that room, any change to the call
+  // (opening, cancelling, another entry) and disposing drop the entry.
+  let entering: { roomId: string } | null = null;
   const sources = new Map<string, CallSource>();
 
   const emit = () => [...listeners].forEach((cb) => cb());
   const step = (event: CallEvent) => {
     const r = transition(view, event);
     if (!r.ok) return false;
+    entering = null; // the viewer did something else with the call while a direct entry listed its devices
     view = r.state;
     emit();
     return true;
@@ -236,6 +252,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
         camera: opts.camera,
         audioDeviceId: devices.audioDeviceId,
         videoDeviceId: devices.videoDeviceId,
+        audioOutputId: rememberedIn(deviceList).audioOutputId,
       });
       if (gen !== generation) {
         void m.disconnect();
@@ -287,12 +304,28 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   }
 
   const offRooms = rooms.onLeave((roomId) => {
+    if (entering?.roomId === roomId) entering = null;
     if (callRoom(view) !== roomId) return;
     if (view.kind === "prejoin") {
       stopPreview();
       step({ type: "cancel" });
     } else void controller.leave();
   });
+
+  /** Spec 075 AC-003: the pre-join step of this room starts from the devices picked last time that the browser still lists. */
+  function preselectRemembered(roomId: string) {
+    if (view.kind !== "prejoin" || view.roomId !== roomId) return;
+    const r = rememberedIn(deviceList);
+    if (!r.audioDeviceId && !r.videoDeviceId) return;
+    const devices = {
+      ...view.devices,
+      audioDeviceId: view.devices.audioDeviceId ?? r.audioDeviceId,
+      videoDeviceId: view.devices.videoDeviceId ?? r.videoDeviceId,
+    };
+    if (!step({ type: "choose", devices })) return;
+    // A camera turned on before the devices were listed previews the camera it will join with.
+    if (devices.camera) void startPreview(devices.videoDeviceId);
+  }
 
   async function startPreview(deviceId: string | null) {
     if (previewFor === deviceId && preview) return;
@@ -367,6 +400,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       try {
         const e = await ensureEngine();
         deviceList = await e.listDevices();
+        preselectRemembered(roomId);
         emit();
       } catch {
         report("av.error", { kind: "engine_load" });
@@ -375,7 +409,13 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
 
     choose(devices) {
       if (view.kind !== "prejoin") return;
+      const before = view.devices;
       if (!step({ type: "choose", devices })) return;
+      // Spec 075 AC-003: a device picked here is the one for the next call too.
+      if (devices.audioDeviceId && devices.audioDeviceId !== before.audioDeviceId)
+        rememberDevice("audioinput", devices.audioDeviceId);
+      if (devices.videoDeviceId && devices.videoDeviceId !== before.videoDeviceId)
+        rememberDevice("videoinput", devices.videoDeviceId);
       if (devices.camera) void startPreview(devices.videoDeviceId);
       else if (preview) {
         stopPreview();
@@ -403,7 +443,25 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       else if (view.kind === "prejoin") controller.cancel();
       else if (view.kind !== "off") await controller.leave();
       sources.delete(roomId);
-      const devices: DeviceChoice = { ...ALL_OFF, mic: choice.mic, camera: choice.camera };
+      // Spec 075 AC-003: entering joins directly, with each remembered device the browser still lists. While they are
+      // listed the room may be left, or another call started: then this entry is dropped.
+      const entry = { roomId };
+      entering = entry;
+      try {
+        deviceList = await (await ensureEngine()).listDevices();
+      } catch {
+        deviceList = null;
+      }
+      if (entering !== entry || view.kind !== "off") return;
+      entering = null;
+      const r = rememberedIn(deviceList);
+      const devices: DeviceChoice = {
+        ...ALL_OFF,
+        mic: choice.mic,
+        camera: choice.camera,
+        audioDeviceId: r.audioDeviceId,
+        videoDeviceId: r.videoDeviceId,
+      };
       if (!step({ type: "open", roomId }) || !step({ type: "choose", devices }) || !step({ type: "join" })) return;
       await joined(roomId, devices);
     },
@@ -474,9 +532,11 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       step({ type: "confirmSwitch" });
       await done;
       leaving = false;
-      if (controller.view().kind === "prejoin") {
+      const roomId = callRoom(controller.view());
+      if (controller.view().kind === "prejoin" && roomId) {
         try {
           deviceList = await (await ensureEngine()).listDevices();
+          preselectRemembered(roomId);
           emit();
         } catch {
           report("av.error", { kind: "engine_load" });
@@ -491,6 +551,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
     },
 
     dispose() {
+      entering = null;
       offRooms();
       stopPreview();
       void teardown();
