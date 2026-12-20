@@ -49,9 +49,17 @@ const REFUSED = [
   [/javascript:/i, "javascript:"],
   [/attributeName\s*=\s*["']?\s*(xlink:)?href/i, "an element that animates an href"],
   [/\\/, "a backslash (a CSS escape can spell url( or @import)"],
+  [
+    /&(?!(?:amp|lt|gt|quot|apos|nbsp);)/i,
+    "a character reference other than &amp; &lt; &gt; &quot; &apos; &nbsp; (a reference can spell a URL or a script)",
+  ],
 ];
 
-/** What makes a figures file unsafe to insert as it is: scripts, event attributes, embedding, and any URL but a #fragment. */
+/**
+ * What makes a figures file unsafe to insert as it is: scripts, event attributes, embedding, and any URL but a #fragment.
+ * The checks read the raw text, so anything that decodes into new text (CSS escapes, character references other than the
+ * five markup ones and &nbsp;) is refused outright: what is checked is what the browser parses.
+ */
 export function figureProblems(html) {
   const problems = REFUSED.filter(([re]) => re.test(html)).map(([, what]) => `holds ${what}`);
   for (const m of html.matchAll(URL_ATTR)) {

@@ -137,6 +137,9 @@ describe("present: figureProblems", () => {
     ["a quoted css url()", "<style>a{background:url( 'x.png' )}</style>", 'url("x.png")'],
     ["an animated href", '<set attributeName="href" to="https://example.test/"/>', "animates an href"],
     ["a css escape", "<style>a{background:\\75rl(x.png)}</style>", "backslash"],
+    ["a numeric character reference", '<rect style="background:u&#114;l(https://example.test/p)"/>', "character reference"],
+    ["an animated href spelt with a reference", '<set attributeName="h&#114;ef" to="java&#115;cript:x"/>', "character reference"],
+    ["a named reference that spells punctuation", '<a href="javascript&colon;x">', "character reference"],
     ["an escaped @import", '<style>@\\import "https://example.test/x.css";</style>', "backslash"],
   ])("refuses %s", (_name, html, named) => {
     expect(figureProblems(html).join("\n")).toContain(named);
@@ -145,7 +148,7 @@ describe("present: figureProblems", () => {
   it("accepts inline SVG whose links are fragments", () => {
     const svg =
       '<figure><svg viewBox="0 0 10 10"><defs><marker id="m"/></defs><use href="#m"/><use xlink:href="#m"/>' +
-      '<path marker-end="url(#m)" style="fill:url( \'#g\' )"/><text>depends on = T-001</text></svg></figure>';
+      '<path marker-end="url(#m)" style="fill:url( \'#g\' )"/><text>depends on = T-001 &amp; &lt;T-002&gt; &quot;a&quot;&nbsp;b</text></svg></figure>';
     expect(figureProblems(svg)).toEqual([]);
   });
 });
