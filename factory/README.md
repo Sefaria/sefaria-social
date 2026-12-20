@@ -3,23 +3,25 @@
 The deterministic half of the software factory (plan sections 5.3–5.5, 5.9, 5.10). Plain Node ESM, no build step:
 `npm run factory -- <command>`. How to work with it: `docs/runbooks/working-in-the-factory.md`.
 
-| File              | Command                      | What                                                                                              |
-| ----------------- | ---------------------------- | ------------------------------------------------------------------------------------------------- |
-| `compile.mjs`     | `compile NNN [--draft]`      | spec + `tasks.yaml` → `workorder.json`; creates planned atlas entries                             |
-| `approve.mjs`     | `approve NNN --by <email>`   | a human records agreement in `specs/approvals.json`                                               |
-| `approval.mjs`    | `approval record\|check`     | approval on the pull request: record an owner's comment or review, check a spec against evidence  |
-| `owners.json`     |                              | the GitHub logins that may approve a spec on its pull request                                     |
-| `gate.mjs`        | `gate --base <ref>`          | the CI spec gate                                                                                  |
-| `doctor.mjs`      | `doctor [--skip-tests]`      | factory health                                                                                    |
-| `prove-red.mjs`   | `prove-red --base <ref>`     | new `@ac` tests must fail on the merge base, on an assertion                                      |
-| `atlas.mjs`       | `atlas [--base <ref>]`       | feature atlas checks                                                                              |
-| `atlas-build.mjs` | `atlas:build`                | atlas → one HTML page                                                                             |
-| `present.mjs`     | `present NNN [--out <file>]` | a spec's plan page, one self-contained HTML file rendered from its files                          |
-| `build.mjs`       | `next NNN`, `stop NNN`       | the build of an approved spec: what to build next on its build branch, and why it stopped         |
-| `lib/gh.mjs`      |                              | the one place that runs the GitHub CLI (`gh api`, read only; the runner is injectable)            |
-| `lib/paths.mjs`   |                              | protected, product, housekeeping paths: the one list hooks, gate and doctor share                 |
-| `schemas/`        |                              | JSON Schemas: spec frontmatter, `tasks.yaml`, `workorder.json`, `features.json`, `approvals.json` |
-| `test/`           | `npm run test:factory`       | every rule's negative test, in fixture git repos (`@guard <module>/<rule>`)                       |
+| File               | Command                      | What                                                                                                               |
+| ------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `compile.mjs`      | `compile NNN [--draft]`      | spec + `tasks.yaml` → `workorder.json`; creates planned atlas entries                                              |
+| `approve.mjs`      | `approve NNN --by <email>`   | a human records agreement in `specs/approvals.json`                                                                |
+| `approval.mjs`     | `approval record\|check`     | approval on the pull request: record an owner's comment or review, check a spec against evidence                   |
+| `owners.json`      |                              | the GitHub logins that may approve a spec on its pull request                                                      |
+| `branches.json`    |                              | the default branch (`main`, a person merges to it) and the landing branch (`dev`), spec 092                        |
+| `gate.mjs`         | `gate --base <ref>`          | the CI spec gate                                                                                                   |
+| `doctor.mjs`       | `doctor [--skip-tests]`      | factory health                                                                                                     |
+| `prove-red.mjs`    | `prove-red --base <ref>`     | new `@ac` tests must fail on the merge base, on an assertion                                                       |
+| `atlas.mjs`        | `atlas [--base <ref>]`       | feature atlas checks                                                                                               |
+| `atlas-build.mjs`  | `atlas:build`                | atlas → one HTML page                                                                                              |
+| `present.mjs`      | `present NNN [--out <file>]` | a spec's plan page, one self-contained HTML file rendered from its files                                           |
+| `build.mjs`        | `next NNN`, `stop NNN`       | the build of an approved spec: what to build next on its build branch, and why it stopped                          |
+| `lib/gh.mjs`       |                              | the one place that runs the GitHub CLI (`gh api`, read only; the runner is injectable)                             |
+| `lib/branches.mjs` |                              | `loadBranches`: the two branch names from `branches.json`, validated; the only place that reads it                 |
+| `lib/paths.mjs`    |                              | protected, product, housekeeping paths: the one list hooks, gate and doctor share                                  |
+| `schemas/`         |                              | JSON Schemas: spec frontmatter, `tasks.yaml`, `workorder.json`, `features.json`, `approvals.json`, `branches.json` |
+| `test/`            | `npm run test:factory`       | every rule's negative test, in fixture git repos (`@guard <module>/<rule>`)                                        |
 
 Every rule is listed in its module's exported `RULES`; `doctor` fails when a rule has no test tagged `@guard <module>/<rule>`.
 Agent lanes (F2; how to operate them: `docs/runbooks/agent-lanes.md`):
@@ -126,6 +128,39 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
 - `approval check NNN --evidence <file>`, when approved, prints one `notice:` line per plan file that differs from the
   approved plan, or that the approval covers no plan, or why the plan cannot be compared, and still exits 0.
 
+## A task trailer that names its spec (`Task: NNN/T-xxx`, spec 092)
+
+- The build skill writes `--trailer "Spec: NNN" --trailer "Task: NNN/T-xxx"`. `doctor`'s `qualified-trailer` check
+  (`checkBuildTrailer`) fails when `.claude/skills/build-task/SKILL.md` shows a bare `Task: T-xxx` or no qualified trailer
+  (guard `doctor/qualified-trailer`). A bare `Task: T-xxx` is still read when one spec is named.
+- `gate`: a qualified task resolves to that spec's task only, so each changed file is judged against the globs of the
+  tasks named, each its own spec's; a `notice: named tasks: …` line says how many changed files each covers. A bare task
+  that several named specs have fails (`task-exists`), and the fix spells it for each spec:
+  `Write it as Task: 123/T-001 or Task: 124/T-001, the spec whose task it is.`
+- Approval evidence (`approval evidence`, `candidatePulls`): the current pull request first, then each named spec's pull
+  requests taken in turn (every spec's first, then every spec's second, …), at most 20, so one spec's many pull requests
+  never push another spec's out. GitHub's answer is checked to be a list of numbered pull requests.
+- `next`, `landable` and `report` read the trailer through `mergedTasks`: `Task: 092/T-004` with `Spec: 092` is T-004 of
+  092; a qualified trailer naming another spec is not this spec's task. `prove-red` reads `@ac` tags, not trailers: a pull
+  request with tests for several specs runs each tagged test on the merge base the same way.
+
+## The branch names (`branches.json`, spec 092)
+
+- `factory/branches.json` is `{ "default": "main", "landing": "dev" }` (schema `schemas/branches.schema.json`): the default
+  branch, which only a person merges to, and the landing branch, which finished builds merge into. No factory module names
+  either branch as a literal. `lib/branches.mjs`'s `loadBranches(root)` validates the file and throws a `FactoryError`
+  naming it when it is missing, not JSON, not the schema's shape (plain branch names: no `origin/` or `refs/`), or when
+  the two names are the same.
+- Readers: `landable` refuses a pull request into the default branch; `next` and `report` read the owners at
+  `origin/<default>`; `gate` and `prove-red` default `--base` to `origin/<default>` (when neither `--base` nor
+  `FACTORY_BASE` is given). Commands read the file of the repository at `--root`, or, when that repository has none (a
+  test's fixture), the file of the checkout the factory runs from; a malformed file at `--root` is an error, never skipped.
+- `doctor`'s `landing-branch` check (`checkBranches`) reads only the repository's own file and fails when it is missing
+  or malformed, or when `.github/workflows/ci.yml` does not run on pushes to both branches: its `on.push.branches` must
+  name each exactly (no globs are read), or `push` must have no filter; a filter that can skip a push counts as not
+  running: `branches-ignore`, `paths`, `paths-ignore`, a negated pattern (`'!dev'`) in `branches`, and `tags` or `tags-ignore` without `branches` (guard
+  `doctor/landing-branch`). Branch names follow git's rules (`git check-ref-format --branch`). Pull requests into any base already run CI.
+
 ## The build (`next`, `stop`, `landable`, `report`, spec 091)
 
 - The build branch of a spec is `b/<spec folder>` (`buildBranch`), cut from the approved commit (the `commit` of the
@@ -144,7 +179,7 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
      behind origin's is not read, so a stop a person deleted there does not live on); a malformed stop file in any of them
      is a stop too, never ignored (guard `build/stop-blocks`).
   2. It needs an approval that covers a plan: `approvalFromEvidence` with the owners of `factory/owners.json` at
-     `origin/main` when that exists, else in the working tree (it says which), approved, with a `plan_hash` and a hex
+     `origin/<default branch>` (`branches.json`) when that exists, else in the working tree (it says which), approved, with a `plan_hash` and a hex
      `commit`. Otherwise it refuses (exit 1), saying whether the spec is not approved or the approval covers no plan; the
      fix is an owner's `approve spec NNN` on the pull request that holds the plan (guard `build/plan-covered`). The
      evidence is `--evidence <file>` (the JSON `approval check` reads, checked by `evidenceProblems`), or else read with
@@ -170,13 +205,16 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
   The value after an option is taken as given, even when it begins with `--` (`--detail "--force was needed"`). The file
   is committed on the build branch without a `Task:` trailer and pushed, so every later session in any checkout sees it;
   clearing it is deleting it there, by a person or at a person's word.
-- `npm run factory -- landable --pr <n> [--facts <file>] [--review-root <dir>] [--json]` (AC-009): may this task pull
-  request merge into the build branch? It prints `landable: yes`, or `landable: no` with one line per reason, and exits 0
+- `npm run factory -- landable --pr <n> [--facts <file>] [--evidence <file>] [--review-root <dir>]… [--json]` (AC-009;
+  spec 092 AC-002 to AC-004): may this task pull request merge into the build branch, or this finished build's pull
+  request into the landing branch? It prints `landable: yes`, or `landable: no` with one line per reason, and exits 0
   only for yes. It prints the full head commit it checked (`head_sha: <40 hex>`; `--json` gives `head_sha` too), so the
   merge is pinned to it: `gh pr merge <n> --merge --match-head-commit <head_sha>`. It never merges anything; the
-  orchestrating skill runs that merge only after a yes. In this order:
-  1. A base that is the default branch, `main`, is refused (`landable: no (refused)`) with "a human merges to main"
-     before anything else is read (guard `build/main-is-human`). **Branch protection on main is the real guarantee;
+  orchestrating skill runs that merge only after a yes. The base chooses the kind of pull request, in this order: the
+  default branch is refused (1); a build branch is a task's pull request (2 to 4, one `--review-root` at most); the
+  landing branch is a finished build's (below); any other base is a no that names it (2). In this order:
+  1. A base that is the default branch (`branches.json`, `main`) is refused (`landable: no (refused)`) with "a human merges to main",
+     naming the head (`dev` too), before anything else is read (guard `build/main-is-human`). **Branch protection on main is the real guarantee;
      `landable` is the agent's own check.**
   2. The base must be the build branch (`b/<spec folder>`) of a spec this repository has.
   3. CI's `result` must be `success` on the head commit: every check run named exactly `result` whose `app.slug` is
@@ -189,11 +227,26 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
      itself or a commit inside the pull request, so the review read the pull request's whole diff. No state, no review,
      another task's review, a stale, blocking or not-run review, or a pass from another base is each a no with its reason
      (guard `build/landable`: anything missing is a no, never a yes).
-  - The facts are `{ number, base_ref, head_ref, head_sha, result }` (`result` the conclusion, or null), from `--facts
+  - **A finished build into the landing branch** (`landing`, spec 092): the head must be a spec's build branch, exactly
+    its tip as the build reads it (`buildRef`: origin's when it exists). Yes only when all of these hold; each that does
+    not is printed as `  x <reason>: <detail>` (guard `build/lands-when-finished`): `task not merged` (every task of the
+    plan, from `report`); `stopped` (a stop wherever `next` reads one, a malformed one included); `result did not pass`
+    (as in 3); `file outside every task`, `criterion without a test`, `review finding open` (an open CRITICAL or HIGH
+    finding, or a task whose review is not known) and `task dropped` (also when the approved plan cannot be read, so a
+    dropped task is not known), each one of `report`'s differences; and the default branch requires a pull request (guard
+    `build/main-needs-pull-request`; the reason names the missing rule). A changed plan, an added or a reordered task is
+    printed as `  notice:` and does not block. The report is `report`'s own: the approval evidence from `--evidence` or
+    `gh`, the checkout at the build branch's tip, every `--review-root` read. A report that cannot be made is a no with
+    its reason. The output says once that who may merge to main is the owner's ruleset and is not checked here.
+  - The facts are `{ number, base_ref, head_ref, head_sha, result, default_protection? }` (`result` the conclusion, or
+    null; `default_protection` `{ pull_request: true|false }`, or null or absent when not read, which is a no for a
+    landing), from `--facts
 <file>` (checked field by field by `factsProblems`; a malformed file, or one for another `--pr`, exits 1 naming the
     field) or read with `gh`: `/pulls/<n>`, which must be `open` (a closed or merged pull request exits 1), and
     `/commits/<sha>/check-runs?check_name=result` (`pullFacts`; both answers are checked before use, each run's `app.slug`
-    included). `--facts` exists for tests; the build never passes it.
+    included), and, for a pull request into the landing branch, the default branch's rules (`protectionOf`:
+    `/rules/branches/<default>`, then `/branches/<default>/protection`; only a rule of type `pull_request`, or a
+    `required_pull_request_reviews` object, counts; a 404, an error or another shape is `{ pull_request: false }`). `--facts` exists for tests; the build never passes it.
 - `npm run factory -- report NNN [--json] [--evidence <file>] [--branch <ref>] [--pull-url <url>] [--review-root <dir>]…`
   (AC-010): without an approval that covers a plan it refuses as `next` does (exit 1). The spec itself (its criteria, the
   hash checked against the approval) is read from the checkout, which `loadSpec` alone can read, so when there is a build
@@ -220,14 +273,36 @@ show <commit>:<path>`).
     difference and no stop, 1 otherwise. `--json` prints exactly what `present NNN --result --report <file>` reads:
     `{ "spec", "tasks": [{ "id", "state" }], "differences": [{ "kind", "detail" }], "pull_url": --pull-url or null,
 "stop": the stop or null }`.
+- `npm run factory -- report NNN --notify` (spec 092, AC-006): the owner's message, at most three lines of plain text, on
+  standard output, exit 0; it takes no other option (one is a usage error, exit 2). Line 1 `spec NNN: <title>`; line 2,
+  in this order, `stopped: <reason> at <task>` (a stop wherever `next` reads one; a malformed one is `stopped: <file> is
+malformed`), `landed on <landing>` (the build branch's tip, as `buildRef` reads it, is contained in origin's landing
+  branch), or `not landed: <where it stands>` (no build branch yet, origin's landing branch not fetched, or the tip not
+  on it); line 3 `result page: <url>` from `specs/NNN-slug/page.json` when it is a JSON object whose `url` is an https
+  address (`pageAddress`), else `no result page: <why>`. Text from files is printed as one line (`oneLine`). It needs no
+  approval evidence and sends nothing: the orchestrating skill sends the lines.
+- `npm run factory -- promotion [--facts <file>] [--json]` (`promotion.mjs`, spec 092, AC-007): what a promotion of the
+  landing branch to the default branch would carry, both named in `factory/branches.json`. It prints the specs named by
+  `Spec:` trailers in `origin/<default>..origin/<landing>`, each with its tasks (`Task: NNN/T-xxx` for that spec, or an
+  unqualified `Task: T-xxx` on a commit that names one spec; `specsBetween`); whether CI's `result` passed on the landing
+  branch's head; and whether the landing branch contains the default branch's head. Exit 1 when `result` did not pass or
+  the head is not contained, each said in one `  x` line with what to do (guard `build/promotion-ready`, a rule of
+  `build.mjs` so doctor collects it); exit 0 otherwise, also when there is no spec to promote. `result` comes from `--facts
+<file>`, `{ "branch": "<landing>", "head_sha": "<40 hex>", "result": "<conclusion>"|null }` (checked by
+  `promotionFactsProblems`, and refused when it is of another branch or commit), or through `gh` with `resultOf(gh, sha)`,
+  the same validated read of GitHub Actions' `result` check runs that `pullFacts` uses. Missing `origin/<branch>` refs
+  are a refusal with the fetch to run. `--json` prints `{ ready, default, landing, default_head, landing_head, specs,
+result, contains, reasons }`. It merges nothing and opens nothing: a person opens and merges the promotion.
 - `lib/gh.mjs` `ghClient({ run })`: `get(path)` and `getAll(path)` as `gh api repos/{owner}/{repo}<path>` (`--paginate
 --slurp` for lists), the same shape as `approval-github.mjs`'s `client()`, so `fetchEvidence` reads through it
   unchanged. `run` defaults to `execFileSync("gh", …)` in the `--root` repository, with no shell and a 60 s limit; gh's
   output is never printed (its standard error is read only to tell "not signed in"). A missing or signed-out `gh` is a
   refusal with a fix line, `ghClient({ fix })`'s: the default names `--evidence`; `landable` passes its own.
 
-- The orchestrating skill (AC-011): `/build-spec NNN` (`.claude/skills/build-spec/SKILL.md`) runs these commands from the
-  approval to the one pull request for main; the agent merges task pull requests into the build branch only, never to main.
+- The orchestrating skill (AC-011; spec 092 AC-005): `/build-spec NNN` (`.claude/skills/build-spec/SKILL.md`) runs these
+  commands from the approval to the build's merge into the landing branch: task pull requests into the build branch, then
+  the build's one pull request into the landing branch, each only on `landable: yes`; never to main, which a person
+  promotes to with `promotion` as the report.
   `doctor`'s `build-spec-steps` check (`checkBuildSpec`) fails when the skill is missing; when its Steps lack, in this
   order, a step naming `factory -- next`, a step that builds one task with the `build-task` skill, a step naming
   `factory -- landable` before the step that merges (`gh pr merge`, a separate later step), and after the merge a step
@@ -237,8 +312,15 @@ show <commit>:<path>`).
   than one step runs `gh pr merge`; the merge step lacks `--match-head-commit <head_sha>` or does not say it runs only on
   `` `landable: yes` ``; the file names `--admin` anywhere; a backticked command in a step passes `--facts` or
   `--evidence` (a critical rule saying never to pass them is allowed); or the critical rules (the text from "Critical
-  rules" to `## Steps`) do not say "never merge into the default branch" and "never proof". One problem line per missing
-  or misordered item (guard `doctor/build-spec-steps`). The `build` module's rules are among
+  rules" to `## Steps`) do not say "never merge into the default branch" and "never proof". Spec 092: a step that names
+  the landing branch is a landing step, and the task checks above read only the other steps. It fails when no step runs
+  `factory -- landable` for the build's pull request into the landing branch (a skill with no landable step at all
+  gets the task step's problem only), or that step is not after both the report
+  and the result page; when no step merges into the landing branch, more than one does, the merge is not in a step after
+  that check, or it lacks `--match-head-commit <head_sha>` or "only" with `` `landable: yes` ``; when no step at or after
+  that merge names `factory -- report … --notify`; and when the stop rule (the first rule or step naming `factory -- stop`)
+  does not name it. A `report … --notify` command is the owner's message, never the report the result page renders. One
+  problem line per missing or misordered item (guard `doctor/build-spec-steps`). The `build` module's rules are among
   `allGuards()`, so each needs its `@guard build/<rule>` test.
 
 ## Independent review (`review run`)

@@ -2,7 +2,9 @@
 // spec's folder; there is no state file of the build's own.
 //   factory next NNN   the task(s) to build next, `done`, the stop that blocks the build, or a refusal (AC-008, AC-012)
 //   factory stop NNN   record why the build stopped, in specs/NNN-slug/stop.json (AC-012); a person clears it by deleting it
-//   factory landable --pr <n>   may this task pull request merge into the build branch? never one into main (AC-009)
+//   factory landable --pr <n>   may this task pull request merge into the build branch, or this finished build's pull request
+//                               into the landing branch (spec 092)? never one into the default branch (AC-009); both
+//                               branches are named in factory/branches.json (spec 092)
 //   factory report NNN  each task's state and the differences from the approved plan (AC-010)
 // The build branch is `b/<spec folder>`, cut from the approved commit. A task is merged when a commit on the build branch after
 // the approved commit carries `Spec: NNN` and `Task: T-xxx` (or `Task: NNN/T-xxx`). origin's build branch is read when it
@@ -16,6 +18,7 @@ import { fetchEvidence } from "./approval-github.mjs";
 import { STOP_REASONS, PULL_URL, evidenceProblems, stopProblems } from "./present.mjs";
 import { parseAcTests } from "./prove-red.mjs";
 import { checkLatest, loadReviews, loadState } from "./review.mjs";
+import { branchesFor, defaultRef } from "./lib/branches.mjs";
 import { ghClient } from "./lib/gh.mjs";
 import { globBase, matchAny, matchGlob } from "./lib/glob.mjs";
 import { isHousekeeping, isTestFile } from "./lib/paths.mjs";
@@ -23,11 +26,17 @@ import { FactoryError, changedFiles, git, readAtRef, readJson, readText, trailer
 import { loadSpec, loadTasks, normalizeId, schemaProblems } from "./lib/spec.mjs";
 
 /** Rule ids; each has a negative test tagged `@guard build/<id>` (doctor checks). */
-export const RULES = ["plan-covered", "stop-blocks", "main-is-human", "landable"];
+export const RULES = [
+  "plan-covered",
+  "stop-blocks",
+  "main-is-human",
+  "landable",
+  "lands-when-finished",
+  "main-needs-pull-request",
+  "promotion-ready",
+];
 export { STOP_REASONS };
 
-/** The default branch, where the owners are read when it exists. */
-export const DEFAULT_REF = "origin/main";
 const MAX_PULLS = 10;
 
 /** The build branch of a spec: `b/<spec folder name>`, e.g. b/091-plan-page-one-approval-one-merge. */
@@ -253,7 +262,9 @@ function branchFor(root, spec, given) {
 
 /** The owners, from the default branch when it exists, else the working tree; and where they were read. */
 function owners(root) {
-  const ref = commitExists(root, DEFAULT_REF) ? DEFAULT_REF : null;
+  // The default branch as origin has it (factory/branches.json), where the owners are read when it exists.
+  const origin = defaultRef(root);
+  const ref = commitExists(root, origin) ? origin : null;
   const { owners: list, problems } = loadOwners(root, ref);
   if (problems.length) throw new FactoryError(problems.join("; "), `List the owners' GitHub logins in ${OWNERS_FILE}.`);
   return { owners: list, where: ref ? `${OWNERS_FILE} at ${ref}` : `${OWNERS_FILE} in the working tree` };
@@ -430,16 +441,21 @@ export function runStop(root, args, out, deps = {}) {
 // ---------------------------------------------------------------------------------------------------------------------
 // factory landable (AC-009)
 
-/** The default branch. A pull request into it is a human's to merge, never the agent's (rule main-is-human). */
-export const DEFAULT_BRANCH = "main";
 /** Where 088's `review run` keeps its state, relative to the worktree the task was built in. */
 export const REVIEW_STATE = ".factory/review.json";
 const SHA40 = /^[0-9a-f]{40}$/;
-const HUMAN_MERGES = `the base is ${DEFAULT_BRANCH}: a human merges to ${DEFAULT_BRANCH}, never the agent; open the pull request and stop`;
+/**
+ * The refusal of a pull request into the default branch (factory/branches.json), whatever its head: a human's to merge (rule
+ * main-is-human).
+ */
+const humanMerges = (name, head) =>
+  `the base is ${name}: a human merges to ${name}, never the agent, whatever the head ('${head}'); open the pull request and stop`;
 
 /**
  * What is wrong with the facts of a pull request, each problem naming its field: { number, base_ref, head_ref, head_sha,
- * result }, `result` the conclusion of the check run named `result` on head_sha, or null when it is missing or running.
+ * result, default_protection? }, `result` the conclusion of the check run named `result` on head_sha, or null when it is
+ * missing or running; `default_protection` whether the default branch requires a pull request, { pull_request: boolean },
+ * or null (or absent) when that was not read. Only a pull request into the landing branch needs it.
  */
 export function factsProblems(f) {
   if (f === null || typeof f !== "object" || Array.isArray(f)) return ["the facts must be a JSON object"];
@@ -450,6 +466,9 @@ export function factsProblems(f) {
   if (typeof f.head_sha !== "string" || !SHA40.test(f.head_sha)) problems.push("head_sha must be a 40-character hex commit");
   if (!(f.result === null || (typeof f.result === "string" && f.result !== "")))
     problems.push("result must be the check's conclusion (a non-empty text) or null");
+  const p = f.default_protection;
+  if (!(p === undefined || p === null || (isObj(p) && typeof p.pull_request === "boolean" && Object.keys(p).length === 1)))
+    problems.push("default_protection must be { pull_request: true|false } or null");
   return problems;
 }
 
@@ -467,7 +486,8 @@ export function factsProblems(f) {
 export function landable(facts, { root, reviewRoot = root }) {
   const bad = factsProblems(facts);
   if (bad.length) throw new FactoryError(`the facts are not a pull request's facts: ${bad.join("; ")}`, LANDABLE_FIX);
-  if (facts.base_ref === DEFAULT_BRANCH) return { landable: false, refused: true, reasons: [HUMAN_MERGES] };
+  const home = branchesFor(root).default;
+  if (facts.base_ref === home) return { landable: false, refused: true, reasons: [humanMerges(home, facts.head_ref)] };
   const reasons = [];
   const head = facts.head_sha;
   const short = head.slice(0, 7);
@@ -485,11 +505,11 @@ export function landable(facts, { root, reviewRoot = root }) {
 }
 const LANDABLE_FIX = "Pass the facts of the pull request: { number, base_ref, head_ref, head_sha, result }.";
 
-/** The spec whose build branch `base` is, or null with a reason. */
-function specOfBranch(root, base, reasons) {
+/** The spec whose build branch `base` is, or null with a reason; `role` names the side of the pull request it is. */
+function specOfBranch(root, base, reasons, role = "base") {
   const m = base.match(/^b\/(\d{3})-[^/]+$/);
   if (!m) {
-    reasons.push(`the base '${base}' is not the build branch of a spec (b/NNN-slug)`);
+    reasons.push(`the ${role} '${base}' is not the build branch of a spec (b/NNN-slug)`);
     return null;
   }
   let spec;
@@ -497,11 +517,11 @@ function specOfBranch(root, base, reasons) {
     spec = loadSpec(root, m[1]);
   } catch (e) {
     if (!(e instanceof FactoryError)) throw e;
-    reasons.push(`the base '${base}' names spec ${m[1]}, which this repository does not have (${e.message})`);
+    reasons.push(`the ${role} '${base}' names spec ${m[1]}, which this repository does not have (${e.message})`);
     return null;
   }
   if (buildBranch(spec) !== base) {
-    reasons.push(`the base '${base}' is not the build branch of spec ${spec.id}, which is ${buildBranch(spec)}`);
+    reasons.push(`the ${role} '${base}' is not the build branch of spec ${spec.id}, which is ${buildBranch(spec)}`);
     return null;
   }
   return spec;
@@ -583,6 +603,99 @@ function reviewReasons({ root, reviewRoot, base, tip }, key, head, reasons) {
   else reasons.push(`the review of ${key} at ${head.slice(0, 7)} did not run (${c.reason ?? "no reason"}), which is not a pass`);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// factory landable for a finished build's pull request into the landing branch (spec 092, AC-002 and AC-003)
+
+/** Which differences of `report` stop a landing, with the reason each is printed under; the others are notices. */
+const BLOCKING_DIFFERENCES = {
+  "file-outside-tasks": "file outside every task",
+  "criterion-untested": "criterion without a test",
+  "finding-open": "review finding open",
+  "task-dropped": "task dropped",
+};
+/** The one thing about who may merge that is not checked here (said once in the output). */
+export const NOT_CHECKED = "who may merge to main is the owner's ruleset; it is not checked here";
+/** The setting the default branch lacks (rule main-needs-pull-request), named in the reason. */
+const needsPullRequest = (home, known) =>
+  `${home} ${known ? "does not require a pull request" : "is not known to require a pull request (its rules were not read)"}: add a rule that requires a pull request before merging to ${home} (a ruleset or branch protection; docs/runbooks/setup-checklist.md)`;
+
+/**
+ * May this finished build's pull request merge into the landing branch? { landable, refused: false, kind: "landing", spec?,
+ * reasons, notices }. Yes only when (rule lands-when-finished) the head is a spec's build branch and exactly its tip as the
+ * build reads it (origin's, see buildRef); CI's `result` is success on that commit; no stop is recorded (read as `next`
+ * reads it); every task of the plan is merged; and the build's `report` lists no changed file outside every task, no
+ * criterion without a tagged test, no open review finding and no dropped task (a changed, added or reordered plan is a
+ * notice); and (rule main-needs-pull-request) the default branch requires a pull request. Every reason is printed; a fact
+ * that cannot be read is a no, never a yes. `evidence(id)` answers the approval evidence of spec `id` (or a function that
+ * fetches it). Merges nothing.
+ * @param {{ number: number, base_ref: string, head_ref: string, head_sha: string, result: string|null,
+ *   default_protection?: { pull_request: boolean }|null }} facts
+ * @param {{ root: string, evidence: (id: string) => unknown, reviewRoots?: Array<{ dir: string, where: string }> }} o
+ */
+export async function landing(facts, { root, evidence, reviewRoots }) {
+  const bad = factsProblems(facts);
+  if (bad.length) throw new FactoryError(`the facts are not a pull request's facts: ${bad.join("; ")}`, LANDABLE_FIX);
+  const { default: home, landing: dev } = branchesFor(root);
+  if (facts.base_ref === home) return { landable: false, refused: true, reasons: [humanMerges(home, facts.head_ref)] };
+  if (facts.base_ref !== dev)
+    throw new FactoryError(`the base '${facts.base_ref}' is not the landing branch '${dev}'`, "Ask landable, which chooses.");
+  const reasons = [];
+  const notices = [NOT_CHECKED];
+  const head = facts.head_sha;
+  const short = head.slice(0, 7);
+  if (facts.result !== "success")
+    reasons.push(
+      `result did not pass: CI's result check is ${facts.result === null ? "missing or still running" : `'${facts.result}'`} on ${short}`,
+    );
+  const p = facts.default_protection;
+  if (!(isObj(p) && p.pull_request === true)) reasons.push(needsPullRequest(home, isObj(p)));
+  const spec = specOfBranch(root, facts.head_ref, reasons, "head");
+  if (spec === null) return { landable: false, refused: false, kind: "landing", reasons, notices };
+  const why = (e) => {
+    if (!(e instanceof FactoryError)) throw e;
+    return e.message;
+  };
+  let ref = null;
+  try {
+    ref = buildRef(root, facts.head_ref);
+    if (ref === null) reasons.push(`the build branch '${facts.head_ref}' is not in this repository (git fetch origin)`);
+    else if (shaOf(root, ref) !== head)
+      reasons.push(
+        `the head ${short} is not the tip of ${ref} (${shaOf(root, ref).slice(0, 7)}): the build branch is what lands, as it stands`,
+      );
+  } catch (e) {
+    reasons.push(`the build branch cannot be read: ${why(e)}`);
+  }
+  const stop = stopOf(root, spec);
+  if (stop !== null)
+    reasons.push(
+      stop.malformed
+        ? `stopped: ${stopFile(spec)} is malformed (${stop.problems.join("; ")})`
+        : `stopped: ${stop.reason} at ${stop.task} (${stop.detail})`,
+    );
+  if (ref === null || stop !== null) return { landable: false, refused: false, kind: "landing", spec: spec.id, reasons, notices };
+  let r;
+  try {
+    r = await report(root, spec.id, { evidence: () => evidence(spec.id), reviewRoots });
+  } catch (e) {
+    reasons.push(`the build's report cannot be made, so what it would list is not known: ${why(e)}`);
+    return { landable: false, refused: false, kind: "landing", spec: spec.id, reasons, notices };
+  }
+  if (r.refused) reasons.push(`the build's report is refused: ${r.refused}`);
+  else {
+    for (const t of r.tasks.filter((x) => x.state !== "merged"))
+      reasons.push(`task not merged: ${t.id} is not merged into ${facts.head_ref} (${t.state})`);
+    for (const d of r.differences) {
+      // An approved plan that could not be read hides a dropped task: unknown is a no.
+      const unknown = d.kind === "plan-changed" && d.detail.startsWith("the approved plan could not be read");
+      if (BLOCKING_DIFFERENCES[d.kind]) reasons.push(`${BLOCKING_DIFFERENCES[d.kind]}: ${d.detail}`);
+      else if (unknown) reasons.push(`task dropped: not known, ${d.detail}`);
+      else notices.push(`${d.kind}: ${d.detail}`);
+    }
+  }
+  return { landable: reasons.length === 0, refused: false, kind: "landing", spec: spec.id, reasons, notices };
+}
+
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 /** The app whose `result` check is CI's (.github/workflows/ci.yml). */
 const CI_APP = "github-actions";
@@ -597,7 +710,7 @@ const FACTS_FIX = "Run landable again; if GitHub keeps answering in another shap
  * completed with success for `result` to be "success", a completed one that did not is its conclusion, and none, or one still
  * running, is null.
  */
-export async function pullFacts(gh, n) {
+export async function pullFacts(gh, n, { landing: dev = null, home = null } = {}) {
   const pull = await gh.get(`/pulls/${n}`);
   if (
     !isObj(pull) ||
@@ -620,6 +733,17 @@ export async function pullFacts(gh, n) {
       "Only an open pull request merges; a closed one is never landable.",
     );
   const sha = pull.head.sha;
+  const result = await resultOf(gh, sha);
+  const facts = { number: n, base_ref: pull.base.ref, head_ref: pull.head.ref, head_sha: sha, result };
+  return dev !== null && pull.base.ref === dev ? { ...facts, default_protection: await protectionOf(gh, home) } : facts;
+}
+
+/**
+ * CI's `result` on commit `sha`, read through gh and validated: "success" when every run of GitHub Actions' check named
+ * `result` completed with success; the conclusion of one that completed otherwise; null when there is none or one is still
+ * running. Only GitHub Actions' runs count (another app may name a check `result` too). Used by `landable` and `promotion`.
+ */
+export async function resultOf(gh, sha) {
   const runs = await gh.get(`/commits/${sha}/check-runs?check_name=result&per_page=100`);
   if (
     !isObj(runs) ||
@@ -644,15 +768,43 @@ export async function pullFacts(gh, n) {
   const ours = runs.check_runs.filter((r) => r.name === "result" && r.app.slug === CI_APP);
   const failed = ours.find((r) => r.status === "completed" && r.conclusion && r.conclusion !== "success");
   const done = ours.length > 0 && ours.every((r) => r.status === "completed" && r.conclusion === "success");
-  const result = failed ? failed.conclusion : done ? "success" : null;
-  return { number: n, base_ref: pull.base.ref, head_ref: pull.head.ref, head_sha: sha, result };
+  return failed ? failed.conclusion : done ? "success" : null;
 }
 
-const LANDABLE_USAGE = "usage: npm run factory -- landable --pr <n> [--facts <file>] [--review-root <dir>] [--json]";
+/**
+ * Does the default branch `home` require a pull request? { pull_request: boolean }. Asked of GitHub's rules for the branch
+ * (rulesets) first, then of its classic branch protection. Only a validated answer that shows a pull request rule counts: a
+ * 404, an error (no admin rights to read protection, say) or an answer in another shape is { pull_request: false }.
+ */
+export async function protectionOf(gh, home) {
+  const ask = async (p) => {
+    try {
+      return await gh.get(p);
+    } catch (e) {
+      if (!(e instanceof FactoryError)) throw e;
+      return null;
+    }
+  };
+  const rules = await ask(`/rules/branches/${home}`);
+  if (Array.isArray(rules) && rules.some((r) => isObj(r) && r.type === "pull_request")) return { pull_request: true };
+  const classic = await ask(`/branches/${home}/protection`);
+  return { pull_request: isObj(classic) && isObj(classic.required_pull_request_reviews) };
+}
 
-/** `landable --pr <n> [--facts <file>] [--review-root <dir>] [--json]`: exit 0 only for yes. Never merges anything. */
+const LANDABLE_USAGE =
+  "usage: npm run factory -- landable --pr <n> [--facts <file>] [--evidence <file>] [--review-root <dir>]… [--json]";
+
+/**
+ * `landable --pr <n> [--facts <file>] [--evidence <file>] [--review-root <dir>]… [--json]`: exit 0 only for yes. Never
+ * merges anything. The kind of pull request is chosen by its base, in this order: the default branch is refused before
+ * anything else is read; a build branch is a task's pull request (landable, one --review-root at most); the landing branch
+ * is a finished build's (landing, every --review-root as report reads them); any other base is a no that names it.
+ */
 export async function runLandable(root, args, out, deps = {}) {
-  const a = parseArgs(args, ["--pr", "--facts", "--review-root"], ["--json"], { needsId: false });
+  const a = parseArgs(args, ["--pr", "--facts", "--evidence", "--review-root"], ["--json"], {
+    needsId: false,
+    multi: ["--review-root"],
+  });
   const usage = (why) => {
     out.err(`landable: ${why}\n${LANDABLE_USAGE}`);
     return 2;
@@ -661,6 +813,7 @@ export async function runLandable(root, args, out, deps = {}) {
   if (a.opt["--pr"] === undefined) return usage("landable needs --pr <n>");
   if (!/^[1-9]\d*$/.test(a.opt["--pr"])) return usage(`--pr must be a pull request number (got ${a.opt["--pr"]})`);
   const n = Number(a.opt["--pr"]);
+  const { default: home, landing: dev } = branchesFor(root);
   let facts;
   if (a.opt["--facts"] !== undefined) {
     const file = a.opt["--facts"];
@@ -670,17 +823,32 @@ export async function runLandable(root, args, out, deps = {}) {
     if (bad.length) throw new FactoryError(`${file} is not a pull request's facts: ${bad.join("; ")}`, LANDABLE_FIX);
     if (facts.number !== n)
       throw new FactoryError(`${file} is the facts of pull request ${facts.number}, not ${n}`, LANDABLE_FIX);
-  } else facts = await pullFacts(ghClient({ run: deps.run, cwd: root, fix: GH_FIX_LANDABLE }), n);
-  const reviewRoot = path.resolve(root, a.opt["--review-root"] ?? ".");
-  const r = landable(facts, { root, reviewRoot });
+  } else facts = await pullFacts(ghClient({ run: deps.run, cwd: root, fix: GH_FIX_LANDABLE }), n, { landing: dev, home });
+  const given = a.opt["--review-root"] ?? [];
+  let r;
+  if (facts.base_ref !== home && facts.base_ref === dev)
+    r = await landing(facts, {
+      root,
+      evidence: (id) => evidenceSource(root, id, a.opt["--evidence"], deps)(),
+      reviewRoots: given.length
+        ? given.map((g) => ({ dir: path.resolve(root, g), where: g }))
+        : [{ dir: root, where: "the repository root" }],
+    });
+  else {
+    if (given.length > 1 && facts.base_ref !== home)
+      return usage("a task's pull request is read with one --review-root (the builder's worktree)");
+    r = landable(facts, { root, reviewRoot: path.resolve(root, given[0] ?? ".") });
+  }
+  const what = r.kind === "landing" ? (r.spec ? `, the build of spec ${r.spec}` : "") : r.task ? `, task ${r.task}` : "";
   if (a.opt["--json"]) out.log(JSON.stringify({ pr: n, head_sha: facts.head_sha, ...r }));
   else
     (r.landable ? out.log : out.err)(
       [
         `landable: ${r.landable ? "yes" : r.refused ? "no (refused)" : "no"}`,
-        `  pull request ${n}: ${facts.head_ref} (${facts.head_sha.slice(0, 7)}) into ${facts.base_ref}${r.task ? `, task ${r.task}` : ""}`,
+        `  pull request ${n}: ${facts.head_ref} (${facts.head_sha.slice(0, 7)}) into ${facts.base_ref}${what}`,
         `  head_sha: ${facts.head_sha}`,
         ...r.reasons.map((x) => `  x ${x}`),
+        ...(r.notices ?? []).map((x) => (x === NOT_CHECKED ? `  note: ${x}` : `  notice: ${x}`)),
       ].join("\n"),
     );
   return r.landable ? 0 : 1;
@@ -872,12 +1040,91 @@ export async function report(root, id, { evidence, branch: given, pullUrl = null
   return { spec: nnn, tasks: states, differences, pull_url: pullUrl, stop, merged, branch, owners: who.where };
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// factory report NNN --notify (spec 092, AC-006)
+
+/** Text from a file as one plain line: control characters, line and paragraph separators become one space. */
+export const oneLine = (v) =>
+  String(v)
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
+    .replace(/ {2,}/g, " ")
+    .trim();
+
+/**
+ * The address of the result page in `specs/<dir>/page.json`: { url } when the file is a JSON object whose `url` is an https
+ * address with no space or control character in it, else { missing: why }.
+ */
+export function pageAddress(root, dir) {
+  const rel = `${dir}/page.json`;
+  const text = readText(root, rel);
+  if (text === null) return { missing: `${rel} is missing` };
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { missing: `${rel} is not valid JSON` };
+  }
+  if (!isObj(data) || typeof data.url !== "string") return { missing: `${rel} has no url` };
+  let u;
+  try {
+    u = new URL(data.url);
+  } catch {
+    u = null;
+  }
+  // eslint-disable-next-line no-control-regex
+  if (u === null || u.protocol !== "https:" || /[\s\u0000-\u001f\u007f-\u009f]/.test(data.url))
+    return { missing: `${rel} has no https address in url` };
+  return { url: data.url };
+}
+
+/**
+ * The message to the owner about spec `id`'s build, at most three plain lines: `spec NNN: <title>`; what happened, `stopped:
+ * <reason> at <task>` (a stop wherever `next` reads one, said before anything else), `landed on <landing>` (the build
+ * branch's tip is contained in origin's landing branch), or `not landed: <where it stands>`; and `result page: <address>`
+ * from page.json, or `no result page: <why>`. Formats only: it sends nothing and needs no approval evidence.
+ */
+export function notifyLines(root, id) {
+  const spec = loadSpec(root, normalizeId(id));
+  const title = oneLine(spec.frontmatter.title ?? "");
+  const { landing: dev } = branchesFor(root);
+  const stop = stopOf(root, spec);
+  let what;
+  if (stop?.malformed) what = `stopped: ${stopFile(spec)} is malformed`;
+  else if (stop) what = `stopped: ${oneLine(stop.reason)} at ${oneLine(stop.task)}`;
+  else what = landedLine(root, spec, dev);
+  const page = pageAddress(root, spec.dir);
+  return [
+    `spec ${spec.id}: ${title || "(no title)"}`,
+    what,
+    page.url ? `result page: ${page.url}` : `no result page: ${page.missing}`,
+  ];
+}
+
+/** `landed on <dev>`, or `not landed: …` saying where the build branch stands against origin's landing branch. */
+function landedLine(root, spec, dev) {
+  const name = buildBranch(spec);
+  let ref;
+  try {
+    ref = buildRef(root, name);
+  } catch (e) {
+    if (!(e instanceof FactoryError)) throw e;
+    return `not landed: ${oneLine(e.message)}`;
+  }
+  if (ref === null) return `not landed: there is no build branch ${name} yet`;
+  const target = `refs/remotes/origin/${dev}`;
+  if (!commitExists(root, target)) return `not landed: origin/${dev} is not in this repository (git fetch origin)`;
+  const tip = shaOf(root, ref);
+  if (isAncestor(root, tip, target)) return `landed on ${dev}`;
+  return `not landed: ${ref} (${tip.slice(0, 7)}) is not on origin/${dev} yet`;
+}
+
 const REPORT_USAGE =
-  "usage: npm run factory -- report NNN [--json] [--evidence <file>] [--branch <ref>] [--pull-url <url>] [--review-root <dir>]…";
+  "usage: npm run factory -- report NNN [--json] [--evidence <file>] [--branch <ref>] [--pull-url <url>] [--review-root <dir>]…\n       npm run factory -- report NNN --notify";
 
 /** `report NNN …`: exit 0 with no difference and no stop, 1 otherwise and when refused. */
 export async function runReport(root, args, out, deps = {}) {
-  const a = parseArgs(args, ["--evidence", "--branch", "--pull-url", "--review-root"], ["--json"], {
+  const a = parseArgs(args, ["--evidence", "--branch", "--pull-url", "--review-root"], ["--json", "--notify"], {
     multi: ["--review-root"],
   });
   const usage = (why) => {
@@ -885,6 +1132,12 @@ export async function runReport(root, args, out, deps = {}) {
     return 2;
   };
   if (a.usage) return usage(a.usage);
+  if (a.opt["--notify"]) {
+    const other = Object.keys(a.opt).filter((k) => k !== "--notify");
+    if (other.length) return usage(`--notify takes no other option (got ${other.join(", ")})`);
+    out.log(notifyLines(root, a.id).join("\n"));
+    return 0;
+  }
   const pullUrl = a.opt["--pull-url"] ?? null;
   if (pullUrl !== null && !PULL_URL.test(pullUrl))
     return usage(`--pull-url must be a GitHub pull request URL, https://github.com/<owner>/<repo>/pull/<n> (got ${pullUrl})`);

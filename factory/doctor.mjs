@@ -5,14 +5,16 @@
 // CLAUDE.md is over 150 lines; a relative docs link is broken; the pinned contract's hash differs from its recorded hash;
 // an agent job is uncapped, ungated or holds a credential it must not (F2); a workflow job has no time limit, an unknown
 // `needs`, or an unpinned third-party action; a surface used by a spec or the atlas is missing from factory/surface-map.yaml;
-// the build skill loses its review step, or the plan skill its closing steps (render, publish, record the page).
+// the build skill loses its review step, or the plan skill its closing steps (render, publish, record the page);
+// factory/branches.json is missing or malformed, or ci.yml does not run on pushes to the default and landing branches.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
-import { readText, walk } from "./lib/repo.mjs";
+import { FactoryError, readText, walk } from "./lib/repo.mjs";
+import { loadBranches } from "./lib/branches.mjs";
 import { matchGlob } from "./lib/glob.mjs";
 import { APPROVALS_FILE, PROTECTED, SPECS } from "./lib/paths.mjs";
 import { RULES as COMPILE } from "./compile.mjs";
@@ -53,9 +55,11 @@ export const RULES = [
   "owners",
   "approval-workflow",
   "build-review-step",
+  "qualified-trailer",
   "plan-page-step",
   "build-spec-steps",
   "scheduled-retro",
+  "landing-branch",
 ];
 
 export const CLAUDE_MD_MAX = 150;
@@ -543,6 +547,25 @@ export function checkBuildReview(root) {
   return problems;
 }
 
+/**
+ * Spec 092 (AC-009): the build-task skill writes the task trailer with its spec number (`--trailer "Task: NNN/T-xxx"`), so
+ * a pull request that names several specs is judged task by task. An edit back to the bare `Task: T-xxx` would make such a
+ * pull request ambiguous at the gate with nothing turning red here.
+ */
+export function checkBuildTrailer(root) {
+  const text = readText(root, BUILD_SKILL)?.replace(/\r\n/g, "\n");
+  if (text == null) return [`${BUILD_SKILL} is missing, so no build is told how to write the task trailer`];
+  const problems = [];
+  const bare = text.match(/\bTask:\s*T-(?:\d{3}|xxx)\b/);
+  if (bare)
+    problems.push(
+      `${BUILD_SKILL} writes the task trailer without its spec number ('${bare[0]}'); write it as --trailer "Task: NNN/T-xxx"`,
+    );
+  else if (!/--trailer\s+(["'])Task: NNN\/T-xxx\1/.test(text))
+    problems.push(`${BUILD_SKILL} has no commit rule that writes --trailer "Task: NNN/T-xxx"`);
+  return problems;
+}
+
 /** The numbered items of a skill's `## Steps` section, in order (an item runs until the next numbered line). */
 function skillSteps(text) {
   const section = text.split(/^## Steps[ \t]*$/m)[1]?.split(/^## /m)[0] ?? "";
@@ -600,17 +623,25 @@ const SPEC_SKILL = ".claude/skills/build-spec/SKILL.md";
  * merges, pinned with `--match-head-commit` and only on `landable: yes`; no `--admin` anywhere; no `--facts` or
  * `--evidence` in a command (a backticked span) of a step, though a rule may say never to pass them; and the critical
  * rules say "never merge into the default branch" and "never proof".
+ *
+ * Spec 092 (AC-005): the build then lands on the landing branch. A step that names the landing branch is a landing step;
+ * the task steps above are the others. After the report and the result page, a step runs `factory -- landable` for the
+ * build's pull request into the landing branch; exactly one later step merges it (`gh pr merge`), pinned with
+ * `--match-head-commit <head_sha>` and only on `landable: yes`; at or after that merge a step sends the owner the lines of
+ * `factory -- report NNN --notify`, and so does the stop rule (the rule or step that names `factory -- stop`).
  */
 export function checkBuildSpec(root) {
   const text = readText(root, SPEC_SKILL)?.replace(/\r\n/g, "\n");
   if (text == null) return [`${SPEC_SKILL} is missing, so no session can build an approved spec to the end`];
   const steps = skillSteps(text);
   const first = (re) => steps.findIndex((s) => re.test(s));
+  const task = (re) => steps.findIndex((s) => re.test(s) && !LANDING_STEP.test(s));
   const next = first(/factory -- next\b/);
   const build = first(/`build-task`/);
-  const landable = first(/factory -- landable\b/);
-  const merge = first(/\bgh pr merge\b/);
-  const report = first(/factory -- report\b/);
+  const landable = task(/factory -- landable\b/);
+  const merge = task(/\bgh pr merge\b/);
+  // The report the result page renders; the owner's message (`report … --notify`) is checked on its own.
+  const report = first(/factory -- report\b(?![^`\n]*--notify)/);
   const present = first(/factory -- present\b[^\n]*--result\b/);
   const problems = [];
   if (next === -1) problems.push(`${SPEC_SKILL} has no step that asks for the next task (\`npm run factory -- next\`)`);
@@ -648,6 +679,64 @@ export function checkBuildSpec(root) {
   if (!/factory -- stop\b/.test(text))
     problems.push(`${SPEC_SKILL} does not say how to record a stop (\`npm run factory -- stop\`)`);
   problems.push(...buildSpecProtections(text, steps, next));
+  problems.push(...buildSpecLanding(text, steps, Math.max(report, present), landable));
+  return problems;
+}
+
+/** A step of the build-spec skill that names the landing branch is about the build's pull request into it (spec 092). */
+const LANDING_STEP = /\blanding branch\b/i;
+const NOTIFY = /factory -- report\b[^`\n]*--notify\b/;
+
+/**
+ * The landing steps of the build-spec skill (see checkBuildSpec); `page` is the index of the later of the report and the
+ * result page steps (-1 when neither is there, which checkBuildSpec reports), `landable` the task landable step's. A skill
+ * with no landable step at all gets one problem for it, the task step's, not a second for the landing.
+ */
+function buildSpecLanding(text, steps, page, landable) {
+  const problems = [];
+  const check = steps.findIndex((s) => LANDING_STEP.test(s) && /factory -- landable\b/.test(s));
+  const merges = steps.flatMap((s, i) => (LANDING_STEP.test(s) && /\bgh pr merge\b/.test(s) ? [i] : []));
+  if (check === -1) {
+    if (landable !== -1)
+      problems.push(
+        `${SPEC_SKILL} has no step that runs \`npm run factory -- landable\` for the build's pull request into the landing branch, so a build could land unchecked`,
+      );
+  } else if (page !== -1 && check <= page)
+    problems.push(
+      `${SPEC_SKILL}: the landable check for the landing branch must come after the report (\`factory -- report\`) and the result page (\`factory -- present --result\`)`,
+    );
+  if (merges.length === 0)
+    problems.push(`${SPEC_SKILL} has no step that merges the build's pull request into the landing branch (\`gh pr merge\`)`);
+  else {
+    if (merges.length > 1)
+      problems.push(
+        `${SPEC_SKILL}: ${merges.length} steps run \`gh pr merge\` into the landing branch; exactly one may, so every landing is the one checked by landable`,
+      );
+    const merge = steps[merges[0]];
+    if (check !== -1 && merges[0] <= check)
+      problems.push(
+        `${SPEC_SKILL}: the merge into the landing branch (\`gh pr merge\`) must come in a step after the landable check for the landing branch`,
+      );
+    if (!/--match-head-commit <head_sha>/.test(merge))
+      problems.push(
+        `${SPEC_SKILL}: the step that merges into the landing branch (\`gh pr merge\`) does not pass \`--match-head-commit <head_sha>\`, so a commit pushed after the landable check could land unchecked`,
+      );
+    if (!(/\bonly\b/i.test(merge) && /`landable: yes`/.test(merge)))
+      problems.push(
+        `${SPEC_SKILL}: the step that merges into the landing branch (\`gh pr merge\`) does not say it runs only when landable printed \`landable: yes\``,
+      );
+  }
+  const from = merges.length > 0 ? merges[0] : Math.max(check, 0);
+  if (!steps.some((s, i) => i >= from && NOTIFY.test(s)))
+    problems.push(
+      `${SPEC_SKILL} has no step after the merge into the landing branch that sends the owner the lines of \`npm run factory -- report NNN --notify\``,
+    );
+  const rules = text.split(/^## Steps[ \t]*$/m)[0].split(/\n[ \t]*\n|\n(?=\d+\. )/);
+  const stop = [...rules, ...steps].find((s) => /factory -- stop\b/.test(s));
+  if (stop !== undefined && !NOTIFY.test(stop))
+    problems.push(
+      `${SPEC_SKILL}: the stop rule (\`factory -- stop\`) does not send the owner the lines of \`npm run factory -- report NNN --notify\``,
+    );
   return problems;
 }
 
@@ -662,7 +751,7 @@ function buildSpecProtections(text, steps, next) {
         `${SPEC_SKILL}: the step that asks for the next task does not first run \`git fetch origin\`, so it could read a stale build branch`,
       );
   }
-  const merges = steps.filter((s) => /\bgh pr merge\b/.test(s));
+  const merges = steps.filter((s) => /\bgh pr merge\b/.test(s) && !LANDING_STEP.test(s));
   if (merges.length > 1)
     problems.push(
       `${SPEC_SKILL}: ${merges.length} steps run \`gh pr merge\`; exactly one may, so every merge is the one checked by landable`,
@@ -724,6 +813,48 @@ export function checkScheduledRetro(root) {
   return problems;
 }
 
+/**
+ * Does a workflow's `on` run on every push to `branch`? `on: push` (or a list holding it) and a `push:` with no filter run on
+ * every branch; a `branches:` list must name the branch exactly (no globs are read). A filter that can skip a push to it
+ * counts as no: `branches-ignore`, `paths` or `paths-ignore`, a negated pattern (`'!dev'`) in `branches`, and `tags` or
+ * `tags-ignore` without `branches` (GitHub then runs the workflow for tags only).
+ */
+function pushesTo(on, branch) {
+  if (on === "push" || (Array.isArray(on) && on.includes("push"))) return true;
+  if (on === null || typeof on !== "object" || !("push" in on)) return false;
+  const push = on.push ?? {};
+  if (push === null || typeof push !== "object") return false;
+  if (["branches-ignore", "paths", "paths-ignore"].some((k) => k in push)) return false;
+  if (push.branches === undefined) return !("tags" in push || "tags-ignore" in push);
+  const listed = [].concat(push.branches).map(String);
+  // A negated pattern ('!dev') can exclude a branch the list names; it is not evaluated, so it counts as no.
+  return !listed.some((b) => b.startsWith("!")) && listed.includes(branch);
+}
+
+/**
+ * The branch names (factory/branches.json, spec 092) load from this repository's own file, and CI runs on pushes to the
+ * default branch and to the landing branch, so a build that lands on the landing branch gets CI's `result` there too.
+ */
+export function checkBranches(root) {
+  let names;
+  try {
+    names = loadBranches(root);
+  } catch (e) {
+    if (e instanceof FactoryError) return [e.message];
+    throw e;
+  }
+  const ci = workflows(root).find((w) => w.rel === CI_WORKFLOW);
+  if (!ci) return [`${CI_WORKFLOW} is missing, so CI runs on neither the default nor the landing branch`];
+  if (ci.error) return []; // reported by required-checks
+  const listed = [].concat(ci.data.on?.push?.branches ?? []).join(", ") || "none";
+  return [
+    ["default", names.default],
+    ["landing", names.landing],
+  ]
+    .filter(([, name]) => !pushesTo(ci.data.on, name))
+    .map(([role, name]) => `${CI_WORKFLOW} does not run on pushes to the ${role} branch '${name}' (on.push.branches: ${listed})`);
+}
+
 export function runChecks(root) {
   return [
     ["hooks-registered", checkHooks(root)],
@@ -742,9 +873,11 @@ export function runChecks(root) {
     ["owners", checkOwners(root)],
     ["approval-workflow", checkApprovalWorkflow(root)],
     ["build-review-step", checkBuildReview(root)],
+    ["qualified-trailer", checkBuildTrailer(root)],
     ["plan-page-step", checkPlanPage(root)],
     ["build-spec-steps", checkBuildSpec(root)],
     ["scheduled-retro", checkScheduledRetro(root)],
+    ["landing-branch", checkBranches(root)],
   ];
 }
 

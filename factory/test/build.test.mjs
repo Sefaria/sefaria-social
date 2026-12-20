@@ -1,21 +1,29 @@
-// Unit and guard tests for factory/build.mjs (`factory next`, `factory stop`) and factory/lib/gh.mjs. Guards are tagged
+// Unit and guard tests for factory/build.mjs (`factory next`, `stop`, `landable`, `report`) and factory/lib/gh.mjs. Guards are tagged
 // @guard build/<rule>; the end-to-end cases through the CLI are in acceptance-091.test.mjs. No test reaches the network:
 // the `gh` runner is a fake that answers the real `gh api` arguments.
 import { describe, expect, it } from "vitest";
 import path from "node:path";
 import { cli, commit, exists, git, makeRepo, read, specFiles, write } from "./helpers.mjs";
 import {
+  NOT_CHECKED,
   RULES,
   STOP_REASONS,
   buildBranch,
   factsProblems,
   globsShare,
   landable,
+  landing,
   mergedTasks,
   nextTasks,
+  notifyLines,
+  oneLine,
+  pageAddress,
+  protectionOf,
   pullFacts,
   readStop,
+  resultOf,
   runLandable,
+  runReport,
   runStop,
   specPulls,
 } from "../build.mjs";
@@ -32,7 +40,15 @@ const task = (id, o = {}) => ({ id, title: `Task ${id}`, acs: ["AC-001"], files:
 
 describe("build: rules and names", () => {
   it("exports its rule ids and the stop reasons from one place", () => {
-    expect(RULES).toEqual(["plan-covered", "stop-blocks", "main-is-human", "landable"]);
+    expect(RULES).toEqual([
+      "plan-covered",
+      "stop-blocks",
+      "main-is-human",
+      "landable",
+      "lands-when-finished",
+      "main-needs-pull-request",
+      "promotion-ready",
+    ]);
     expect(STOP_REASONS).toBe(PRESENT_STOP_REASONS);
   });
 
@@ -234,6 +250,18 @@ describe("build: next refuses without an approval that covers a plan", () => {
     write(root, { ".factory/evidence.json": { pulls: [{}] } });
     const r = cli(root, ["next", "900", "--evidence", ".factory/evidence.json"]);
     expect([r.code, r.out.includes("pulls[0].url must be a text")]).toEqual([1, true]);
+  });
+
+  it("counts Task: 900/T-001 with Spec: 900 as merged, and not Task: 901/T-001 on a commit naming both specs", () => {
+    const root = approvedRepo({ plan_hash: `sha256:${"a".repeat(64)}` });
+    git(root, "checkout", "-q", "-b", "b/900-fixture");
+    const trailed = (message, ...t) =>
+      git(root, "commit", "-q", "--allow-empty", "-m", message, ...t.flatMap((x) => ["--trailer", x]));
+    const next = () => JSON.parse(cli(root, ["next", "900", "--evidence", ".factory/evidence.json", "--json"]).stdout);
+    trailed("another spec's task", "Spec: 900, 901", "Task: 901/T-001");
+    expect(next()).toEqual({ spec: "900", state: "next", tasks: ["T-001"], merged: [] });
+    trailed("this spec's task", "Spec: 900", "Task: 900/T-001");
+    expect(next()).toEqual({ spec: "900", state: "done", tasks: [], merged: ["T-001"] });
   });
 
   it("answers the first task when the approval covers the plan", () => {
@@ -752,6 +780,140 @@ describe("build: landable answers yes only on complete information", () => {
   });
 });
 
+const MAIN_RULE =
+  "main does not require a pull request: add a rule that requires a pull request before merging to main (a ruleset or branch protection; docs/runbooks/setup-checklist.md)";
+/** The facts of a build's pull request into dev, over `o`. */
+const landingFacts = (head, o = {}) => ({
+  number: 20,
+  base_ref: "dev",
+  head_ref: "b/900-fixture",
+  head_sha: head,
+  result: "success",
+  default_protection: { pull_request: true },
+  ...o,
+});
+const noEvidence = () => {
+  throw new FactoryError("no evidence here");
+};
+
+describe("build: a finished build lands on dev only when it is finished", () => {
+  // @guard build/lands-when-finished
+  it("answers no when the head is not a spec's build branch, without reading a report", async () => {
+    const r = await landing(landingFacts("f".repeat(40), { head_ref: "feature/x" }), { root: makeRepo(), evidence: noEvidence });
+    expect(r).toEqual({
+      landable: false,
+      refused: false,
+      kind: "landing",
+      reasons: ["the head 'feature/x' is not the build branch of a spec (b/NNN-slug)"],
+      notices: [NOT_CHECKED],
+    });
+  });
+
+  // @guard build/lands-when-finished
+  it("answers no when the head is not the build branch's tip, and when the report cannot be made", async () => {
+    const { root, head, tip } = taskPullRepo();
+    const r = await landing(landingFacts(head), { root, evidence: noEvidence });
+    expect([r.landable, r.reasons]).toEqual([
+      false,
+      [
+        `the head ${head.slice(0, 7)} is not the tip of b/900-fixture (${tip.slice(0, 7)}): the build branch is what lands, as it stands`,
+        "the build's report cannot be made, so what it would list is not known: no evidence here",
+      ],
+    ]);
+  });
+
+  // @guard build/lands-when-finished
+  it("answers no when the stop file is malformed, a stop like any other", async () => {
+    const { root, tip } = taskPullRepo();
+    write(root, { [`${DIR}/stop.json`]: "{" });
+    git(root, "checkout", "-q", "b/900-fixture");
+    const r = await landing(landingFacts(tip), { root, evidence: noEvidence });
+    expect([r.landable, r.reasons.map((x) => x.split(" (")[0])]).toEqual([false, [`stopped: ${DIR}/stop.json is malformed`]]);
+  });
+
+  // @guard build/lands-when-finished
+  it("never answers for a base that is not the landing branch, and refuses main first", async () => {
+    const caught = await landing(landingFacts("f".repeat(40), { base_ref: "b/900-fixture" }), {
+      root: makeRepo(),
+      evidence: noEvidence,
+    }).catch((e) => e);
+    const main = await landing(landingFacts("f".repeat(40), { base_ref: "main" }), {
+      root: "/nonexistent",
+      evidence: noEvidence,
+    });
+    expect([caught instanceof FactoryError, caught.message, main.refused]).toEqual([
+      true,
+      "the base 'b/900-fixture' is not the landing branch 'dev'",
+      true,
+    ]);
+  });
+
+  it("refuses more than one --review-root for a task's pull request as a usage error", () => {
+    const { root, head } = taskPullRepo();
+    write(root, { ".factory/facts.json": factsFor(head) });
+    const r = cli(root, ["landable", "--pr", "12", "--facts", ".factory/facts.json", "--review-root", ".", "--review-root", "."]);
+    expect([r.code, r.out.includes("a task's pull request is read with one --review-root")]).toEqual([2, true]);
+  });
+});
+
+describe("build: no landing while the default branch does not require a pull request", () => {
+  // @guard build/main-needs-pull-request
+  it("answers no, naming the missing rule, when default_protection is false", async () => {
+    const facts = landingFacts("f".repeat(40), { head_ref: "feature/x", default_protection: { pull_request: false } });
+    const r = await landing(facts, { root: makeRepo(), evidence: noEvidence });
+    expect(r.reasons).toEqual([MAIN_RULE, "the head 'feature/x' is not the build branch of a spec (b/NNN-slug)"]);
+  });
+
+  // @guard build/main-needs-pull-request
+  it("reads only a validated pull request rule as protected: rulesets, then classic protection", async () => {
+    const asked = async (routes) => protectionOf(ghClient({ run: fakeGh(routes).run }), "main");
+    expect([
+      await asked({ "/rules/branches/main": [{ type: "deletion" }, { type: "pull_request", parameters: {} }] }),
+      await asked({ "/rules/branches/main": [{ type: "deletion" }] }),
+      await asked({ "/rules/branches/main": {}, "/branches/main/protection": { required_pull_request_reviews: {} } }),
+      await asked({ "/branches/main/protection": { required_pull_request_reviews: null } }),
+      await asked({ "/branches/main/protection": "pull_request" }),
+      await asked({}),
+    ]).toEqual([
+      { pull_request: true },
+      { pull_request: false },
+      { pull_request: true },
+      { pull_request: false },
+      { pull_request: false },
+      { pull_request: false },
+    ]);
+  });
+
+  // @guard build/main-needs-pull-request
+  it("asks for the default branch's protection only for a pull request into the landing branch", async () => {
+    const sha = "e".repeat(40);
+    const runs = {
+      check_runs: [{ id: 1, name: "result", status: "completed", conclusion: "success", app: { slug: "github-actions" } }],
+    };
+    const routes = (base) => ({
+      "/pulls/20": { number: 20, state: "open", base: { ref: base }, head: { ref: "b/900-fixture", sha } },
+      [`/commits/${sha}/check-runs?check_name=result&per_page=100`]: runs,
+      "/rules/branches/main": [{ type: "pull_request" }],
+    });
+    const dev = await pullFacts(ghClient({ run: fakeGh(routes("dev")).run }), 20, { landing: "dev", home: "main" });
+    const task = await pullFacts(ghClient({ run: fakeGh(routes("b/900-fixture")).run }), 20, { landing: "dev", home: "main" });
+    expect([dev.default_protection, task.default_protection]).toEqual([{ pull_request: true }, undefined]);
+  });
+
+  // @guard build/main-needs-pull-request
+  it("refuses facts whose default_protection is in another shape", () => {
+    expect([
+      factsProblems(landingFacts("f".repeat(40), { default_protection: { pull_request: "yes" } })),
+      factsProblems(landingFacts("f".repeat(40), { default_protection: true })),
+      factsProblems(landingFacts("f".repeat(40), { default_protection: null })),
+    ]).toEqual([
+      ["default_protection must be { pull_request: true|false } or null"],
+      ["default_protection must be { pull_request: true|false } or null"],
+      [],
+    ]);
+  });
+});
+
 describe("build: pullFacts reads the pull request and its result check through gh", () => {
   const sha = "e".repeat(40);
   const runsPath = `/commits/${sha}/check-runs?check_name=result&per_page=100`;
@@ -853,5 +1015,113 @@ describe("build: report", () => {
   it("refuses a --pull-url that is not a GitHub pull request as a usage error", () => {
     const r = cli(approvedRepo({}), ["report", "900", "--pull-url", "https://example.com/x"]);
     expect([r.code, r.out.includes("--pull-url must be a GitHub pull request URL")]).toEqual([2, true]);
+  });
+});
+
+describe("build: report --notify, the owner's message (spec 092)", () => {
+  const NDIR = "specs/123-notify";
+  const URL_OK = "https://claude.ai/artifact/fixture";
+  /** Spec 123 with `page` as page.json (null: none), on the branch "pr" (no build branch unless `build`). */
+  function notifyRepo({ page = { url: URL_OK }, title = "Notify fixture", build = false, devAt = null } = {}) {
+    const root = makeRepo({
+      ...specFiles("123", { slug: "notify", title }),
+      ...(page === null ? {} : { [`${NDIR}/page.json`]: page }),
+    });
+    if (build) {
+      git(root, "checkout", "-q", "-b", "b/123-notify");
+      commit(root, { "app/src/hello.ts": "export const x = 1;\n" }, "build\n\nSpec: 123\nTask: 123/T-001");
+    }
+    if (devAt) git(root, "update-ref", "refs/remotes/origin/dev", devAt);
+    return root;
+  }
+
+  it("makes any text one plain line", () => {
+    expect([oneLine("a\nb\r\n\tc\u2028d\u0007"), oneLine("  x  ")]).toEqual(["a b c d", "x"]);
+  });
+
+  it("reads the page's address only when page.json is an object with an https url", () => {
+    const answers = [
+      { url: URL_OK },
+      { url: "http://claude.ai/artifact/x" },
+      { url: "https://claude.ai/a b" },
+      { url: 7 },
+      ["https://claude.ai/x"],
+      "{ nope",
+      null,
+    ].map((page) => pageAddress(notifyRepo({ page }), NDIR));
+    expect(answers).toEqual([
+      { url: URL_OK },
+      { missing: `${NDIR}/page.json has no https address in url` },
+      { missing: `${NDIR}/page.json has no https address in url` },
+      { missing: `${NDIR}/page.json has no url` },
+      { missing: `${NDIR}/page.json has no url` },
+      { missing: `${NDIR}/page.json is not valid JSON` },
+      { missing: `${NDIR}/page.json is missing` },
+    ]);
+  });
+
+  it("says there is no result page, and prints a title with a newline as one line", () => {
+    const root = notifyRepo({ page: null, title: '"Two\\nlines"' });
+    expect(notifyLines(root, "123")).toEqual([
+      "spec 123: Two lines",
+      "not landed: there is no build branch b/123-notify yet",
+      `no result page: ${NDIR}/page.json is missing`,
+    ]);
+  });
+
+  it("says where a build stands that has not landed: origin's dev missing, or the tip not on it", () => {
+    const noDev = notifyRepo({ build: true });
+    const behind = notifyRepo({ build: true, devAt: "main" });
+    const tip = git(behind, "rev-parse", "HEAD").trim().slice(0, 7);
+    expect([notifyLines(noDev, "123")[1], notifyLines(behind, "123")[1]]).toEqual([
+      "not landed: origin/dev is not in this repository (git fetch origin)",
+      `not landed: b/123-notify (${tip}) is not on origin/dev yet`,
+    ]);
+  });
+
+  it("says a stop before a landing, and a malformed stop as a stop", () => {
+    const stopped = notifyRepo({ build: true, devAt: "HEAD" });
+    write(stopped, {
+      [`${NDIR}/stop.json`]: { spec: "123", reason: "review-limit", task: "T-001", detail: "x", at: "2026-01-01T00:00:00.000Z" },
+    });
+    const malformed = notifyRepo({ build: true, devAt: "HEAD" });
+    write(malformed, { [`${NDIR}/stop.json`]: "{" });
+    expect([notifyLines(stopped, "123")[1], notifyLines(malformed, "123")[1]]).toEqual([
+      "stopped: review-limit at T-001",
+      `stopped: ${NDIR}/stop.json is malformed`,
+    ]);
+  });
+
+  it("prints the lines and exits 0, refusing --notify with another option as usage", async () => {
+    const root = notifyRepo({ build: true, devAt: "HEAD" });
+    const log = [];
+    const err = [];
+    const out = { log: (x) => log.push(x), err: (x) => err.push(x) };
+    const ok = await runReport(root, ["123", "--notify"], out);
+    const bad = await runReport(root, ["123", "--notify", "--json"], out);
+    expect([ok, log, bad, err[0].split("\n")[0]]).toEqual([
+      0,
+      [["spec 123: Notify fixture", "landed on dev", `result page: ${URL_OK}`].join("\n")],
+      2,
+      "report: --notify takes no other option (got --json)",
+    ]);
+  });
+});
+
+describe("build: resultOf reads CI's result on one commit through gh (spec 092)", () => {
+  const sha = "c".repeat(40);
+  const runsPath = `/commits/${sha}/check-runs?check_name=result&per_page=100`;
+  const cr = (status, conclusion, slug = "github-actions") => ({ id: 1, name: "result", status, conclusion, app: { slug } });
+
+  it("answers success, a failure's conclusion, null while running, and null for another app's run", async () => {
+    const answers = [];
+    for (const runs of [
+      [cr("completed", "success")],
+      [cr("completed", "success"), cr("completed", "timed_out")],
+      [cr("in_progress", null)],
+      [cr("completed", "success", "other-app")],
+    ])
+      answers.push(await resultOf(ghClient({ run: fakeGh({ [runsPath]: { check_runs: runs } }).run }), sha));
+    expect(answers).toEqual(["success", "timed_out", null, null]);
   });
 });

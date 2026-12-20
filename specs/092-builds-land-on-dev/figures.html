@@ -1,0 +1,70 @@
+<figure>
+  <svg
+    viewBox="0 0 760 250"
+    width="760"
+    height="250"
+    role="img"
+    aria-label="Task pull requests merge into the build branch, the finished build merges into dev when factory landable says yes, and a person promotes dev to main"
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    <defs>
+      <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+        <path d="M0 0 L10 4 L0 8 z" fill="currentColor"></path>
+      </marker>
+    </defs>
+    <rect x="10" y="70" width="150" height="60" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"></rect>
+    <text x="85" y="96" text-anchor="middle" font-size="14" fill="currentColor">task pull requests</text>
+    <text x="85" y="116" text-anchor="middle" font-size="12" fill="currentColor" opacity="0.7">one per task</text>
+    <rect x="220" y="70" width="150" height="60" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"></rect>
+    <text x="295" y="96" text-anchor="middle" font-size="14" fill="currentColor">build branch</text>
+    <text x="295" y="116" text-anchor="middle" font-size="12" fill="currentColor" opacity="0.7">b/NNN-slug</text>
+    <rect x="430" y="70" width="120" height="60" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"></rect>
+    <text x="490" y="96" text-anchor="middle" font-size="14" fill="currentColor">dev</text>
+    <text x="490" y="116" text-anchor="middle" font-size="12" fill="currentColor" opacity="0.7">landing branch</text>
+    <rect x="630" y="70" width="120" height="60" rx="6" fill="none" stroke="currentColor" stroke-width="2.5"></rect>
+    <text x="690" y="96" text-anchor="middle" font-size="14" fill="currentColor">main</text>
+    <text x="690" y="116" text-anchor="middle" font-size="12" fill="currentColor" opacity="0.7">default branch</text>
+    <line x1="160" y1="100" x2="218" y2="100" stroke="currentColor" stroke-width="1.5" marker-end="url(#arrow)"></line>
+    <line x1="370" y1="100" x2="428" y2="100" stroke="currentColor" stroke-width="1.5" marker-end="url(#arrow)"></line>
+    <line
+      x1="550"
+      y1="100"
+      x2="628"
+      y2="100"
+      stroke="currentColor"
+      stroke-width="1.5"
+      stroke-dasharray="6 4"
+      marker-end="url(#arrow)"
+    ></line>
+    <text x="189" y="50" text-anchor="middle" font-size="12" fill="currentColor">agent merges</text>
+    <text x="189" y="64" text-anchor="middle" font-size="12" fill="currentColor" opacity="0.7">landable: yes</text>
+    <text x="399" y="36" text-anchor="middle" font-size="12" fill="currentColor">agent merges</text>
+    <text x="399" y="50" text-anchor="middle" font-size="12" fill="currentColor" opacity="0.7">landable: yes</text>
+    <text x="399" y="64" text-anchor="middle" font-size="12" fill="currentColor" opacity="0.7">(new)</text>
+    <text x="589" y="50" text-anchor="middle" font-size="12" fill="currentColor">a person merges</text>
+    <text x="589" y="64" text-anchor="middle" font-size="12" fill="currentColor" opacity="0.7">landable refuses</text>
+    <line x1="399" y1="108" x2="399" y2="168" stroke="currentColor" stroke-width="1.5" marker-end="url(#arrow)"></line>
+    <rect
+      x="250"
+      y="170"
+      width="300"
+      height="60"
+      rx="6"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.5"
+      stroke-dasharray="3 3"
+    ></rect>
+    <text x="400" y="195" text-anchor="middle" font-size="13" fill="currentColor">
+      a no: the build stops, the stop is recorded,
+    </text>
+    <text x="400" y="214" text-anchor="middle" font-size="13" fill="currentColor">and the owner gets the message</text>
+    <text x="690" y="160" text-anchor="middle" font-size="12" fill="currentColor" opacity="0.7">factory promotion</text>
+    <text x="690" y="176" text-anchor="middle" font-size="12" fill="currentColor" opacity="0.7">reports, merges nothing</text>
+  </svg>
+  <figcaption>
+    The agent merges twice, each time only when <code>factory landable</code> says yes: a task into the build branch (spec 091)
+    and the finished build into <code>dev</code> (this spec). The step from <code>dev</code> to <code>main</code> is a person's;
+    the factory refuses to answer for it and only reports what a promotion would carry.
+  </figcaption>
+</figure>

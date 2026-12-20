@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://sefaria.org/schemas/social/branches.schema.json",
+  "title": "factory/branches.json",
+  "description": "The two branch names the factory works with (spec 092): the default branch, which only a person merges to, and the landing branch, which finished builds merge into. The two must differ (checked by factory/lib/branches.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["default", "landing"],
+  "properties": {
+    "$comment": {
+      "type": "string"
+    },
+    "default": {
+      "$ref": "#/definitions/branch"
+    },
+    "landing": {
+      "$ref": "#/definitions/branch"
+    }
+  },
+  "definitions": {
+    "branch": {
+      "description": "A branch name git accepts (git check-ref-format --branch) as GitHub shows it: no 'origin/' or 'refs/' prefix, not HEAD; no spaces, '..' or '//'; no part that starts with '.' or ends with '.lock'; not ending in '/' or '.'.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^(?!origin/)(?!refs/)(?!HEAD$)(?!.*\\.\\.)(?!.*//)(?!.*/\\.)(?!.*\\.lock(?:/|$))(?!.*[/.]$)[A-Za-z0-9][A-Za-z0-9._/-]*$"
+    }
+  }
+}

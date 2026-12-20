@@ -18,7 +18,8 @@ The commands are `npm run factory -- <command>`; `npm run factory -- help` lists
    `spec-gate` refuses it.
 5. **Build** (`/build-task NNN/T-xxx`): one task, one session, one PR, test first. The skill writes `.factory/active.json`;
    the `guard-paths` hook then allows edits only inside that task's file globs. Commits carry trailers:
-   `--trailer "Spec: NNN" --trailer "Task: T-xxx"`.
+   `--trailer "Spec: NNN" --trailer "Task: NNN/T-xxx"` (the task with its spec number, so a pull request that names
+   several specs is judged task by task; doctor's `qualified-trailer` checks the build skill says so).
 6. **Verify** (`/verify`): commands and real output in the PR body, ending in `VERDICT: PASS`.
 7. **Independent review** (`npm run factory -- review run --base origin/<base>`): the builder's last act before the PR. The
    local Codex CLI, a different model from the builder, reads the diff under the base's `REVIEW.md` with writes denied; its
@@ -27,30 +28,40 @@ The commands are `npm run factory -- <command>`; `npm run factory -- help` lists
    of an older commit. A blocking and unanswered, stale or not-run review means the PR is opened as a draft that says so.
    `factory doctor` fails if the build-task skill loses this step (`build-review-step`). Details: `factory/README.md`.
 8. **CI**, then the merge. A task's PR targets the spec's build branch `b/NNN-slug` and is merged there by the orchestrating
-   session (step 9) only when `factory landable` says yes. Only a person merges to main.
+   session (step 9) only when `factory landable` says yes. A spec PR and a finished build's PR target `dev`. Only a person
+   merges to main.
 9. **The whole build** (`/build-spec NNN`): after the one approval, one session works the spec to the end. It asks
    `npm run factory -- next NNN` for the task to build after `git fetch origin` (it reads `origin/b/NNN-slug`, and refuses
    a stale local build branch), starts one builder per task (step 5, unchanged, on a branch cut from the build branch),
    checks the builder's report against the repository, waits for CI's `result`, asks `npm run factory -- landable --pr
 <n>` and, only on `landable: yes`, merges into the build branch with `gh pr merge <n> --merge --match-head-commit
 <head_sha>` (the head landable printed), and repeats. A stop is committed and pushed on the build branch, so every
-   later session sees it. At `done` it opens one
-   PR from the build branch to main, runs `npm run factory -- report NNN --json` and renders the result page with
-   `npm run factory -- present NNN --result --report <file>`, publishes it and tells the owner. A person reviews the result
-   page and merges that PR. `factory doctor` fails if the skill loses a step, a stop or a protection: the fetch, the pinned
-   merge, a "never merge into the default branch" rule (`build-spec-steps`).
+   later session sees it. At `done` it opens one PR from the build branch into the landing branch (`dev`, named in
+   `factory/branches.json`), runs `npm run factory -- report NNN --json` and renders the result page with
+   `npm run factory -- present NNN --result --report <file>` and publishes it. Then it waits for `result`, asks
+   `npm run factory -- landable --pr <n>` again (for a landing: every task merged, no stop, `result` green, nothing blocking
+   in the report, main requires a pull request) and, only on `landable: yes`, merges into `dev` pinned to the head it
+   checked. It ends by sending the owner the lines of `npm run factory -- report NNN --notify` (printing them when the
+   session has no notification tool); a stop does the same. Before its first builder it merges main into `dev` when `dev`
+   does not contain main's head (after a promotion). If `dev` does not exist, it pushes the build branch, tells the owner
+   and opens no PR. `factory doctor` fails if the skill loses a step, a stop or a protection: the fetch, the pinned
+   merges, the landing check after the result page, the message to the owner at a landing and at a stop, a "never merge
+   into the default branch" rule (`build-spec-steps`).
+10. **Promotion**: a person promotes `dev` to main. `npm run factory -- promotion` is the report: the specs and tasks on
+    `dev` that main lacks, whether `result` passed on `dev`'s head, and whether `dev` contains main's head (exit 1 when
+    either does not hold). The person opens the PR from `dev` to main and merges it; no agent does.
 
 ### End to end, and where a person acts
 
 Shape the spec (`/shape-spec`), plan it and publish its page (`/plan-spec`), and the owner approves once, with
 `approve spec NNN` on the page's pull request; that approval covers the spec, the plan and the tasks. Then `/build-spec NNN`
-runs without anyone until the PR to main is open, or until it stops. It stops, and records why with
+runs without anyone until the build is merged into `dev` and the owner is told, or until it stops. It stops, and records why with
 `npm run factory -- stop NNN --reason <id> --task T-xxx --detail <text>`, for four reasons only: `review-limit` (the review
 still blocks after three rounds), `ci-red` (CI's `result` is red after two fixes), `file-outside-task` (a task needs a file
 outside its list) and `spec-change` (the spec would have to change). The stop is `specs/NNN-slug/stop.json` on the build
 branch; `next` prints it instead of a task and the result page shows it first. A person clears it by deleting the file (or
 by telling a session to), after fixing the cause. A reviewer that cannot run at all is not a pass and not a stop: the
-session pauses and says why. The planning session may poll `npm run factory -- next NNN` for up to 24 hours after
+session pauses and says why. Later a person promotes `dev` to main (step 10). The planning session may poll `npm run factory -- next NNN` for up to 24 hours after
 publishing the page and start the build when it stops refusing; any later session starts it by name.
 
 A change to an agreed spec is its own PR: edit, human review, re-approve, recompile. Because approval is by hash, any edit to
@@ -74,17 +85,18 @@ record's commit) and still exits 0. A record without `plan_hash` (approved befor
 
 Failures and their fixes (the gate prints the same text):
 
-| Gate says                                                                  | Fix                                                                                                                                        |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `no 'Spec:' trailer on any commit in this PR`                              | build from a work order (`/build-task`), or `git commit --amend --trailer 'Spec: NNN' --trailer 'Task: T-001'`; no spec yet: `/shape-spec` |
-| `no 'Task:' trailer`                                                       | add `Task: T-xxx` (or `Task: NNN/T-xxx` when several specs are named)                                                                      |
-| `spec NNN does not exist`                                                  | shape it                                                                                                                                   |
-| `spec NNN has no work order` / `workorder.json is stale`                   | `npm run factory -- compile NNN` (after a spec, feature or tasks change)                                                                   |
-| `spec NNN not approved`                                                    | a human code owner reviews and runs `approve NNN --by <email>`, then `compile NNN`; commit both files                                      |
-| `spec NNN is approved but … is still a draft`                              | `npm run factory -- compile NNN` (without `--draft`)                                                                                       |
-| `N changed file(s) are outside the named task(s)`                          | move them to their own PR, or add them to the task's `files` (a planning change) and recompile                                             |
-| `this PR changes the agreed spec NNN … and product code together`          | split: spec change first, in its own PR                                                                                                    |
-| `task(s) complete AREA-NNN but docs/features/features.json is not updated` | set the entry `built`, list its tagged tests, add a `docs/features/CHANGELOG.md` line                                                      |
+| Gate says                                                                  | Fix                                                                                                                                            |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no 'Spec:' trailer on any commit in this PR`                              | build from a work order (`/build-task`), or `git commit --amend --trailer 'Spec: NNN' --trailer 'Task: NNN/T-001'`; no spec yet: `/shape-spec` |
+| `no 'Task:' trailer`                                                       | add `Task: NNN/T-xxx` (a bare `Task: T-xxx` is still read when one spec is named)                                                              |
+| `Task: T-xxx is ambiguous (several named specs have it)`                   | write it with its spec, as the fix names: `Task: 123/T-001`                                                                                    |
+| `spec NNN does not exist`                                                  | shape it                                                                                                                                       |
+| `spec NNN has no work order` / `workorder.json is stale`                   | `npm run factory -- compile NNN` (after a spec, feature or tasks change)                                                                       |
+| `spec NNN not approved`                                                    | a human code owner reviews and runs `approve NNN --by <email>`, then `compile NNN`; commit both files                                          |
+| `spec NNN is approved but … is still a draft`                              | `npm run factory -- compile NNN` (without `--draft`)                                                                                           |
+| `N changed file(s) are outside the named task(s)`                          | move them to their own PR, or add them to the task's `files` (a planning change) and recompile                                                 |
+| `this PR changes the agreed spec NNN … and product code together`          | split: spec change first, in its own PR                                                                                                        |
+| `task(s) complete AREA-NNN but docs/features/features.json is not updated` | set the entry `built`, list its tagged tests, add a `docs/features/CHANGELOG.md` line                                                          |
 
 A new spec may arrive in the same PR as its first build (the owner reviews spec and code together); the gate then needs
 the approval recorded in that PR. Changing a spec that was already agreed on the base is what must be split.

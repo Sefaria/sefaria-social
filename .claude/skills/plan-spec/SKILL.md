@@ -27,7 +27,8 @@ argument-hint: "NNN"
 4. Compile: `npm run factory -- compile NNN` if the spec is approved, else `npm run factory -- compile NNN --draft`.
    Fix every problem it prints. A draft work order lets you build locally; CI's spec-gate refuses it until a human approves.
 5. Commit `plan.md`, `tasks.yaml`, `figures.html` if any, `workorder.json` and the atlas change `compile` made.
-6. Render the page: `npm run factory -- present NNN`, with `--pull-url <url>` when the spec's pull request exists. If it
+6. Render the page: `npm run factory -- present NNN`, with `--pull-url <url>` when the spec's pull request exists (it
+   targets the landing branch, `landing` in `factory/branches.json`, today `dev`; never main). If it
    refuses, fix what it names in `plan.md`, `tasks.yaml` or `figures.html`, never by editing the spec, and commit the fix.
 7. Publish the rendered file `.factory/pages/NNN/index.html` as a private artifact with the session's artifact publishing
    tool. If the session has none, say so, skip step 8, and tell the owner the page was not published.

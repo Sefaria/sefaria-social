@@ -23,5 +23,6 @@ argument-hint: "[NNN-slug] [brief]"
    (prefixes FEED, ROOM, SHIUR, SESS, IDENT, HOST, API, OPS; ids are never reused). `risk: high` for auth, tokens,
    deletion, migrations, the contract, CI, hooks or the factory.
 4. Write `specs/NNN-slug/acceptance.feature` from `references/feature-template.md`.
-5. Check it compiles structurally once tasks exist (plan-spec does that). Open the PR with the title `spec(NNN): <title>`
+5. Check it compiles structurally once tasks exist (plan-spec does that). Open the PR into the landing branch (`landing` in
+   `factory/branches.json`, today `dev`; never main) with the title `spec(NNN): <title>`
    and say in the body: "Needs a human code owner's review and `npm run factory -- approve NNN --by <email>`."
