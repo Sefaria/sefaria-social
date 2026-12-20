@@ -9,7 +9,10 @@ The commands are `npm run factory -- <command>`; `npm run factory -- help` lists
 2. **Agreement**: a human code owner reviews the spec PR (CODEOWNERS covers `specs/**`) and, after approving, runs in their own
    terminal `npm run factory -- approve NNN --by <their email>`. This writes `specs/approvals.json` with the content hash of
    `spec.md` + `acceptance.feature`. The command refuses bot/agent emails and refuses to run inside an agent session or CI.
-3. **Plan** (`/plan-spec NNN`): `plan.md` + `tasks.yaml`.
+3. **Plan** (`/plan-spec NNN`): `plan.md` + `tasks.yaml`, compiled (step 4). The planning session ends with the plan
+   page the owner approves from: `npm run factory -- present NNN` renders it from the spec's files (the planner adds only
+   an optional `figures.html` drawing), the session publishes it as a private artifact and records its address in
+   `specs/NNN-slug/page.json`. `factory doctor` fails if the plan-spec skill loses these steps (`plan-page-step`).
 4. **Compile**: `npm run factory -- compile NNN` writes `workorder.json` (and creates `planned` atlas entries). Before approval,
    `compile NNN --draft` writes a work order marked `"approved": false`: agents may build from it locally, but CI's
    `spec-gate` refuses it.
@@ -17,10 +20,46 @@ The commands are `npm run factory -- <command>`; `npm run factory -- help` lists
    the `guard-paths` hook then allows edits only inside that task's file globs. Commits carry trailers:
    `--trailer "Spec: NNN" --trailer "Task: T-xxx"`.
 6. **Verify** (`/verify`): commands and real output in the PR body, ending in `VERDICT: PASS`.
-7. **CI**, then a human approves the merge.
+7. **Independent review** (`npm run factory -- review run --base origin/<base>`): the builder's last act before the PR. The
+   local Codex CLI, a different model from the builder, reads the diff under the base's `REVIEW.md` with writes denied; its
+   evidence block goes in the PR body. A CRITICAL or HIGH finding is blocking: the builder fixes it and reviews again (at
+   most three blocking reviews in a row) or answers it in the PR body. `review check` right before the PR catches a review
+   of an older commit. A blocking and unanswered, stale or not-run review means the PR is opened as a draft that says so.
+   `factory doctor` fails if the build-task skill loses this step (`build-review-step`). Details: `factory/README.md`.
+8. **CI**, then the merge. A task's PR targets the spec's build branch `b/NNN-slug` and is merged there by the orchestrating
+   session (step 9) only when `factory landable` says yes. Only a person merges to main.
+9. **The whole build** (`/build-spec NNN`): after the one approval, one session works the spec to the end. It asks
+   `npm run factory -- next NNN` for the task to build after `git fetch origin` (it reads `origin/b/NNN-slug`, and refuses
+   a stale local build branch), starts one builder per task (step 5, unchanged, on a branch cut from the build branch),
+   checks the builder's report against the repository, waits for CI's `result`, asks `npm run factory -- landable --pr
+<n>` and, only on `landable: yes`, merges into the build branch with `gh pr merge <n> --merge --match-head-commit
+<head_sha>` (the head landable printed), and repeats. A stop is committed and pushed on the build branch, so every
+   later session sees it. At `done` it opens one
+   PR from the build branch to main, runs `npm run factory -- report NNN --json` and renders the result page with
+   `npm run factory -- present NNN --result --report <file>`, publishes it and tells the owner. A person reviews the result
+   page and merges that PR. `factory doctor` fails if the skill loses a step, a stop or a protection: the fetch, the pinned
+   merge, a "never merge into the default branch" rule (`build-spec-steps`).
+
+### End to end, and where a person acts
+
+Shape the spec (`/shape-spec`), plan it and publish its page (`/plan-spec`), and the owner approves once, with
+`approve spec NNN` on the page's pull request; that approval covers the spec, the plan and the tasks. Then `/build-spec NNN`
+runs without anyone until the PR to main is open, or until it stops. It stops, and records why with
+`npm run factory -- stop NNN --reason <id> --task T-xxx --detail <text>`, for four reasons only: `review-limit` (the review
+still blocks after three rounds), `ci-red` (CI's `result` is red after two fixes), `file-outside-task` (a task needs a file
+outside its list) and `spec-change` (the spec would have to change). The stop is `specs/NNN-slug/stop.json` on the build
+branch; `next` prints it instead of a task and the result page shows it first. A person clears it by deleting the file (or
+by telling a session to), after fixing the cause. A reviewer that cannot run at all is not a pass and not a stop: the
+session pauses and says why. The planning session may poll `npm run factory -- next NNN` for up to 24 hours after
+publishing the page and start the build when it stops refusing; any later session starts it by name.
 
 A change to an agreed spec is its own PR: edit, human review, re-approve, recompile. Because approval is by hash, any edit to
 `spec.md` or `acceptance.feature` makes the approval and the work order stop matching.
+
+One approval covers the plan too: an owner's `approve spec NNN` on a pull request that holds `plan.md` and `tasks.yaml`
+is recorded with a `plan_hash` of both, next to the spec's hash. A later change to the plan or the tasks is reported, not
+refused: `approval check NNN --evidence <file>` names each plan file that differs from the approved one (read at the
+record's commit) and still exits 0. A record without `plan_hash` (approved before the plan existed) says so.
 
 ## What the gate says, and what to do
 
@@ -96,4 +135,5 @@ The hooks guard the file tools, not shell commands; CI's `spec-gate` is the back
 `npm run factory -- doctor` checks: hooks registered ⇔ present; every guard rule has a negative test tagged `@guard <id>` and
 those tests pass; required checks exist as jobs; every CI job is aggregated by `result`; skill and agent frontmatter, and no
 `$` followed by a digit in a `SKILL.md`; protected paths have a code owner; `CLAUDE.md` ≤ 150 lines; relative doc links
-resolve; the pinned contract matches its recorded hash (from P1). CI runs it with `--skip-tests` right after the factory tests.
+resolve; the pinned contract matches its recorded hash (from P1); the build-task skill keeps its review step and the
+plan-spec skill its closing steps (render, publish, `page.json`). CI runs it with `--skip-tests` right after the factory tests.

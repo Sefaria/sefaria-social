@@ -5,8 +5,8 @@ import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { git, makeRepo } from "./helpers.mjs";
-import { buildLine, lineProblems, linesFromJobs, publishFile, pushLines, readMetrics } from "../metrics.mjs";
+import { git, makeRepo, REPO } from "./helpers.mjs";
+import { buildLine, lineProblems, linesFromJobs, publishFile, pushLines, readMetrics, runMetrics } from "../metrics.mjs";
 
 const ENV = {
   GITHUB_REPOSITORY: "Sefaria/sefaria-social",
@@ -26,6 +26,19 @@ function cloneWithRemote() {
   git(work, "remote", "add", "origin", bare);
   git(work, "push", "-q", "origin", "main");
   return { work, bare };
+}
+
+/** A `git` that sleeps before (or after) the real git for one named command; see fixtures/slow-git.mjs. */
+function slowGit({ cmd, ms, times = 99, when = "before" }) {
+  const dir = mkdtempSync(path.join(tmpdir(), "slow-git-"));
+  const bin = path.join(dir, "git");
+  const fixture = path.join(REPO, "factory/test/fixtures/slow-git.mjs");
+  writeFileSync(
+    bin,
+    `#!/bin/sh\nexec "${process.execPath}" "${fixture}" "${path.join(dir, "count")}" ${cmd} ${ms} ${times} ${when} "$@"\n`,
+  );
+  chmodSync(bin, 0o755);
+  return bin;
 }
 
 const show = (bare, ref) => execFileSync("git", ["--git-dir", bare, "show", ref], { encoding: "utf8" });
@@ -125,6 +138,95 @@ describe("metrics", () => {
     const r = pushLines(work, [buildLine({ job: "a", result: "success" }, ENV, NOW)], { attempts: 3 });
     expect(r).toMatchObject({ ok: true, attempt: 2 });
     expect(JSON.parse(show(bare, "factory-data:metrics/2026-11.jsonl")).job).toBe("a");
+  });
+
+  // @guard metrics/time-limit
+  it("never takes a remote that does not answer for a remote without the branch", () => {
+    const { work, bare } = cloneWithRemote();
+    pushLines(work, [buildLine({ job: "a", result: "success" }, ENV, NOW)], { attempts: 1 });
+    const before = execFileSync("git", ["--git-dir", bare, "rev-parse", "factory-data"], { encoding: "utf8" });
+    const r = pushLines(work, [buildLine({ job: "b", result: "success" }, ENV, NOW)], {
+      attempts: 1,
+      gitBin: slowGit({ cmd: "ls-remote", ms: 20_000 }),
+      limits: { lsRemote: 300 },
+    });
+    expect(r).toMatchObject({ ok: false, timedOut: true });
+    // The branch is where it was: no orphan branch was pushed over it.
+    expect(execFileSync("git", ["--git-dir", bare, "rev-parse", "factory-data"], { encoding: "utf8" })).toBe(before);
+  });
+
+  // @guard metrics/time-limit
+  it("counts local commands against the write's total too", () => {
+    const { work, bare } = cloneWithRemote();
+    pushLines(work, [buildLine({ job: "a", result: "success" }, ENV, NOW)], { attempts: 1 });
+    const started = Date.now();
+    const r = pushLines(work, [buildLine({ job: "b", result: "success" }, ENV, NOW)], {
+      attempts: 1,
+      gitBin: slowGit({ cmd: "commit", ms: 20_000 }),
+      limits: { total: 1500 },
+    });
+    expect(r).toMatchObject({ ok: false, timedOut: true });
+    expect(r.error).toContain("timed out: git commit gave no answer in");
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(show(bare, "factory-data:metrics/2026-11.jsonl").trim().split("\n").length).toBe(1);
+  });
+
+  it("does not write a line twice when the push landed but the answer never came", () => {
+    const { work, bare } = cloneWithRemote();
+    const r = pushLines(work, [buildLine({ job: "a", result: "success" }, ENV, NOW)], {
+      attempts: 3,
+      gitBin: slowGit({ cmd: "push", ms: 20_000, times: 1, when: "after" }),
+      limits: { push: 2500 },
+    });
+    expect(r).toMatchObject({ ok: true, attempt: 2, unchanged: true });
+    expect(show(bare, "factory-data:metrics/2026-11.jsonl").trim().split("\n").length).toBe(1);
+  });
+
+  it("keeps a failure that is not a timeout as it was: retried, and reported without the timeout flag", () => {
+    const { work, bare } = cloneWithRemote();
+    const hook = path.join(bare, "hooks", "pre-receive");
+    writeFileSync(hook, '#!/bin/sh\necho "busy" >&2\nexit 1\n');
+    chmodSync(hook, 0o755);
+    const r = pushLines(work, [buildLine({ job: "a", result: "success" }, ENV, NOW)], { attempts: 2 });
+    expect(r.ok).toBe(false);
+    expect(r.timedOut).toBe(false);
+    expect(r.error).toContain("busy");
+  });
+
+  // @guard metrics/no-double-write
+  it("skips only a line the branch already holds: a re-run of the same job is a different line and lands", () => {
+    const { work, bare } = cloneWithRemote();
+    const first = buildLine({ job: "unit", result: "failure" }, ENV, NOW);
+    const rerun = buildLine({ job: "unit", result: "success" }, { ...ENV, GITHUB_RUN_ATTEMPT: "2" }, NOW);
+    pushLines(work, [first], { attempts: 1 });
+    const r = pushLines(work, [first, rerun], { attempts: 1 });
+    expect(r).toMatchObject({ ok: true, created: false });
+    expect(r.unchanged).toBe(undefined);
+    expect(
+      show(bare, "factory-data:metrics/2026-11.jsonl")
+        .trim()
+        .split("\n")
+        .map((l) => [JSON.parse(l).run_attempt, JSON.parse(l).result]),
+    ).toEqual([
+      [1, "failure"],
+      [2, "success"],
+    ]);
+  });
+
+  it("says so when a publish changes nothing, and exits 0", async () => {
+    const { work } = cloneWithRemote();
+    const f = path.join(mkdtempSync(path.join(tmpdir(), "m-")), "r.md");
+    writeFileSync(f, "# r\n");
+    const run = async (args) => {
+      const said = [];
+      const code = await runMetrics(work, args, { log: (s) => said.push(s), err: (s) => said.push(`ERR ${s}`) }, ENV);
+      return { code, said };
+    };
+    await run(["publish", "--file", f, "--to", "retros/2026-W48.md"]);
+    expect(await run(["publish", "--file", f, "--to", "retros/2026-W48.md"])).toEqual({
+      code: 0,
+      said: ["metrics: retros/2026-W48.md is already on factory-data with this content, nothing to write"],
+    });
   });
 
   // @guard metrics/append-only

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// The factory CLI: `npm run factory -- <command>`. Commands: compile, approve, approval, gate, doctor, prove-red, atlas, atlas:build,
+// The factory CLI: `npm run factory -- <command>`. Commands: compile, approve, approval, gate, doctor, prove-red, atlas, atlas:build, present, next, stop,
+// landable, report,
 // and the agent-lane commands (F2): preflight, metrics, surfaces, qa-recount, collection, flake, quarantine, retro,
-// quality-score, holdout.
+// quality-score, holdout, review.
 // Each prints what failed, why, and the command that fixes it; exit code 0 = pass, 1 = fail, 2 = usage error.
 import { FactoryError, findRoot } from "./lib/repo.mjs";
 
@@ -17,6 +18,20 @@ const USAGE = `usage: npm run factory -- <command> [args]   (global: --root <dir
   prove-red --base <ref>       new/changed @ac tests must fail on the merge base, on an assertion
   atlas [--base <ref>]         feature atlas checks (tags, names, built => tested; with --base: PR checks)
   atlas:build [--out <file>]   render docs/features/features.json to one HTML page
+  present NNN [--out <file>]   render the spec's plan page from its files (default .factory/pages/NNN/index.html)
+       [--evidence <file>] [--pull-url <url>]   the approval band: approved by whom, or the button to approve
+       [--result --report <file>]   the result band instead, from the build report (factory report NNN --json)
+  next NNN [--evidence <file>] [--branch <ref>] [--json]   the task(s) to build next on the build branch, done, the stop
+                               that blocks the build, or a refusal without an approval that covers the plan
+  stop NNN --reason <id> --task T-xxx --detail <text>   record why the build stopped (specs/NNN-slug/stop.json); reasons:
+                               review-limit, ci-red, file-outside-task, spec-change; a person clears it by deleting the file
+  landable --pr <n> [--facts <file>] [--review-root <dir>] [--json]   may this task pull request merge into its build
+                               branch? yes only for an open pull request into the build branch (origin's), CI's result
+                               passed and the review passed on the head from the build branch; prints the head_sha to pin
+                               the merge to; a pull request into main is refused: a human merges to main. Merges nothing
+  report NNN [--json] [--evidence <file>] [--branch <ref>] [--pull-url <url>] [--review-root <dir>]…   each task's
+                               state and the differences from the approved plan (exit 1 when there are any, or a stop),
+                               from the build branch's tip checked out; --review-root may be given more than once
 
   preflight <lane>             agent lanes: run or skip with a notice (review|qa|security|retro|holdout)
   metrics record|from-run …    append JSON lines to the factory-data branch (or --local <file>, --dry-run)
@@ -26,8 +41,12 @@ const USAGE = `usage: npm run factory -- <command> [args]   (global: --root <dir
   flake <run.json> <run.json> … tests with mixed results across runs
   quarantine [--report <f>]    validate factory/quarantine.yaml; judge a report with quarantined tests not gating
   retro --metrics <dir> …      the weekly retro's numbers (docs/retros/ format)
+  retro pending               the oldest week whose published retro has no narrative (--ref, --retros, --out <dir>)
+  retro publish <file>         publish a finished retro; refused if anything but Narrative and Action items changed
   quality-score [--check]      generate docs/QUALITY_SCORE.md (or check it is current)
-  holdout validate|score|issues …  holdout scenario format, satisfaction score, redacted issue bodies`;
+  holdout validate|score|issues …  holdout scenario format, satisfaction score, redacted issue bodies
+  review run --base <ref>      the builder's last act: Codex reviews base..HEAD under the base's REVIEW.md (--out <file>)
+  review check                 is the latest review of this task a review of HEAD? (stale, blocking and not run exit 1)`;
 
 const COMMANDS = {
   compile: async () => (await import("./compile.mjs")).runCompile,
@@ -38,6 +57,11 @@ const COMMANDS = {
   "prove-red": async () => (await import("./prove-red.mjs")).runProveRed,
   atlas: async () => (await import("./atlas.mjs")).runAtlas,
   "atlas:build": async () => (await import("./atlas-build.mjs")).runAtlasBuild,
+  present: async () => (await import("./present.mjs")).runPresent,
+  next: async () => (await import("./build.mjs")).runNext,
+  stop: async () => (await import("./build.mjs")).runStop,
+  landable: async () => (await import("./build.mjs")).runLandable,
+  report: async () => (await import("./build.mjs")).runReport,
   preflight: async () => (await import("./preflight.mjs")).runPreflight,
   metrics: async () => (await import("./metrics.mjs")).runMetrics,
   surfaces: async () => (await import("./surfaces.mjs")).runSurfaces,
@@ -48,6 +72,7 @@ const COMMANDS = {
   retro: async () => (await import("./retro.mjs")).runRetro,
   "quality-score": async () => (await import("./quality-score.mjs")).runQualityScore,
   holdout: async () => (await import("./holdout.mjs")).runHoldout,
+  review: async () => (await import("./review.mjs")).runReview,
 };
 
 const out = { log: (s) => console.log(s), err: (s) => console.error(s) };

@@ -57,6 +57,12 @@ Every agent job skips with a notice until its inputs exist; nothing here blocks 
       variables `ANTHROPIC_FEDERATION_RULE_ID` and `ANTHROPIC_ORGANIZATION_ID` for OIDC workload identity federation (review, QA,
       retro, holdout; the security review accepts only the API key). Federation setup: register the GitHub issuer, a service
       account and a rule matching `repo:Sefaria/sefaria-social:` in the Claude Console. Added by F2.
+- [ ] **Scheduled retro on the owner's Claude** (spec 088; only while Actions has no Anthropic credential: delete the task the day
+      one is added, the two writers must not both run). In the Claude app, create a scheduled task: weekly, Mondays after 07:00 UTC, working folder a checkout of this
+      repository on a machine that is on at that hour, prompt exactly
+      `Read factory/prompts/scheduled-retro.md and do what it says.` The account needs push access to `factory-data` and a
+      signed-in `gh`. First run: check that `retros/<week>.md` on `factory-data` gained a narrative. Details:
+      `docs/runbooks/agent-lanes.md` (Retro). Added by spec 088.
 - [ ] **Model variables** (optional; default `claude-opus-5-5` everywhere): `REVIEWER_MODEL` (decision D7, keep Opus-class),
       `QA_MODEL`, `SECURITY_REVIEW_MODEL`, `RETRO_MODEL`, `HOLDOUT_MODEL`. Added by F2.
 - [ ] **Workflow token may write**: Settings → Actions → General → Workflow permissions must allow `contents: write` when a
@@ -278,3 +284,9 @@ These are proposals by the F2 worker for a human to rewrite and own. Once real, 
       spec. In the repository's Actions settings, workflow permissions must let a job that asks for it write to pull requests
       and re-run workflow runs (`spec-approval.yml` asks for `pull-requests: write` and `actions: write`). Then try it once:
       comment `approve spec NNN` on a spec's pull request and check that `github-actions[bot]` replies "Recorded: …".
+- [ ] **Only a person merges to `main`** (spec 091): protect the default branch so that every change needs a pull request and
+      only a person can merge it (a ruleset on `main` requiring a pull request, with bypass for no app or bot, and the
+      orchestrating session's credentials not allowed to merge there). This is the real guarantee that an agent never
+      merges to main; `factory landable` refusing a pull request into `main` is only the agent's own check. Agents merge task
+      pull requests into a spec's build branch `b/NNN-slug`, which this rule must leave open to them, and never with
+      `gh pr merge --admin`: give the orchestrating session's credentials no bypass of any ruleset.

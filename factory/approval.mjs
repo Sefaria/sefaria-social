@@ -3,7 +3,10 @@
 // into a record bound to the spec's content hash; the recording workflow posts the record as a comment by its own account.
 // `approval check` reads the comments and reviews of the candidate pull requests (the "evidence") and decides.
 // Nothing here talks to GitHub: the evidence and the signal are JSON files, so every rule is tested in fixture repositories.
-import { FactoryError, git, mergeBase, readAtRef, readJson, resolveRef, tryGit } from "./lib/repo.mjs";
+// Spec 091: a record made at a head that holds the spec's plan.md and tasks.yaml also carries `plan_hash`, so one approval
+// covers the plan. A later change to the plan is reported (`planDrift`), never a reason to refuse: only `hash` decides.
+import { createHash } from "node:crypto";
+import { FactoryError, git, mergeBase, readAtRef, readJson, readText, resolveRef, tryGit } from "./lib/repo.mjs";
 import { contentHash, loadSpec, normalizeId } from "./lib/spec.mjs";
 
 /** Rule ids; each has a negative test tagged `@guard approval/<id>` (doctor checks). */
@@ -19,6 +22,7 @@ export const RULES = [
   "record-author",
   "record-source",
   "content-hash",
+  "plan-hash",
 ];
 
 export const OWNERS_FILE = "factory/owners.json";
@@ -28,6 +32,12 @@ export const RECORDER = { login: "github-actions[bot]", type: "Bot" };
 const PHRASE = /^approve spec (\d{3})$/i;
 const MARKER = /<!--\s*factory:spec-approval\s+(\{[^\n]*?\})\s*-->/g;
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const SHA256 = /^sha256:[0-9a-f]{64}$/;
+const HEX_COMMIT = /^[0-9a-f]{7,40}$/;
+/** GitHub's comment time: fixed width, so two of them compare as strings in time order. */
+const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+/** The files a plan hash covers, in the order they are hashed. */
+export const PLAN_FILES = ["plan.md", "tasks.yaml"];
 
 /** The spec id an approval comment names, or null: the whole comment is `approve spec NNN`, nothing else. */
 export function phraseSpec(body) {
@@ -110,6 +120,56 @@ export function specHashAt(root, ref, id) {
   return { dir: found.dir, hash: contentHash(spec, feature) };
 }
 
+/**
+ * The hash of a spec's plan and tasks: sha256 over, for plan.md then tasks.yaml, `<name>\0<byte length>\0<bytes>`, each text
+ * with CRLF read as LF. The length prefix keeps the two files apart, so text moved from one to the other changes the hash.
+ */
+export function planHash(planText, tasksText) {
+  const h = createHash("sha256");
+  for (const [name, text] of [
+    [PLAN_FILES[0], planText],
+    [PLAN_FILES[1], tasksText],
+  ]) {
+    const body = Buffer.from(String(text).replace(/\r\n/g, "\n"), "utf8");
+    h.update(`${name}\0${body.length}\0`).update(body);
+  }
+  return `sha256:${h.digest("hex")}`;
+}
+
+/** The plan hash of the spec folder `dir` at a git ref, or null when plan.md or tasks.yaml is missing there. */
+export function planHashAt(root, ref, dir) {
+  const [plan, tasks] = PLAN_FILES.map((f) => readAtRef(root, ref, `${dir}/${f}`));
+  return plan === null || tasks === null ? null : planHash(plan, tasks);
+}
+
+/**
+ * How the plan and tasks in the working tree differ from the ones the approval covered, read at the record's commit.
+ * Returns { known: true, changed: [repo-relative paths] } (a file missing now, or at the commit, counts as changed), or
+ * { known: false, reason } when the approved plan cannot be read: no plan_hash, a commit that is not a hex commit or not in
+ * this repository, or a plan at that commit that is not the one the record hashed.
+ * @param {string} root @param {{ commit?: string, plan_hash?: string|null }} record @param {string} dir the spec folder
+ */
+export function planDrift(root, record, dir) {
+  if (typeof record?.plan_hash !== "string" || !SHA256.test(record.plan_hash))
+    return { known: false, reason: "the approval record has no plan_hash" };
+  const commit = record.commit;
+  if (typeof commit !== "string" || !HEX_COMMIT.test(commit))
+    return { known: false, reason: "the approval record's commit is not a hex commit" };
+  if (tryGit(root, ["cat-file", "-e", `${commit}^{commit}`]) === null)
+    return { known: false, reason: `commit ${commit.slice(0, 7)} is not in this repository (fetch it to compare the plan)` };
+  if (planHashAt(root, commit, dir) !== record.plan_hash)
+    return {
+      known: false,
+      reason: `the plan and tasks at commit ${commit.slice(0, 7)} do not match the record's plan_hash`,
+    };
+  const lf = (t) => (t === null ? null : t.replace(/\r\n/g, "\n"));
+  const changed = PLAN_FILES.map((f) => `${dir}/${f}`).filter((rel) => {
+    const now = lf(readText(root, rel));
+    return now === null || now !== lf(readAtRef(root, commit, rel));
+  });
+  return { known: true, changed };
+}
+
 /** Specs whose spec.md or acceptance.feature a pull request changes (merge base of base and head, to head). */
 function specsChanged(root, base, head) {
   const mb = mergeBase(root, resolveRef(root, base), head);
@@ -121,12 +181,18 @@ function specsChanged(root, base, head) {
   return [...ids].sort();
 }
 
+/** The reply for a record. `plan_hash` is written only when the record has one; the marker stays `v: 1` either way. */
 export function formatRecord(r) {
   const data = { v: 1, spec: r.spec, hash: r.hash, by: r.by, source: r.source, source_id: r.source_id, commit: r.commit };
-  return `Recorded: spec ${r.spec} approved by @${r.by} at \`${r.hash}\` (commit ${r.commit.slice(0, 7)}).\n<!-- factory:spec-approval ${JSON.stringify(data)} -->`;
+  if (r.plan_hash !== undefined && r.plan_hash !== null) data.plan_hash = r.plan_hash;
+  const plan = typeof data.plan_hash === "string" ? `\nThe approval covers the plan and tasks at \`${data.plan_hash}\`.` : "";
+  return `Recorded: spec ${r.spec} approved by @${r.by} at \`${r.hash}\` (commit ${r.commit.slice(0, 7)}).${plan}\n<!-- factory:spec-approval ${JSON.stringify(data)} -->`;
 }
 
-/** Records in a comment body: [{ spec, hash, by, source, source_id, commit }]. Malformed markers are skipped. */
+/**
+ * Records in a comment body: [{ spec, hash, by, source, source_id, commit, plan_hash? }]. Malformed markers are skipped; a
+ * malformed `plan_hash` is dropped and the record kept, so it reads as a record that covers no plan.
+ */
 export function parseRecords(body) {
   const out = [];
   for (const m of String(body ?? "").matchAll(MARKER)) {
@@ -138,7 +204,9 @@ export function parseRecords(body) {
     }
     if (d?.v !== 1 || !/^\d{3}$/.test(d.spec ?? "") || !/^sha256:[0-9a-f]{64}$/.test(d.hash ?? "")) continue;
     if (typeof d.by !== "string" || !["comment", "review"].includes(d.source) || d.source_id === undefined) continue;
-    out.push({ spec: d.spec, hash: d.hash, by: d.by, source: d.source, source_id: d.source_id, commit: d.commit ?? "" });
+    const rec = { spec: d.spec, hash: d.hash, by: d.by, source: d.source, source_id: d.source_id, commit: d.commit ?? "" };
+    if (typeof d.plan_hash === "string" && SHA256.test(d.plan_hash)) rec.plan_hash = d.plan_hash;
+    out.push(rec);
   }
   return out;
 }
@@ -169,7 +237,10 @@ export function recordSignal(root, o) {
       reasons.push(`this pull request does not contain spec ${id} (no specs/${id}-*/spec.md at ${at.slice(0, 7)})`);
       continue;
     }
-    records.push({ spec: id, hash: found.hash, by: signal.login, source: signal.kind, source_id: signal.id, commit: at });
+    const rec = { spec: id, hash: found.hash, by: signal.login, source: signal.kind, source_id: signal.id, commit: at };
+    const plan = planHashAt(root, at, found.dir);
+    if (plan !== null) rec.plan_hash = plan;
+    records.push(rec);
   }
   if (reasons.length)
     return {
@@ -181,7 +252,8 @@ export function recordSignal(root, o) {
 }
 
 /**
- * Is the spec approved at `hash`, going by the evidence? Returns { ok: true, by, url, pull } or { ok: false, reasons }.
+ * Is the spec approved at `hash`, going by the evidence? Returns { ok: true, by, url, pull, commit, plan_hash } (the matching
+ * record's commit, and its plan hash or null when it covers no plan) or { ok: false, reasons }.
  * @param {{ pulls: Array<{ number: number, url: string, author: string, comments: object[], reviews: object[] }> }} evidence
  * @param {{ id: string, hash: string, owners: string[] }} o
  */
@@ -189,6 +261,10 @@ export function approvalFromEvidence(evidence, o) {
   const reasons = [];
   let stale = null;
   let unrecorded = null;
+  // The first valid approval decides, as before; when valid records cover a plan, the newest of them (by the recorder's
+  // comment time, the later one in the evidence on a tie) is the one answered, so a re-approval after the plan counts.
+  let approved = null;
+  let planned = null;
   for (const pull of evidence.pulls ?? []) {
     const comments = pull.comments ?? [];
     const signals = [...comments, ...(pull.reviews ?? [])];
@@ -212,7 +288,21 @@ export function approvalFromEvidence(evidence, o) {
           continue;
         }
         const why = judgeSignal(source, ctx);
-        if (why.length === 0) return { ok: true, by: source.login, url: source.url, pull: pull.url };
+        if (why.length === 0) {
+          const ok = {
+            ok: true,
+            by: source.login,
+            url: source.url,
+            pull: pull.url,
+            commit: rec.commit,
+            plan_hash: rec.plan_hash ?? null,
+          };
+          approved ??= ok;
+          // A time that is not GitHub's UTC form counts as the oldest, so it can never make its record the newest.
+          const at = typeof c.created_at === "string" && UTC_TIME.test(c.created_at) ? c.created_at : "";
+          if (ok.plan_hash !== null && (planned === null || at >= planned.at)) planned = { at, ok };
+          continue;
+        }
         reasons.push(...why);
       }
     }
@@ -225,6 +315,7 @@ export function approvalFromEvidence(evidence, o) {
       else unrecorded ??= s;
     }
   }
+  if (approved) return planned?.ok ?? approved;
   if (stale) reasons.unshift(`its content changed since the approval by ${stale.by} (recorded at ${stale.hash.slice(0, 19)}…)`);
   if (unrecorded)
     reasons.push(
@@ -232,6 +323,15 @@ export function approvalFromEvidence(evidence, o) {
     );
   if (reasons.length === 0) reasons.push(`no code owner has commented 'approve spec ${o.id}' on its pull request`);
   return { ok: false, reasons: [...new Set(reasons)] };
+}
+
+/** Notice lines for `approval check` about the plan: never a refusal, the spec stays approved. */
+function planNotices(root, approval, dir) {
+  if (approval.plan_hash === null)
+    return ["  notice: the approval does not cover a plan (its record has no plan_hash); the plan and tasks are not approved"];
+  const drift = planDrift(root, approval, dir);
+  if (!drift.known) return [`  notice: the plan cannot be compared with the approved plan: ${drift.reason}`];
+  return drift.changed.map((f) => `  notice: ${f} differs from the approved plan (commit ${approval.commit.slice(0, 7)})`);
 }
 
 function option(args, name) {
@@ -281,6 +381,7 @@ export function runApproval(root, args, out) {
     if (r.ok) {
       out.log(`approval ${spec.id}: APPROVED by ${r.by} at ${spec.sha}`);
       out.log(`  ${r.url}`);
+      for (const line of planNotices(root, r, spec.dir)) out.log(line);
       return 0;
     }
     out.err(`approval ${spec.id}: NOT APPROVED at ${spec.sha}`);

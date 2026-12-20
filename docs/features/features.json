@@ -1997,7 +1997,7 @@
       "area": "ops",
       "name": "Codex reviews a task before its pull request is opened",
       "description": "After /verify passes, the building agent has the local Codex CLI review the change against the base, with REVIEW.md from the base and no file writes. The evidence goes in the pull request body; a blocking, stale or not-run review makes the pull request a draft.",
-      "status": "planned",
+      "status": "built",
       "spec": "088",
       "acs": [
         "088/AC-001",
@@ -2011,7 +2011,9 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "factory/test/acceptance-088.test.mjs"
+      ],
       "since": null,
       "changed": []
     },
@@ -2020,7 +2022,7 @@
       "area": "ops",
       "name": "Weekly retro narrative written by a scheduled session",
       "description": "A scheduled Claude session finds the week whose published retro has no narrative, writes the Narrative and Action items sections under the retro skill, and publishes it; a change to any generated section is refused.",
-      "status": "planned",
+      "status": "built",
       "spec": "088",
       "acs": [
         "088/AC-009",
@@ -2029,51 +2031,87 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [],
+      "tests": ["factory/test/acceptance-088.test.mjs"],
       "since": null,
       "changed": []
+    },
+    {
+      "id": "OPS-099",
+      "area": "ops",
+      "name": "Writing to the data branch gives up on a remote that does not answer, instead of waiting forever",
+      "description": "Every git command of a write to factory-data has a time limit and the write has a total; a timeout is retried and reported as a timeout. A retry never appends a metrics line or commits a file the branch already holds.",
+      "status": "built",
+      "spec": "089",
+      "acs": [
+        "089/AC-001",
+        "089/AC-002",
+        "089/AC-003",
+        "089/AC-004",
+        "089/AC-005",
+        "089/AC-006"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": ["factory/test/acceptance-089.test.mjs"],
+      "since": null,
+      "changed": [{ "spec": "089", "date": "2026-12-16" }]
     },
     {
       "id": "OPS-100",
       "area": "ops",
       "name": "A plan page and a result page for every spec, rendered from its files",
       "description": "`factory present NNN` renders one self-contained page from the spec, its scenarios, the plan and the tasks: every criterion, every task, the risks and the planner's figures, with an approval band before the build and a result band after it. The planning skill ends by publishing it.",
-      "status": "planned",
+      "status": "built",
       "spec": "091",
       "acs": ["091/AC-001", "091/AC-002", "091/AC-003", "091/AC-004", "091/AC-005"],
       "surfaces": [],
       "depends_on": {},
-      "tests": [],
+      "tests": ["factory/test/acceptance-091.test.mjs"],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "091",
+          "date": "2026-12-20"
+        }
+      ]
     },
     {
       "id": "OPS-101",
       "area": "ops",
       "name": "One approval covers the spec, its plan and its tasks",
       "description": "An owner's approval on a pull request that holds the plan records a hash of the plan and tasks next to the spec's hash. A later change to the plan is reported as a difference and does not end the approval; a change to the spec still does.",
-      "status": "planned",
+      "status": "built",
       "spec": "091",
       "acs": ["091/AC-006", "091/AC-007"],
       "surfaces": [],
       "depends_on": {},
-      "tests": [],
+      "tests": ["factory/test/acceptance-091.test.mjs"],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "091",
+          "date": "2026-12-20"
+        }
+      ]
     },
     {
       "id": "OPS-102",
       "area": "ops",
       "name": "After approval the build runs task by task to one pull request for main",
       "description": "`factory next`, `landable`, `report` and `stop` decide what is built next, whether a task's pull request may be merged into the build branch, what differs from the approved plan, and when the build stops. An agent merges into the build branch only; a human merges to main.",
-      "status": "planned",
+      "status": "built",
       "spec": "091",
       "acs": ["091/AC-008", "091/AC-009", "091/AC-010", "091/AC-011", "091/AC-012"],
       "surfaces": [],
       "depends_on": {},
-      "tests": [],
+      "tests": ["factory/test/acceptance-091.test.mjs"],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "091",
+          "date": "2026-12-20"
+        }
+      ]
     },
     {
       "id": "ROOM-001",
