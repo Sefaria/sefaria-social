@@ -26,7 +26,28 @@ The commands are `npm run factory -- <command>`; `npm run factory -- help` lists
    most three blocking reviews in a row) or answers it in the PR body. `review check` right before the PR catches a review
    of an older commit. A blocking and unanswered, stale or not-run review means the PR is opened as a draft that says so.
    `factory doctor` fails if the build-task skill loses this step (`build-review-step`). Details: `factory/README.md`.
-8. **CI**, then a human approves the merge.
+8. **CI**, then the merge. A task's PR targets the spec's build branch `b/NNN-slug` and is merged there by the orchestrating
+   session (step 9) only when `factory landable` says yes. Only a person merges to main.
+9. **The whole build** (`/build-spec NNN`): after the one approval, one session works the spec to the end. It asks
+   `npm run factory -- next NNN` for the task to build, starts one builder per task (step 5, unchanged, on a branch cut
+   from the build branch), checks the builder's report against the repository, waits for CI's `result`, asks
+   `npm run factory -- landable --pr <n>` and merges into the build branch only on yes, and repeats. At `done` it opens one
+   PR from the build branch to main, runs `npm run factory -- report NNN --json` and renders the result page with
+   `npm run factory -- present NNN --result --report <file>`, publishes it and tells the owner. A person reviews the result
+   page and merges that PR. `factory doctor` fails if the skill loses a step or a stop (`build-spec-steps`).
+
+### End to end, and where a person acts
+
+Shape the spec (`/shape-spec`), plan it and publish its page (`/plan-spec`), and the owner approves once, with
+`approve spec NNN` on the page's pull request; that approval covers the spec, the plan and the tasks. Then `/build-spec NNN`
+runs without anyone until the PR to main is open, or until it stops. It stops, and records why with
+`npm run factory -- stop NNN --reason <id> --task T-xxx --detail <text>`, for four reasons only: `review-limit` (the review
+still blocks after three rounds), `ci-red` (CI's `result` is red after two fixes), `file-outside-task` (a task needs a file
+outside its list) and `spec-change` (the spec would have to change). The stop is `specs/NNN-slug/stop.json` on the build
+branch; `next` prints it instead of a task and the result page shows it first. A person clears it by deleting the file (or
+by telling a session to), after fixing the cause. A reviewer that cannot run at all is not a pass and not a stop: the
+session pauses and says why. The planning session may poll `npm run factory -- next NNN` for up to 24 hours after
+publishing the page and start the build when it stops refusing; any later session starts it by name.
 
 A change to an agreed spec is its own PR: edit, human review, re-approve, recompile. Because approval is by hash, any edit to
 `spec.md` or `acceptance.feature` makes the approval and the work order stop matching.

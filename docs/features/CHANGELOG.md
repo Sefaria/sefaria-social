@@ -3,6 +3,7 @@
 One line per change to the feature atlas (`docs/features/features.json`): a feature built, verified, retired, or corrected.
 Newest first. Corrections made by a script in `docs/features/tools/` name the script.
 
+- 2026-12-20 — OPS-102 "After approval the build runs task by task to one pull request for main": built (spec 091 T-005 to T-007). `factory next`, `stop`, `landable` and `report` decide the build; `/build-spec NNN` runs it, merging task pull requests into the build branch only on `landable`, and ends with one pull request to main that a person merges; doctor checks the skill's steps and stops.
 - 2026-12-20 — OPS-101 "One approval covers the spec, its plan and its tasks": built (spec 091 T-004). An approval recorded at a head with `plan.md` and `tasks.yaml` carries a `plan_hash`; `approval check` reports a later plan change and keeps the spec approved.
 - 2026-12-20 — OPS-100 "A plan page and a result page for every spec, rendered from its files": built (spec 091 T-001 to T-003). The planning skill ends by rendering the page with `factory present`, publishing it and recording its address in `page.json`; doctor checks the steps.
 - 2026-12-02 — SESS-078 "A circle beside the verse each person in the room is reading": built (spec 068 T-002). Circles show an initial: presence carries no pictures yet.

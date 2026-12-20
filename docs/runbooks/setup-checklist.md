@@ -284,3 +284,8 @@ These are proposals by the F2 worker for a human to rewrite and own. Once real, 
       spec. In the repository's Actions settings, workflow permissions must let a job that asks for it write to pull requests
       and re-run workflow runs (`spec-approval.yml` asks for `pull-requests: write` and `actions: write`). Then try it once:
       comment `approve spec NNN` on a spec's pull request and check that `github-actions[bot]` replies "Recorded: …".
+- [ ] **Only a person merges to `main`** (spec 091): protect the default branch so that every change needs a pull request and
+      only a person can merge it (a ruleset on `main` requiring a pull request, with bypass for no app or bot, and the
+      orchestrating session's credentials not allowed to merge there). This is the real guarantee that an agent never
+      merges to main; `factory landable` refusing a pull request into `main` is only the agent's own check. Agents merge task
+      pull requests into a spec's build branch `b/NNN-slug`, which this rule must leave open to them.

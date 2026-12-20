@@ -199,6 +199,16 @@ show <commit>:<path>`).
   unchanged. `run` defaults to `execFileSync("gh", …)` in the `--root` repository, with no shell and a 60 s limit; gh's output is never printed. A
   missing or signed-out `gh` is a refusal with a fix line.
 
+- The orchestrating skill (AC-011): `/build-spec NNN` (`.claude/skills/build-spec/SKILL.md`) runs these commands from the
+  approval to the one pull request for main; the agent merges task pull requests into the build branch only, never to main.
+  `doctor`'s `build-spec-steps` check (`checkBuildSpec`) fails when the skill is missing; when its Steps lack, in this
+  order, a step naming `factory -- next`, a step that builds one task with the `build-task` skill, a step naming
+  `factory -- landable` before the step that merges (`gh pr merge`, a separate later step), and after the merge a step
+  naming `factory -- report` with `factory -- present … --result` at or after it; or when the file does not name every stop
+  reason of `STOP_REASONS` (`review-limit`, `ci-red`, `file-outside-task`, `spec-change`) and `factory -- stop`. One
+  problem line per missing or misordered item (guard `doctor/build-spec-steps`). The `build` module's rules are among
+  `allGuards()`, so each needs its `@guard build/<rule>` test.
+
 ## Independent review (`review run`)
 
 Spec 088. After `/verify` passes, the building agent runs `npm run factory -- review run --base origin/<base>` before it opens

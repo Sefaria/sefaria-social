@@ -30,7 +30,8 @@ import { RULES as RETRO } from "./retro.mjs";
 import { RULES as QUALITY } from "./quality-score.mjs";
 import { RULES as HOLDOUT } from "./holdout.mjs";
 import { RULES as REVIEW } from "./review.mjs";
-import { RULES as PRESENT } from "./present.mjs";
+import { RULES as PRESENT, STOP_REASONS } from "./present.mjs";
+import { RULES as BUILD } from "./build.mjs";
 import { listSpecs, loadFeatures, loadSpec } from "./lib/spec.mjs";
 import { RULES as GUARD_PATHS } from "../.claude/hooks/guard-paths.mjs";
 import { RULES as STOP_VERIFY } from "../.claude/hooks/stop-verify.mjs";
@@ -53,6 +54,7 @@ export const RULES = [
   "approval-workflow",
   "build-review-step",
   "plan-page-step",
+  "build-spec-steps",
   "scheduled-retro",
 ];
 
@@ -79,6 +81,7 @@ export function allGuards() {
     ...ns("holdout", HOLDOUT),
     ...ns("review", REVIEW),
     ...ns("present", PRESENT),
+    ...ns("build", BUILD),
     ...ns("doctor", RULES),
     ...ns("hook/guard-paths", GUARD_PATHS),
     ...ns("hook/stop-verify", STOP_VERIFY),
@@ -585,6 +588,64 @@ export function checkPlanPage(root) {
   return problems;
 }
 
+const SPEC_SKILL = ".claude/skills/build-spec/SKILL.md";
+
+/**
+ * Spec 091 (AC-011): the build-spec skill is the whole instruction of the session that builds an approved spec to its one pull
+ * request for main. Its Steps must name, in this order: the next task (`factory -- next`), the build of one task with the
+ * `build-task` skill, the landable check (`factory -- landable`) in a step before the one that merges (`gh pr merge`), and at
+ * the end the report (`factory -- report`) and the result page (`factory -- present` with `--result`). The file must name
+ * every stop reason `factory stop` takes, and that command. An edit that drops or reorders one would go unnoticed otherwise.
+ */
+export function checkBuildSpec(root) {
+  const text = readText(root, SPEC_SKILL)?.replace(/\r\n/g, "\n");
+  if (text == null) return [`${SPEC_SKILL} is missing, so no session can build an approved spec to the end`];
+  const steps = skillSteps(text);
+  const first = (re) => steps.findIndex((s) => re.test(s));
+  const next = first(/factory -- next\b/);
+  const build = first(/`build-task`/);
+  const landable = first(/factory -- landable\b/);
+  const merge = first(/\bgh pr merge\b/);
+  const report = first(/factory -- report\b/);
+  const present = first(/factory -- present\b[^\n]*--result\b/);
+  const problems = [];
+  if (next === -1) problems.push(`${SPEC_SKILL} has no step that asks for the next task (\`npm run factory -- next\`)`);
+  if (build === -1) problems.push(`${SPEC_SKILL} has no step that builds one task with the \`build-task\` skill`);
+  else if (next !== -1 && build <= next)
+    problems.push(`${SPEC_SKILL}: the step that builds one task must come after the step that asks for it (\`factory -- next\`)`);
+  if (landable === -1)
+    problems.push(
+      `${SPEC_SKILL} has no step that runs \`npm run factory -- landable\` before a merge, so a task's pull request could merge unchecked`,
+    );
+  if (merge === -1)
+    problems.push(`${SPEC_SKILL} has no step that merges a task's pull request into the build branch (\`gh pr merge\`)`);
+  if (landable !== -1 && build !== -1 && landable <= build)
+    problems.push(`${SPEC_SKILL}: the landable check (\`factory -- landable\`) must come after the step that builds the task`);
+  if (landable !== -1 && merge !== -1 && landable >= merge)
+    problems.push(
+      `${SPEC_SKILL}: the landable check (\`factory -- landable\`) must come before the step that merges (\`gh pr merge\`)`,
+    );
+  if (report === -1) problems.push(`${SPEC_SKILL} has no step at the end that runs \`npm run factory -- report\``);
+  else if (merge !== -1 && report <= merge)
+    problems.push(
+      `${SPEC_SKILL}: the report step (\`factory -- report\`) must come after the step that merges (\`gh pr merge\`)`,
+    );
+  if (present === -1)
+    problems.push(
+      `${SPEC_SKILL} has no step at the end that renders the result page (\`npm run factory -- present\` with \`--result\`)`,
+    );
+  else if (report !== -1 && present < report)
+    problems.push(
+      `${SPEC_SKILL}: the result page (\`factory -- present --result\`) must come after the report it renders (\`factory -- report\`)`,
+    );
+  for (const id of STOP_REASONS)
+    if (!new RegExp(`(^|[^\\w-])${id}([^\\w-]|$)`).test(text))
+      problems.push(`${SPEC_SKILL} does not name the stop reason \`${id}\`, so the build cannot stop for it`);
+  if (!/factory -- stop\b/.test(text))
+    problems.push(`${SPEC_SKILL} does not say how to record a stop (\`npm run factory -- stop\`)`);
+  return problems;
+}
+
 const RETRO_PROMPT = "factory/prompts/scheduled-retro.md";
 const RETRO_SKILL = ".claude/skills/retro/SKILL.md";
 
@@ -637,6 +698,7 @@ export function runChecks(root) {
     ["approval-workflow", checkApprovalWorkflow(root)],
     ["build-review-step", checkBuildReview(root)],
     ["plan-page-step", checkPlanPage(root)],
+    ["build-spec-steps", checkBuildSpec(root)],
     ["scheduled-retro", checkScheduledRetro(root)],
   ];
 }

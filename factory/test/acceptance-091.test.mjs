@@ -224,6 +224,83 @@ function landableOf(o = {}) {
   return { code: r.code, first: r.out.split("\n")[0], out: r.out, head };
 }
 
+const BUILD_SKILL = ".claude/skills/build-spec/SKILL.md";
+/** The real build-spec skill with its numbered Steps passed through `edit`, renumbered (as editedSkill does for plan-spec). */
+function editedBuildSkill(edit) {
+  const text = read(REPO, BUILD_SKILL).replace(/\r\n/g, "\n");
+  const [head, rest] = text.split(/^## Steps[ \t]*\n/m);
+  const [body, ...tail] = rest.split(/\n(?=## )/);
+  const items = body
+    .trim()
+    .split(/\n(?=\d+\. )/)
+    .filter((s) => /^\d+\. /.test(s));
+  const steps = edit(items).map((s, i) => s.replace(/^\d+\./, `${i + 1}.`));
+  return [`${head}## Steps\n\n${steps.join("\n")}\n`, ...tail].join("\n");
+}
+/** Move the first step matching `moved` to just after the first step matching `after`. */
+const moveAfter = (moved, after) => (items) => {
+  const m = items.findIndex((s) => moved.test(s));
+  const rest = items.filter((_, i) => i !== m);
+  const a = rest.findIndex((s) => after.test(s));
+  return [...rest.slice(0, a + 1), items[m], ...rest.slice(a + 1)];
+};
+/** Doctor's lines for the build-spec check, on a fixture repository holding the given build-spec skill. */
+function buildSpecLines(skill) {
+  const root = makeRepo({ [BUILD_SKILL]: skill });
+  const r = cli(root, ["doctor", "--skip-tests"]);
+  return { code: r.code, lines: r.out.split("\n").filter((l) => l.includes("[build-spec-steps]")) };
+}
+
+describe("spec 091: the orchestrating skill names its steps in order and its stops", () => {
+  // @ac 091/AC-011
+  it("passes doctor on this repository, with the build-spec check among the checks that pass", () => {
+    const r = cli(REPO, ["doctor", "--skip-tests"]);
+    expect(r.stderr).toBe("");
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("  ok build-spec-steps\n");
+  });
+
+  // @ac 091/AC-011
+  it("fails doctor when the landable step is removed", () => {
+    expect(exists(REPO, BUILD_SKILL)).toBe(true);
+    const r = buildSpecLines(editedBuildSkill(without(/factory -- landable\b/)));
+    expect(r.code).toBe(1);
+    expect(r.lines).toEqual([
+      `  x [build-spec-steps] ${BUILD_SKILL} has no step that runs \`npm run factory -- landable\` before a merge, so a task's pull request could merge unchecked`,
+    ]);
+  });
+
+  // @ac 091/AC-011
+  it("fails doctor when the landable step is moved after the step that merges", () => {
+    expect(exists(REPO, BUILD_SKILL)).toBe(true);
+    const r = buildSpecLines(editedBuildSkill(moveAfter(/factory -- landable\b/, /\bgh pr merge\b/)));
+    expect(r.code).toBe(1);
+    expect(r.lines).toEqual([
+      `  x [build-spec-steps] ${BUILD_SKILL}: the landable check (\`factory -- landable\`) must come before the step that merges (\`gh pr merge\`)`,
+    ]);
+  });
+
+  // @ac 091/AC-011
+  it("fails doctor when the report step is moved before the step that builds a task", () => {
+    expect(exists(REPO, BUILD_SKILL)).toBe(true);
+    const r = buildSpecLines(editedBuildSkill(moveBefore(/factory -- report\b/, /`build-task`/)));
+    expect(r.code).toBe(1);
+    expect(r.lines).toEqual([
+      `  x [build-spec-steps] ${BUILD_SKILL}: the report step (\`factory -- report\`) must come after the step that merges (\`gh pr merge\`)`,
+    ]);
+  });
+
+  // @ac 091/AC-011
+  it("fails doctor when one stop reason is not named", () => {
+    expect(exists(REPO, BUILD_SKILL)).toBe(true);
+    const r = buildSpecLines(read(REPO, BUILD_SKILL).replaceAll("file-outside-task", "a file outside the task"));
+    expect(r.code).toBe(1);
+    expect(r.lines).toEqual([
+      `  x [build-spec-steps] ${BUILD_SKILL} does not name the stop reason \`file-outside-task\`, so the build cannot stop for it`,
+    ]);
+  });
+});
+
 describe("spec 091: factory landable says whether a task's pull request may merge into the build branch", () => {
   // @ac 091/AC-009
   it("answers yes when the base is the build branch, result passed on the head and the review passed on the head", () => {
