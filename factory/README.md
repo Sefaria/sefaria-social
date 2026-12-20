@@ -3,20 +3,21 @@
 The deterministic half of the software factory (plan sections 5.3–5.5, 5.9, 5.10). Plain Node ESM, no build step:
 `npm run factory -- <command>`. How to work with it: `docs/runbooks/working-in-the-factory.md`.
 
-| File              | Command                    | What                                                                                              |
-| ----------------- | -------------------------- | ------------------------------------------------------------------------------------------------- |
-| `compile.mjs`     | `compile NNN [--draft]`    | spec + `tasks.yaml` → `workorder.json`; creates planned atlas entries                             |
-| `approve.mjs`     | `approve NNN --by <email>` | a human records agreement in `specs/approvals.json`                                               |
-| `approval.mjs`    | `approval record\|check`   | approval on the pull request: record an owner's comment or review, check a spec against evidence  |
-| `owners.json`     |                            | the GitHub logins that may approve a spec on its pull request                                     |
-| `gate.mjs`        | `gate --base <ref>`        | the CI spec gate                                                                                  |
-| `doctor.mjs`      | `doctor [--skip-tests]`    | factory health                                                                                    |
-| `prove-red.mjs`   | `prove-red --base <ref>`   | new `@ac` tests must fail on the merge base, on an assertion                                      |
-| `atlas.mjs`       | `atlas [--base <ref>]`     | feature atlas checks                                                                              |
-| `atlas-build.mjs` | `atlas:build`              | atlas → one HTML page                                                                             |
-| `lib/paths.mjs`   |                            | protected, product, housekeeping paths: the one list hooks, gate and doctor share                 |
-| `schemas/`        |                            | JSON Schemas: spec frontmatter, `tasks.yaml`, `workorder.json`, `features.json`, `approvals.json` |
-| `test/`           | `npm run test:factory`     | every rule's negative test, in fixture git repos (`@guard <module>/<rule>`)                       |
+| File              | Command                      | What                                                                                              |
+| ----------------- | ---------------------------- | ------------------------------------------------------------------------------------------------- |
+| `compile.mjs`     | `compile NNN [--draft]`      | spec + `tasks.yaml` → `workorder.json`; creates planned atlas entries                             |
+| `approve.mjs`     | `approve NNN --by <email>`   | a human records agreement in `specs/approvals.json`                                               |
+| `approval.mjs`    | `approval record\|check`     | approval on the pull request: record an owner's comment or review, check a spec against evidence  |
+| `owners.json`     |                              | the GitHub logins that may approve a spec on its pull request                                     |
+| `gate.mjs`        | `gate --base <ref>`          | the CI spec gate                                                                                  |
+| `doctor.mjs`      | `doctor [--skip-tests]`      | factory health                                                                                    |
+| `prove-red.mjs`   | `prove-red --base <ref>`     | new `@ac` tests must fail on the merge base, on an assertion                                      |
+| `atlas.mjs`       | `atlas [--base <ref>]`       | feature atlas checks                                                                              |
+| `atlas-build.mjs` | `atlas:build`                | atlas → one HTML page                                                                             |
+| `present.mjs`     | `present NNN [--out <file>]` | a spec's plan page, one self-contained HTML file rendered from its files                          |
+| `lib/paths.mjs`   |                              | protected, product, housekeeping paths: the one list hooks, gate and doctor share                 |
+| `schemas/`        |                              | JSON Schemas: spec frontmatter, `tasks.yaml`, `workorder.json`, `features.json`, `approvals.json` |
+| `test/`           | `npm run test:factory`       | every rule's negative test, in fixture git repos (`@guard <module>/<rule>`)                       |
 
 Every rule is listed in its module's exported `RULES`; `doctor` fails when a rule has no test tagged `@guard <module>/<rule>`.
 Agent lanes (F2; how to operate them: `docs/runbooks/agent-lanes.md`):
@@ -36,6 +37,24 @@ Agent lanes (F2; how to operate them: `docs/runbooks/agent-lanes.md`):
 | `surface-map.yaml`    |                                                           | path → QA surface                                                                         |
 | `quarantine.yaml`     |                                                           | flaky tests: reason, issue, expiry                                                        |
 | `test/acceptance-08x` | `npm run test:factory`                                    | acceptance tests of specs 080–086 (CLI only, so prove-red can run them)                   |
+
+## The plan page (`present`)
+
+Spec 091. `npm run factory -- present NNN [--out <file>]` renders one self-contained HTML page for spec NNN, by default to
+`.factory/pages/NNN/index.html` (ignored by git). Publishing it is the agent's act, not this command's.
+
+- Every fact comes from the spec's folder: the title and criteria (`spec.md`), each criterion's scenarios
+  (`acceptance.feature`), every task with its criteria, files and dependencies (`tasks.yaml`), and the tables under
+  `## Risks` (required) and `## Test strategy` (optional) in `plan.md`. The planner's figures are one optional file,
+  `figures.html`: inline SVG and HTML only.
+- The page has its styles inline, no script and no request to another host. Every value from a file passes through one
+  `esc()`; the figures file is the only thing inserted as it is, after its check.
+- Refused (exit 1, nothing written, the missing thing named): no `plan.md`; no `tasks.yaml` or no task in it; no `## Risks`
+  table; a task that names a criterion the spec does not have; a criterion that no task names; a figures file with
+  `<script`, an `on…=` attribute, `<iframe`, `<object`, `<embed`, `<link`, `<meta`, `<base`, `@import`, `javascript:`, an
+  animated `href`, a CSS escape, or any `href`, `src`, `xlink:href`, `srcset` or `url(…)` that is not a `#fragment`.
+- Guards: `present/page-complete` and `present/figures-safe` (`test/present.test.mjs`).
+- The band under the header (`<!-- band -->`) is empty for now; the approval band and the result band come next.
 
 ## Independent review (`review run`)
 

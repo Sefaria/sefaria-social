@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The factory CLI: `npm run factory -- <command>`. Commands: compile, approve, approval, gate, doctor, prove-red, atlas, atlas:build,
+// The factory CLI: `npm run factory -- <command>`. Commands: compile, approve, approval, gate, doctor, prove-red, atlas, atlas:build, present,
 // and the agent-lane commands (F2): preflight, metrics, surfaces, qa-recount, collection, flake, quarantine, retro,
 // quality-score, holdout, review.
 // Each prints what failed, why, and the command that fixes it; exit code 0 = pass, 1 = fail, 2 = usage error.
@@ -17,6 +17,7 @@ const USAGE = `usage: npm run factory -- <command> [args]   (global: --root <dir
   prove-red --base <ref>       new/changed @ac tests must fail on the merge base, on an assertion
   atlas [--base <ref>]         feature atlas checks (tags, names, built => tested; with --base: PR checks)
   atlas:build [--out <file>]   render docs/features/features.json to one HTML page
+  present NNN [--out <file>]   render the spec's plan page from its files (default .factory/pages/NNN/index.html)
 
   preflight <lane>             agent lanes: run or skip with a notice (review|qa|security|retro|holdout)
   metrics record|from-run …    append JSON lines to the factory-data branch (or --local <file>, --dry-run)
@@ -42,6 +43,7 @@ const COMMANDS = {
   "prove-red": async () => (await import("./prove-red.mjs")).runProveRed,
   atlas: async () => (await import("./atlas.mjs")).runAtlas,
   "atlas:build": async () => (await import("./atlas-build.mjs")).runAtlasBuild,
+  present: async () => (await import("./present.mjs")).runPresent,
   preflight: async () => (await import("./preflight.mjs")).runPreflight,
   metrics: async () => (await import("./metrics.mjs")).runMetrics,
   surfaces: async () => (await import("./surfaces.mjs")).runSurfaces,
