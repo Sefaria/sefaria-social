@@ -229,6 +229,37 @@ const STRINGS = {
     shareScreen: "Share screen",
     microphoneDevice: "Microphone to use",
     cameraDevice: "Camera to use",
+    devices: "Devices",
+    speaker: "Speaker",
+    speakerDevice: "Speaker to use",
+    // Spec 075 AC-004, AC-005: what happened to a device in a call.
+    deviceNotices: {
+      unplugged: {
+        audioinput: "Your microphone was disconnected. Using the default microphone.",
+        videoinput: "Your camera was disconnected. Using the default camera.",
+        audiooutput: "Your speaker was disconnected. Using the default speaker.",
+      },
+      lost: {
+        audioinput: "Your microphone was disconnected, and no other microphone could be used.",
+        videoinput: "Your camera was disconnected, and no other camera could be used.",
+        audiooutput: "Your speaker was disconnected, and no other speaker could be used.",
+      },
+      denied: {
+        audioinput:
+          "Your browser is blocking the microphone. To allow it, open the site settings (the icon beside the address), allow the microphone, then choose it again.",
+        videoinput:
+          "Your browser is blocking the camera. To allow it, open the site settings (the icon beside the address), allow the camera, then choose it again.",
+        audiooutput:
+          "Your browser is blocking the choice of speaker. To allow it, open the site settings (the icon beside the address), allow the speaker, then choose it again.",
+      },
+      unavailable: {
+        audioinput:
+          "That microphone could not be opened: another app may be using it, or it was disconnected. Still using the microphone before.",
+        videoinput:
+          "That camera could not be opened: another app may be using it, or it was disconnected. Still using the camera before.",
+        audiooutput: "That speaker could not be used: it may have been disconnected. Still using the speaker before.",
+      },
+    },
     yourCamera: "Your camera",
     joinNow: "Join",
     joinToListen: "Join to listen",
@@ -651,6 +682,34 @@ const STRINGS = {
     shareScreen: "שיתוף מסך",
     microphoneDevice: "מיקרופון לשימוש",
     cameraDevice: "מצלמה לשימוש",
+    devices: "התקנים",
+    speaker: "רמקול",
+    speakerDevice: "רמקול לשימוש",
+    deviceNotices: {
+      unplugged: {
+        audioinput: "המיקרופון נותק. משתמשים במיקרופון ברירת המחדל.",
+        videoinput: "המצלמה נותקה. משתמשים במצלמת ברירת המחדל.",
+        audiooutput: "הרמקול נותק. משתמשים ברמקול ברירת המחדל.",
+      },
+      lost: {
+        audioinput: "המיקרופון נותק, ולא ניתן היה להשתמש במיקרופון אחר.",
+        videoinput: "המצלמה נותקה, ולא ניתן היה להשתמש במצלמה אחרת.",
+        audiooutput: "הרמקול נותק, ולא ניתן היה להשתמש ברמקול אחר.",
+      },
+      denied: {
+        audioinput:
+          "הדפדפן חוסם את המיקרופון. כדי לאפשר אותו, יש לפתוח את הגדרות האתר (הסמל שליד הכתובת), לאפשר את המיקרופון ולבחור בו שוב.",
+        videoinput:
+          "הדפדפן חוסם את המצלמה. כדי לאפשר אותה, יש לפתוח את הגדרות האתר (הסמל שליד הכתובת), לאפשר את המצלמה ולבחור בה שוב.",
+        audiooutput:
+          "הדפדפן חוסם את בחירת הרמקול. כדי לאפשר אותה, יש לפתוח את הגדרות האתר (הסמל שליד הכתובת), לאפשר את הרמקול ולבחור בו שוב.",
+      },
+      unavailable: {
+        audioinput: "לא ניתן לפתוח את המיקרופון הזה: ייתכן שאפליקציה אחרת משתמשת בו או שהוא נותק. ממשיכים עם המיקרופון הקודם.",
+        videoinput: "לא ניתן לפתוח את המצלמה הזו: ייתכן שאפליקציה אחרת משתמשת בה או שהיא נותקה. ממשיכים עם המצלמה הקודמת.",
+        audiooutput: "לא ניתן להשתמש ברמקול הזה: ייתכן שהוא נותק. ממשיכים עם הרמקול הקודם.",
+      },
+    },
     yourCamera: "המצלמה שלך",
     joinNow: "הצטרפות",
     joinToListen: "הצטרפות להאזנה",

@@ -14,9 +14,39 @@ import { roomControllerFor } from "~/features/session/controller";
 import { roomSessionsFor } from "~/features/session/sessions";
 import { loadLiveKit } from "./load-livekit";
 import { INITIAL_CALL, callRoom, transition, type CallEvent, type CallView, type DeviceChoice } from "./machine";
-import { MediaPermissionError, type CallMedia, type DeviceList, type LoadEngine, type MediaEngine, type Preview } from "./media";
+import {
+  MediaPermissionError,
+  type CallMedia,
+  type DeviceKind,
+  type DeviceList,
+  type LoadEngine,
+  type MediaEngine,
+  type Preview,
+} from "./media";
 import { documentHostFor } from "~/features/host/document-host";
-import { rememberChoice, type CallChoice } from "./device-memory";
+import { rememberChoice, rememberDevice, rememberedDevices, type CallChoice } from "./device-memory";
+
+/** Spec 075 AC-003: each remembered device that the browser still lists, and null (the default) for one it does not. */
+function rememberedIn(list: DeviceList | null) {
+  const r = rememberedDevices();
+  const listed = (devices: { deviceId: string }[] | undefined, id: string | undefined) =>
+    id !== undefined && devices?.some((d) => d.deviceId === id) ? id : null;
+  return {
+    audioDeviceId: listed(list?.audioInputs, r.audioinput),
+    videoDeviceId: listed(list?.videoInputs, r.videoinput),
+    audioOutputId: listed(list?.audioOutputs, r.audiooutput),
+  };
+}
+
+/**
+ * Spec 075: what last happened to a device, for the viewer. `unplugged`: the one in use went away and the default took over
+ * (AC-004); `lost`: it went away and no other device of its kind could be used; `denied`: the browser blocks that kind of device; `unavailable`: the device picked could not be opened, busy or
+ * gone (AC-005). In both failures the device in use stays.
+ */
+export interface DeviceNotice {
+  kind: DeviceKind;
+  reason: "unplugged" | "lost" | "denied" | "unavailable";
+}
 
 /** How long a lost call keeps trying before it ends with Rejoin (AC-011). */
 export const RECONNECT_GIVE_UP_MS = 30_000;
@@ -86,6 +116,19 @@ export interface CallController {
   setMic(on: boolean): Promise<void>;
   setCamera(on: boolean): Promise<void>;
   setScreen(on: boolean): Promise<void>;
+  /** Spec 075: whether the call can be played through a chosen speaker (once the engine is loaded). */
+  canChooseSpeaker(): boolean;
+  /** Spec 075: the device of that kind the call uses (null: the browser's default, or not known). */
+  activeDevice(kind: DeviceKind): string | null;
+  /** Spec 075: list the browser's devices again (the Devices panel opening; a view-only viewer's first listing). */
+  refreshDevices(): Promise<void>;
+  /**
+   * Spec 075 AC-002: use this device from now on without leaving the call, and remember it for the next call and for a
+   * reconnect. A switch that fails keeps the call and the device in use.
+   */
+  switchDevice(kind: DeviceKind, deviceId: string): Promise<void>;
+  /** Spec 075 AC-004, AC-005: what last happened to a device in this call (null: nothing to say). */
+  deviceNotice(): DeviceNotice | null;
   confirmSwitch(): Promise<void>;
   cancelSwitch(): void;
   dismiss(): void;
@@ -125,12 +168,16 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   let generation = 0; // bumps on every leave or switch, so a late connect from an old attempt is dropped
   let role: "owner" | "member" | null = null;
   let notice: "muted-by-host" | null = null;
+  // Spec 075: a room entered directly whose devices are still being listed. Leaving that room, any change to the call
+  // (opening, cancelling, another entry) and disposing drop the entry.
+  let entering: { roomId: string } | null = null;
   const sources = new Map<string, CallSource>();
 
   const emit = () => [...listeners].forEach((cb) => cb());
   const step = (event: CallEvent) => {
     const r = transition(view, event);
     if (!r.ok) return false;
+    entering = null; // the viewer did something else with the call while a direct entry listed its devices
     view = r.state;
     emit();
     return true;
@@ -159,6 +206,8 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   function teardown(): Promise<void> {
     generation++;
     clearTimers();
+    switching.clear(); // a new call never waits behind the old one's device switches
+    deviceNotice = null;
     offMedia.forEach((off) => off());
     offMedia = [];
     const m = media;
@@ -180,7 +229,10 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   }
 
   function watch(m: CallMedia, roomId: string) {
+    seen = {};
+    lostFrom = {};
     const count = () => {
+      learnDevices();
       peak = Math.max(peak, m.participants().length);
       const self = m.participants().find((p) => p.local);
       if (
@@ -216,6 +268,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
         } else if (reason !== "left") reconnect(roomId);
       }),
     );
+    if (m.onDevicesChanged) offMedia.push(m.onDevicesChanged(() => void devicesChanged(m)));
     count();
   }
 
@@ -236,6 +289,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
         camera: opts.camera,
         audioDeviceId: devices.audioDeviceId,
         videoDeviceId: devices.videoDeviceId,
+        audioOutputId: speaker,
       });
       if (gen !== generation) {
         void m.disconnect();
@@ -249,7 +303,130 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
     }
   }
 
+  // The devices the call uses, for a reconnect and for the Devices panel: what it joined with, then what was switched to
+  // (spec 075 AC-002). null: the browser's default.
   let lastDevices: DeviceChoice = ALL_OFF;
+  let speaker: string | null = null;
+  const switching = new Map<DeviceKind, Promise<void>>(); // the latest switch of each kind, settled or not
+  let deviceNotice: DeviceNotice | null = null;
+  // Spec 075 AC-004: the device of each kind this call is known to use, learned from the call and set by the switches made
+  // here, never by LiveKit moving on its own, so an unplug is noticed even after LiveKit has already moved off the device.
+  let seen: Partial<Record<DeviceKind, string>> = {};
+
+  // The device a "lost" notice was given for, so later changes with still nothing to use do not say it again.
+  let lostFrom: Partial<Record<DeviceKind, string>> = {};
+
+  /**
+   * Learn the device of each kind not yet known (a call joined on the defaults reports its devices once they open). LiveKit
+   * may first report the "default" placeholder and the device the track opened on later, so "default" is learned over.
+   */
+  function learnDevices() {
+    for (const kind of ["audioinput", "videoinput", "audiooutput"] as const) {
+      if (seen[kind] !== undefined && seen[kind] !== "default") continue;
+      const active = controller.activeDevice(kind);
+      if (active !== null) seen[kind] = active;
+    }
+  }
+
+  const devicesOf = (list: DeviceList | null, kind: DeviceKind) =>
+    kind === "audioinput" ? list?.audioInputs : kind === "videoinput" ? list?.videoInputs : list?.audioOutputs;
+
+  /** One switch of a kind at a time, through any going back after a failure, so the last one asked for is the one in use. */
+  function enqueue(kind: DeviceKind, work: () => Promise<void>): Promise<void> {
+    const run = (switching.get(kind) ?? Promise.resolve()).then(work);
+    switching.set(
+      kind,
+      run.catch(() => undefined),
+    );
+    return run;
+  }
+
+  /** The device of this kind the call uses from now on (null: the browser's default), for a reconnect and the panel. */
+  function using(kind: DeviceKind, deviceId: string | null) {
+    if (kind === "audioinput") lastDevices = { ...lastDevices, audioDeviceId: deviceId };
+    else if (kind === "videoinput") lastDevices = { ...lastDevices, videoDeviceId: deviceId };
+    else speaker = deviceId;
+  }
+
+  /** Spec 075 AC-002, AC-005: one switch. A failed one keeps the call and the device in use, and says why (never rejects). */
+  async function switchNow(m: CallMedia, kind: DeviceKind, deviceId: string) {
+    // `m` is the call the device was picked in: a switch queued behind another is dropped once that call has ended.
+    if (media !== m || view.kind !== "in-call" || !m.switchDevice) return;
+    try {
+      await m.switchDevice(kind, deviceId);
+    } catch (e) {
+      if (media === m) {
+        const reason = e instanceof MediaPermissionError && e.kind === "denied" ? "denied" : "unavailable";
+        deviceNotice = { kind, reason };
+        // AC-008: the kind of device and of failure only; never the device's name or id, never the browser's message.
+        report("av.error", { kind: `device_${kind}_${reason}` });
+      }
+      // The select shows the device in use again.
+      emit();
+      return;
+    }
+    if (media !== m) return; // the call ended or reconnected meanwhile
+    using(kind, deviceId);
+    seen[kind] = deviceId;
+    rememberDevice(kind, deviceId);
+    if (deviceNotice?.kind === kind) deviceNotice = null;
+    emit();
+  }
+
+  /**
+   * Spec 075 AC-004: the browser's devices changed. List them again (the choosers follow); a device in use that is no longer
+   * listed gives way to the browser's default of its kind (Chromium lists it as "default"), or else the first listed.
+   */
+  async function devicesChanged(m: CallMedia) {
+    if (!engine || media !== m) return;
+    let list: DeviceList;
+    try {
+      list = await engine.listDevices();
+    } catch {
+      report("av.error", { kind: "device_list" });
+      return;
+    }
+    if (media !== m) return;
+    deviceList = list;
+    // Each kind is checked in its turn with the viewer's switches, against the list as it is then.
+    for (const kind of ["audioinput", "videoinput", "audiooutput"] as const) void enqueue(kind, () => recover(m, kind));
+    emit();
+  }
+
+  /**
+   * If the device of this kind in use is no longer listed, use the default (not remembered: the one picked is still the one
+   * for next time). "In use" is the device known before the change: LiveKit may already have moved off one that went away
+   * (`selectDefaultDevices` runs before it emits `MediaDevicesChanged`). The browser's "default" follows whatever is plugged
+   * in, until nothing of its kind is left. Only a switch that worked is announced as "using the default"; with nothing left
+   * to use, or a default that cannot be opened, the notice says so and the report names the kind of device only.
+   */
+  async function recover(m: CallMedia, kind: DeviceKind): Promise<void> {
+    const devices = devicesOf(deviceList, kind);
+    const inUse = seen[kind] ?? controller.activeDevice(kind);
+    if (media !== m || !devices || inUse === null) return;
+    if (devices.length > 0 && (inUse === "default" || devices.some((d) => d.deviceId === inUse))) return;
+    if (devices.length === 0 && lostFrom[kind] === inUse) return; // already said
+    const fallback = devices.find((d) => d.deviceId === "default")?.deviceId ?? devices[0]?.deviceId ?? null;
+    let switched = false;
+    if (fallback !== null && m.switchDevice)
+      switched = await m.switchDevice(kind, fallback).then(
+        () => true,
+        () => false,
+      );
+    if (media !== m) return;
+    using(kind, null);
+    if (switched && fallback !== null) {
+      seen[kind] = fallback;
+      delete lostFrom[kind];
+      deviceNotice = { kind, reason: "unplugged" };
+    } else {
+      seen[kind] = lostFrom[kind] = inUse;
+      deviceNotice = { kind, reason: "lost" };
+      report("av.error", { kind: `device_${kind}_lost` }); // AC-008: the kind only
+    }
+    emit();
+    // A change that came while switching (the device fallen back to unplugged too) queued its own check behind this one.
+  }
 
   function reconnect(roomId: string) {
     offMedia.forEach((off) => off());
@@ -287,12 +464,28 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   }
 
   const offRooms = rooms.onLeave((roomId) => {
+    if (entering?.roomId === roomId) entering = null;
     if (callRoom(view) !== roomId) return;
     if (view.kind === "prejoin") {
       stopPreview();
       step({ type: "cancel" });
     } else void controller.leave();
   });
+
+  /** Spec 075 AC-003: the pre-join step of this room starts from the devices picked last time that the browser still lists. */
+  function preselectRemembered(roomId: string) {
+    if (view.kind !== "prejoin" || view.roomId !== roomId) return;
+    const r = rememberedIn(deviceList);
+    if (!r.audioDeviceId && !r.videoDeviceId) return;
+    const devices = {
+      ...view.devices,
+      audioDeviceId: view.devices.audioDeviceId ?? r.audioDeviceId,
+      videoDeviceId: view.devices.videoDeviceId ?? r.videoDeviceId,
+    };
+    if (!step({ type: "choose", devices })) return;
+    // A camera turned on before the devices were listed previews the camera it will join with.
+    if (devices.camera) void startPreview(devices.videoDeviceId);
+  }
 
   async function startPreview(deviceId: string | null) {
     if (previewFor === deviceId && preview) return;
@@ -322,6 +515,8 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   async function joined(roomId: string, devices: DeviceChoice) {
     leaving = false;
     lastDevices = devices;
+    // The remembered speaker, where the devices were listed (a view-only viewer's are not when it joins, spec 043).
+    speaker = rememberedIn(deviceList).audioOutputId;
     startedAt = Date.now();
     peak = 0;
     release = sources.has(roomId) ? null : sessions.acquire(roomId, "call");
@@ -367,6 +562,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       try {
         const e = await ensureEngine();
         deviceList = await e.listDevices();
+        preselectRemembered(roomId);
         emit();
       } catch {
         report("av.error", { kind: "engine_load" });
@@ -375,7 +571,13 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
 
     choose(devices) {
       if (view.kind !== "prejoin") return;
+      const before = view.devices;
       if (!step({ type: "choose", devices })) return;
+      // Spec 075 AC-003: a device picked here is the one for the next call too.
+      if (devices.audioDeviceId && devices.audioDeviceId !== before.audioDeviceId)
+        rememberDevice("audioinput", devices.audioDeviceId);
+      if (devices.videoDeviceId && devices.videoDeviceId !== before.videoDeviceId)
+        rememberDevice("videoinput", devices.videoDeviceId);
       if (devices.camera) void startPreview(devices.videoDeviceId);
       else if (preview) {
         stopPreview();
@@ -403,7 +605,25 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       else if (view.kind === "prejoin") controller.cancel();
       else if (view.kind !== "off") await controller.leave();
       sources.delete(roomId);
-      const devices: DeviceChoice = { ...ALL_OFF, mic: choice.mic, camera: choice.camera };
+      // Spec 075 AC-003: entering joins directly, with each remembered device the browser still lists. While they are
+      // listed the room may be left, or another call started: then this entry is dropped.
+      const entry = { roomId };
+      entering = entry;
+      try {
+        deviceList = await (await ensureEngine()).listDevices();
+      } catch {
+        deviceList = null;
+      }
+      if (entering !== entry || view.kind !== "off") return;
+      entering = null;
+      const r = rememberedIn(deviceList);
+      const devices: DeviceChoice = {
+        ...ALL_OFF,
+        mic: choice.mic,
+        camera: choice.camera,
+        audioDeviceId: r.audioDeviceId,
+        videoDeviceId: r.videoDeviceId,
+      };
       if (!step({ type: "open", roomId }) || !step({ type: "choose", devices }) || !step({ type: "join" })) return;
       await joined(roomId, devices);
     },
@@ -466,6 +686,27 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       }
     },
 
+    canChooseSpeaker: () => engine?.canChooseSpeaker?.() ?? false,
+    activeDevice(kind) {
+      const chosen =
+        kind === "audioinput" ? lastDevices.audioDeviceId : kind === "videoinput" ? lastDevices.videoDeviceId : speaker;
+      return chosen ?? media?.activeDevice?.(kind) ?? null;
+    },
+    async refreshDevices() {
+      try {
+        deviceList = await (await ensureEngine()).listDevices();
+        emit();
+      } catch {
+        report("av.error", { kind: "device_list" });
+      }
+    },
+    switchDevice(kind, deviceId) {
+      const m = media;
+      if (!m) return Promise.resolve();
+      return enqueue(kind, () => switchNow(m, kind, deviceId));
+    },
+    deviceNotice: () => deviceNotice,
+
     async confirmSwitch() {
       if (view.kind !== "in-call" || !view.switchTo) return;
       leaving = true;
@@ -474,9 +715,11 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       step({ type: "confirmSwitch" });
       await done;
       leaving = false;
-      if (controller.view().kind === "prejoin") {
+      const roomId = callRoom(controller.view());
+      if (controller.view().kind === "prejoin" && roomId) {
         try {
           deviceList = await (await ensureEngine()).listDevices();
+          preselectRemembered(roomId);
           emit();
         } catch {
           report("av.error", { kind: "engine_load" });
@@ -491,6 +734,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
     },
 
     dispose() {
+      entering = null;
       offRooms();
       stopPreview();
       void teardown();

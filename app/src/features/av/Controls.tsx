@@ -2,12 +2,14 @@ import { useStrings } from "~/features/shell/use-strings";
 import { RecordButton } from "~/features/recording/RecordButton";
 import type { CallController } from "./call-controller";
 import { callRoom } from "./machine";
+import { DeviceMenu } from "./DeviceMenu";
 import { CameraIcon, LeaveIcon, MicIcon, ScreenIcon } from "./icons";
 import styles from "./av.module.css";
 
 /**
- * Microphone, camera, screen share (where the browser has it) and Leave call (spec 034 AC-006, AC-007). A broadcast's viewer
- * (spec 043) publishes nothing: Leave only. Record is a room's owner's, in a room's call.
+ * Microphone, camera, screen share (where the browser has it), Devices (spec 075) and Leave call (spec 034 AC-006, AC-007). A
+ * broadcast's viewer (spec 043) publishes nothing: the speaker's Devices and Leave only. Record is a room's owner's, in a
+ * room's call.
  */
 export function Controls({
   controller,
@@ -35,7 +37,15 @@ export function Controls({
       <span className={styles.label}>{t.leaveCall}</span>
     </button>
   );
-  if (mode === "viewer") return <div className={styles.controls}>{leave}</div>;
+  // Spec 075: the devices are chosen in the call itself (the pre-join step has its own choosers).
+  const inCall = controller.view().kind === "in-call";
+  if (mode === "viewer")
+    return (
+      <div className={styles.controls}>
+        {inCall && <DeviceMenu controller={controller} viewer />}
+        {leave}
+      </div>
+    );
   return (
     <div className={styles.controls}>
       <button
@@ -73,6 +83,7 @@ export function Controls({
           <span className={styles.label}>{t.shareScreen}</span>
         </button>
       )}
+      {inCall && <DeviceMenu controller={controller} viewer={false} />}
       {roomId && mode === "room" && controller.role() === "owner" && <RecordButton roomId={roomId} />}
       {leave}
     </div>

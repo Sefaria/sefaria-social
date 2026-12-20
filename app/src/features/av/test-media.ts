@@ -1,11 +1,13 @@
 // Test support: a fake MediaEngine that records every call and lets a test play the media server (participants joining,
 // speaking, the connection dropping). Not production code; the panel and controller tests use it instead of WebRTC.
 import {
+  asPermissionError,
   MediaPermissionError,
   type CallMedia,
   type CallParticipant,
   type ConnectOptions,
   type ConnectionState,
+  type DeviceKind,
   type DeviceList,
   type DisconnectReason,
   type MediaEngine,
@@ -34,6 +36,25 @@ export interface FakeCall extends CallMedia {
   setRecording(on: boolean): void;
   /** Play the owner muting one of the viewer's tracks through the server (spec 039). */
   muteByHost(source: "microphone" | "camera" | "screen_share"): void;
+  /** Spec 075: the fake always has the optional device members. */
+  switchDevice(kind: DeviceKind, deviceId: string): Promise<void>;
+  activeDevice(kind: DeviceKind): string | null;
+  /** Spec 075: the device switches asked for, in order. */
+  switches: { kind: DeviceKind; deviceId: string }[];
+  /** Spec 075: the device a microphone or camera came from each time it was turned on (null: the browser's default). */
+  turnedOnWith: { kind: DeviceKind; deviceId: string | null }[];
+  /** Spec 075: the next switch of this kind fails like the browser would. */
+  failNextSwitch(kind: DeviceKind, error: Error): void;
+  /**
+   * Spec 075 AC-005: the browser refuses the next switch of this kind, with the error it throws (`NotAllowedError` when it
+   * blocks access, `NotReadableError` when the device is busy), mapped like the LiveKit engine maps it.
+   */
+  refuseNextSwitch(kind: DeviceKind, how: "blocked" | "busy"): void;
+  /** Spec 075 AC-004: the browser's devices changed (the call's `onDevicesChanged` listeners hear it). */
+  onDevicesChanged(cb: () => void): () => void;
+  devicesChanged(): void;
+  /** Spec 075: LiveKit moved this kind to another device by itself (not a switch the viewer asked for). */
+  moveTo(kind: DeviceKind, deviceId: string): void;
 }
 
 export interface FakeEngine extends MediaEngine {
@@ -51,9 +72,26 @@ export interface FakeEngine extends MediaEngine {
   failNextConnects(n: number, error?: Error): void;
   denyDevices(deny: boolean): void;
   devices: DeviceList;
+  /**
+   * Spec 075 AC-004: play unplugging: the device leaves the browser's list and every open call hears the change.
+   * `switchedFirst`: like LiveKit, a call using it moves to the first device left of its kind before it hears the change.
+   */
+  unplug(deviceId: string, opts?: { switchedFirst?: boolean }): void;
 }
 
-export function createFakeEngine(opts: { canShareScreen?: boolean; self?: { id: string; name: string } } = {}): FakeEngine {
+/** Options: whether the fake browser can share the screen and (spec 075) choose a speaker. */
+export interface FakeEngineOptions {
+  canShareScreen?: boolean;
+  canChooseSpeaker?: boolean;
+  /**
+   * Spec 075: a call joined without a chosen device reports the first listed of each kind as in use, as LiveKit does where
+   * the browser lists no "default" device; without it the fake reports null (the browser's default).
+   */
+  activeFirst?: boolean;
+  self?: { id: string; name: string };
+}
+
+export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
   const self = opts.self ?? { id: "u:4242", name: "Test Learner" };
   let failures: { n: number; error: Error } = { n: 0, error: new Error("connect failed") };
   let deny = false;
@@ -70,6 +108,14 @@ export function createFakeEngine(opts: { canShareScreen?: boolean; self?: { id: 
         { deviceId: "cam-1", label: "Built-in camera" },
         { deviceId: "cam-2", label: "USB camera" },
       ],
+      ...(opts.canChooseSpeaker
+        ? {
+            audioOutputs: [
+              { deviceId: "spk-1", label: "Built-in speakers" },
+              { deviceId: "spk-2", label: "Headphones" },
+            ],
+          }
+        : {}),
     },
     last() {
       const c = connections.at(-1);
@@ -81,6 +127,25 @@ export function createFakeEngine(opts: { canShareScreen?: boolean; self?: { id: 
     },
     denyDevices(d) {
       deny = d;
+    },
+    unplug(deviceId, { switchedFirst = false } = {}) {
+      const keep = (list: DeviceList["audioInputs"]) => list.filter((d) => d.deviceId !== deviceId);
+      const { audioInputs, videoInputs, audioOutputs } = engine.devices;
+      engine.devices = {
+        audioInputs: keep(audioInputs),
+        videoInputs: keep(videoInputs),
+        ...(audioOutputs ? { audioOutputs: keep(audioOutputs) } : {}),
+      };
+      const firsts: [DeviceKind, string | undefined][] = [
+        ["audioinput", engine.devices.audioInputs[0]?.deviceId],
+        ["videoinput", engine.devices.videoInputs[0]?.deviceId],
+        ["audiooutput", engine.devices.audioOutputs?.[0]?.deviceId],
+      ];
+      for (const c of connections.filter((c) => !c.disconnected)) {
+        if (switchedFirst)
+          for (const [kind, first] of firsts) if (c.activeDevice(kind) === deviceId && first) c.moveTo(kind, first);
+        c.devicesChanged();
+      }
     },
     async listDevices() {
       engine.calls.listDevices++;
@@ -95,6 +160,7 @@ export function createFakeEngine(opts: { canShareScreen?: boolean; self?: { id: 
       };
     },
     canShareScreen: () => opts.canShareScreen ?? true,
+    canChooseSpeaker: () => opts.canChooseSpeaker ?? false,
     async connect(options) {
       engine.calls.connects.push(options);
       if (failures.n > 0) {
@@ -118,6 +184,19 @@ export function createFakeEngine(opts: { canShareScreen?: boolean; self?: { id: 
       const listeners = new Set<() => void>();
       const connListeners = new Set<(s: ConnectionState, r?: DisconnectReason) => void>();
       const hostMuteListeners = new Set<(s: "microphone" | "camera" | "screen_share") => void>();
+      // Spec 075: the devices in use, like LiveKit's: the ones connected with, then the ones switched to.
+      const first = (list: DeviceList["audioInputs"] | undefined) =>
+        opts.activeFirst && list?.[0] ? list[0].deviceId : undefined;
+      const inUse = {
+        audioinput: options.audioDeviceId ?? first(engine.devices.audioInputs),
+        videoinput: options.videoDeviceId ?? first(engine.devices.videoInputs),
+        audiooutput: options.audioOutputId ?? first(engine.devices.audioOutputs),
+      };
+      const active: Partial<Record<DeviceKind, string>> = Object.fromEntries(
+        Object.entries(inUse).filter(([, id]) => id !== undefined),
+      );
+      const switchFailures = new Map<DeviceKind, Error>();
+      const deviceListeners = new Set<() => void>();
       const emit = () => [...listeners].forEach((cb) => cb());
       const call: FakeCall = {
         options,
@@ -125,6 +204,38 @@ export function createFakeEngine(opts: { canShareScreen?: boolean; self?: { id: 
         visible: [],
         attached: [],
         calls: { mic: [], camera: [], screen: [], startAudio: 0 },
+        switches: [],
+        turnedOnWith: [],
+        async switchDevice(kind, deviceId) {
+          call.switches.push({ kind, deviceId });
+          const failure = switchFailures.get(kind);
+          if (failure) {
+            switchFailures.delete(kind);
+            throw failure;
+          }
+          active[kind] = deviceId;
+          emit();
+        },
+        activeDevice: (kind) => active[kind] ?? null,
+        failNextSwitch(kind, error) {
+          switchFailures.set(kind, error);
+        },
+        refuseNextSwitch(kind, how) {
+          const browserError = Object.assign(new Error(how), {
+            name: how === "blocked" ? "NotAllowedError" : "NotReadableError",
+          });
+          switchFailures.set(kind, asPermissionError(browserError) as Error);
+        },
+        onDevicesChanged(cb) {
+          deviceListeners.add(cb);
+          return () => void deviceListeners.delete(cb);
+        },
+        devicesChanged() {
+          [...deviceListeners].forEach((cb) => cb());
+        },
+        moveTo(kind, deviceId) {
+          active[kind] = deviceId;
+        },
         participants: () => [{ ...local }, ...remote.map((p) => ({ ...p }))],
         subscribe(cb) {
           listeners.add(cb);
@@ -147,12 +258,14 @@ export function createFakeEngine(opts: { canShareScreen?: boolean; self?: { id: 
         },
         async setMicrophone(on) {
           call.calls.mic.push(on);
+          if (on) call.turnedOnWith.push({ kind: "audioinput", deviceId: active.audioinput ?? null });
           local.mic = on;
           emit();
         },
         async setCamera(on) {
           call.calls.camera.push(on);
           if (on && deny) throw new MediaPermissionError("denied");
+          if (on) call.turnedOnWith.push({ kind: "videoinput", deviceId: active.videoinput ?? null });
           local.camera = on;
           emit();
         },

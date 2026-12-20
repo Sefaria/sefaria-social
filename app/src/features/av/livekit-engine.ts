@@ -13,6 +13,7 @@ import {
 import { z } from "zod";
 import {
   asPermissionError,
+  MediaPermissionError,
   type CallMedia,
   type CallParticipant,
   type ConnectionState,
@@ -183,6 +184,38 @@ function connected(room: Room): CallMedia & { attachExisting(): void } {
     recording: () => recordingOf(room.metadata),
     audioBlocked: () => !room.canPlaybackAudio,
     startAudio: () => room.startAudio(),
+    async switchDevice(kind, deviceId) {
+      // Spec 075 AC-002: exact, so a device that cannot be opened fails rather than quietly becoming another one. A published
+      // track restarts on the new device; one that is off takes it from the room's capture defaults when turned on.
+      // LiveKit stops a published track before opening the new device, and does not reopen the old one when that fails; a
+      // speaker can fail on one participant's audio after others moved. A failed switch goes back to the device in use
+      // (loosely, so the browser's default serves if it has gone), so the microphone, camera and speaker keep working. The
+      // controller runs one switch of a kind at a time, so this never undoes a later one.
+      const before = room.getActiveDevice(kind);
+      const restore = () =>
+        room.switchActiveDevice(kind, before ?? "default", false).then(
+          () => undefined,
+          () => undefined,
+        );
+      let ok: boolean;
+      try {
+        ok = await room.switchActiveDevice(kind, deviceId, true);
+      } catch (e) {
+        await restore();
+        throw asPermissionError(e);
+      }
+      if (!ok) {
+        await restore();
+        throw new MediaPermissionError("no-device");
+      }
+    },
+    activeDevice: (kind) => room.getActiveDevice(kind) ?? null,
+    onDevicesChanged(cb) {
+      // Spec 075 AC-004: a device plugged in or out; the controller lists again and falls back from one that went away.
+      const changed = () => cb();
+      room.on(RoomEvent.MediaDevicesChanged, changed);
+      return () => void room.off(RoomEvent.MediaDevicesChanged, changed);
+    },
     async disconnect() {
       await room.disconnect(true); // stops every local track
     },
@@ -192,12 +225,18 @@ function connected(room: Room): CallMedia & { attachExisting(): void } {
 export function createLiveKitEngine(): MediaEngine {
   return {
     async listDevices() {
-      const [audio, video] = await Promise.all([
+      const speakers = canChooseSpeaker();
+      const [audio, video, outputs] = await Promise.all([
         Room.getLocalDevices("audioinput", false),
         Room.getLocalDevices("videoinput", false),
+        speakers ? Room.getLocalDevices("audiooutput", false).catch(() => []) : Promise.resolve([]),
       ]);
       const map = (d: MediaDeviceInfo) => ({ deviceId: d.deviceId, label: d.label });
-      return { audioInputs: audio.map(map), videoInputs: video.map(map) };
+      return {
+        audioInputs: audio.map(map),
+        videoInputs: video.map(map),
+        ...(speakers ? { audioOutputs: outputs.map(map) } : {}),
+      };
     },
     async preview(deviceId): Promise<Preview> {
       const track = await guard(createLocalVideoTrack(deviceId ? { deviceId } : {}));
@@ -210,7 +249,16 @@ export function createLiveKitEngine(): MediaEngine {
       };
     },
     async connect(o: ConnectOptions) {
-      const room = new Room({ adaptiveStream: true, dynacast: true, publishDefaults: { simulcast: true } });
+      // Spec 075 AC-003: the chosen devices are the room's defaults, so a microphone or camera that starts off still comes
+      // from the chosen device when it is turned on, and the call plays through the chosen speaker where the browser can.
+      const room = new Room({
+        adaptiveStream: true,
+        dynacast: true,
+        publishDefaults: { simulcast: true },
+        ...(o.audioDeviceId ? { audioCaptureDefaults: { deviceId: o.audioDeviceId } } : {}),
+        ...(o.videoDeviceId ? { videoCaptureDefaults: { deviceId: o.videoDeviceId } } : {}),
+        ...(o.audioOutputId && canChooseSpeaker() ? { audioOutput: { deviceId: o.audioOutputId } } : {}),
+      });
       // Listen before connecting: LiveKit subscribes a newcomer to the tracks already in the call during connect(), and
       // those TrackSubscribed events would otherwise be missed (no audio from people who were there first).
       const media = connected(room);
@@ -232,5 +280,11 @@ export function createLiveKitEngine(): MediaEngine {
       return media;
     },
     canShareScreen: () => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia,
+    canChooseSpeaker,
   };
+}
+
+/** Spec 075: audio can go to a chosen speaker (Chrome, Edge, Firefox; not every Safari). */
+function canChooseSpeaker(): boolean {
+  return typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype;
 }
