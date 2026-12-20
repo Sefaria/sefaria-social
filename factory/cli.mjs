@@ -26,10 +26,12 @@ const USAGE = `usage: npm run factory -- <command> [args]   (global: --root <dir
   stop NNN --reason <id> --task T-xxx --detail <text>   record why the build stopped (specs/NNN-slug/stop.json); reasons:
                                review-limit, ci-red, file-outside-task, spec-change; a person clears it by deleting the file
   landable --pr <n> [--facts <file>] [--review-root <dir>] [--json]   may this task pull request merge into its build
-                               branch? yes only for base = build branch, result passed and the review passed on the head;
-                               a pull request into main is refused: a human merges to main. Merges nothing
-  report NNN [--json] [--evidence <file>] [--branch <ref>] [--pull-url <url>] [--review-root <dir>]   each task's state
-                               and the differences from the approved plan (exit 1 when there are any, or a stop)
+                               branch? yes only for an open pull request into the build branch (origin's), CI's result
+                               passed and the review passed on the head from the build branch; prints the head_sha to pin
+                               the merge to; a pull request into main is refused: a human merges to main. Merges nothing
+  report NNN [--json] [--evidence <file>] [--branch <ref>] [--pull-url <url>] [--review-root <dir>]…   each task's
+                               state and the differences from the approved plan (exit 1 when there are any, or a stop),
+                               from the build branch's tip checked out; --review-root may be given more than once
 
   preflight <lane>             agent lanes: run or skip with a notice (review|qa|security|retro|holdout)
   metrics record|from-run …    append JSON lines to the factory-data branch (or --local <file>, --dry-run)

@@ -2,7 +2,8 @@
 // @guard build/<rule>; the end-to-end cases through the CLI are in acceptance-091.test.mjs. No test reaches the network:
 // the `gh` runner is a fake that answers the real `gh api` arguments.
 import { describe, expect, it } from "vitest";
-import { cli, commit, git, makeRepo, read, specFiles, write } from "./helpers.mjs";
+import path from "node:path";
+import { cli, commit, exists, git, makeRepo, read, specFiles, write } from "./helpers.mjs";
 import {
   RULES,
   STOP_REASONS,
@@ -14,6 +15,7 @@ import {
   nextTasks,
   pullFacts,
   readStop,
+  runLandable,
   runStop,
   specPulls,
 } from "../build.mjs";
@@ -120,6 +122,20 @@ describe("build: mergedTasks reads the build branch's trailers", () => {
     const since = commit(root, specFiles("900", { slug: "fixture" }), "spec 900");
     expect(mergedTasks(root, SPEC, { branch: "HEAD", since })).toEqual([]);
     expect(mergedTasks(root, SPEC, { branch: null, since })).toEqual([]);
+  });
+
+  it("does not count a commit that only adds or removes a stop file or a page record, even with the trailers", () => {
+    const { root, since } = builtRepo([]);
+    const trailed = (files, message) => {
+      write(root, files);
+      git(root, "add", "-A");
+      git(root, "commit", "-q", "-m", message, "--trailer", "Spec: 900", "--trailer", "Task: T-001");
+    };
+    trailed({ [`${DIR}/stop.json`]: STOP }, "stop");
+    trailed({ [`${DIR}/stop.json`]: null, "specs/901-other/page.json": { url: "x" } }, "clear the stop, record a page");
+    expect(mergedTasks(root, SPEC, { branch: "b/900-fixture", since })).toEqual([]);
+    trailed({ [`${DIR}/stop.json`]: STOP, "app/src/one.ts": "export const one = 1;\n" }, "a stop and code");
+    expect(mergedTasks(root, SPEC, { branch: "b/900-fixture", since })).toEqual(["T-001"]);
   });
 
   it("refuses an approved commit that is not in the repository", () => {
@@ -232,6 +248,47 @@ describe("build: next refuses without an approval that covers a plan", () => {
   });
 });
 
+describe("build: next reads origin's build branch, never a stale local one", () => {
+  /** approvedRepo with a bare origin that holds b/900-fixture with T-001 merged; the checkout is on that branch. */
+  function withOrigin() {
+    const root = approvedRepo({ plan_hash: `sha256:${"a".repeat(64)}` });
+    const origin = path.join(makeRepo(), "origin.git");
+    git(root, "init", "-q", "--bare", origin);
+    git(root, "remote", "add", "origin", origin);
+    git(root, "checkout", "-q", "-b", "b/900-fixture");
+    git(root, "commit", "-q", "--allow-empty", "-m", "build T-001", "--trailer", "Spec: 900", "--trailer", "Task: T-001");
+    git(root, "push", "-q", "origin", "b/900-fixture");
+    return root;
+  }
+  const next = (root) => cli(root, ["next", "900", "--evidence", ".factory/evidence.json", "--json"]);
+
+  it("answers from origin's build branch when there is no local one", () => {
+    const root = withOrigin();
+    git(root, "checkout", "-q", "pr");
+    git(root, "branch", "-q", "-D", "b/900-fixture");
+    const r = next(root);
+    expect([r.code, JSON.parse(r.stdout)]).toEqual([0, { spec: "900", state: "done", tasks: [], merged: ["T-001"] }]);
+  });
+
+  it("refuses a local build branch behind origin's, so it never hands out a task merged on GitHub", () => {
+    const root = withOrigin();
+    git(root, "reset", "-q", "--hard", "HEAD~1");
+    const r = next(root);
+    expect([r.code, r.stdout]).toEqual([1, ""]);
+    expect(r.stderr).toContain("the local build branch 'b/900-fixture' (");
+    expect(r.stderr).toContain("is not origin/b/900-fixture (");
+    expect(r.stderr).toContain("git merge --ff-only origin/b/900-fixture");
+  });
+
+  it("refuses a local build branch ahead of origin's", () => {
+    const root = withOrigin();
+    git(root, "commit", "-q", "--allow-empty", "-m", "not pushed");
+    const r = next(root);
+    expect([r.code, r.stdout]).toEqual([1, ""]);
+    expect(r.stderr).toContain("is not origin/b/900-fixture (");
+  });
+});
+
 describe("build: a stop blocks next", () => {
   // @guard build/stop-blocks
   it("prints the stop and no task, and exits 1, even with no approval at all", () => {
@@ -249,6 +306,32 @@ describe("build: a stop blocks next", () => {
     expect(r.code).toBe(1);
     expect(r.out).toContain("next 900: STOPPED (the stop file is malformed)");
     expect(r.out).toContain(`a person clears it by deleting ${DIR}/stop.json`);
+  });
+
+  // @guard build/stop-blocks
+  it("counts a stop committed on the build branch while the checkout has no stop file", () => {
+    const root = makeRepo(specFiles("900", { slug: "fixture" }));
+    git(root, "checkout", "-q", "-b", "b/900-fixture");
+    commit(root, { [`${DIR}/stop.json`]: STOP }, "stop the build");
+    git(root, "checkout", "-q", "pr");
+    const r = cli(root, ["next", "900", "--json"]);
+    expect([r.code, exists(root, `${DIR}/stop.json`), r.stdout]).toEqual([
+      1,
+      false,
+      `${JSON.stringify({ spec: "900", state: "stopped", tasks: [], merged: [], stop: STOP })}\n`,
+    ]);
+  });
+
+  // @guard build/stop-blocks
+  it("counts a malformed stop committed on origin's build branch as a stop", () => {
+    const root = makeRepo(specFiles("900", { slug: "fixture" }));
+    git(root, "checkout", "-q", "-b", "b/900-fixture");
+    commit(root, { [`${DIR}/stop.json`]: "not json" }, "stop the build");
+    git(root, "update-ref", "refs/remotes/origin/b/900-fixture", "HEAD");
+    git(root, "checkout", "-q", "pr");
+    git(root, "branch", "-q", "-D", "b/900-fixture");
+    const r = cli(root, ["next", "900"]);
+    expect([r.code, r.out.split("\n")[0]]).toEqual([1, "next 900: STOPPED (the stop file is malformed)"]);
   });
 });
 
@@ -275,6 +358,15 @@ describe("build: factory stop", () => {
     expect(runStop(root, ARGS, o.out, { now })).toBe(1);
     expect(o.lines.err.join("\n")).toContain("the first one");
     expect(JSON.parse(read(root, `${DIR}/stop.json`)).detail).toBe("the first one");
+  });
+
+  it("takes a --detail that begins with -- as the detail", () => {
+    const root = repo();
+    const o = out();
+    expect(
+      runStop(root, ["900", "--reason", "ci-red", "--task", "T-001", "--detail", "--force was needed"], o.out, { now }),
+    ).toBe(0);
+    expect(JSON.parse(read(root, `${DIR}/stop.json`)).detail).toBe("--force was needed");
   });
 
   it("refuses a task the plan does not have", () => {
@@ -349,6 +441,22 @@ describe("lib/gh: the one place that runs gh", () => {
     expect(caught.fix).toContain("--evidence <file>");
   });
 
+  it("names the fix its caller gives: a failure of gh under landable does not send the person to --evidence", async () => {
+    const run = () => {
+      throw Object.assign(new Error("x"), { status: 1, stderr: "HTTP 502" });
+    };
+    const lines = [];
+    const caught = await runLandable(
+      makeRepo(),
+      ["--pr", "12"],
+      { log: (s) => lines.push(s), err: (s) => lines.push(s) },
+      { run },
+    ).catch((e) => e);
+    expect([caught instanceof FactoryError, caught.message, lines]).toEqual([true, "gh api /pulls/12 failed (exit 1)", []]);
+    expect(caught.fix).toContain("gh auth login");
+    expect(caught.fix).not.toContain("--evidence");
+  });
+
   it("runs gh in the repository it is given, so --root selects the GitHub project too", () => {
     const seen = [];
     const run = (args, opts) => {
@@ -393,7 +501,7 @@ function taskPullRepo(task = "T-001", trailers = ["Spec: 900", `Task: ${task}`])
   write(root, { "app/src/hello.ts": "export const hello = 1;\n" });
   git(root, "add", "-A");
   git(root, "commit", "-q", "-m", "build", ...trailers.flatMap((t) => ["--trailer", t]));
-  return { root, head: git(root, "rev-parse", "HEAD").trim() };
+  return { root, head: git(root, "rev-parse", "HEAD").trim(), tip: git(root, "rev-parse", "b/900-fixture").trim() };
 }
 const factsFor = (head, o = {}) => ({
   number: 12,
@@ -403,10 +511,20 @@ const factsFor = (head, o = {}) => ({
   result: "success",
   ...o,
 });
-const passedOn = (root, head, result = "passed", extra = {}) =>
+/** A review of 900/T-001 (or `extra.key`) on `head`, from the build branch's tip unless `extra.base` names another commit. */
+const passedOn = (root, head, result = "passed", { key = "900/T-001", ...extra } = {}) =>
   write(root, {
     ".factory/review.json": {
-      "900/T-001": [{ at: "2026-01-03T10:00:00.000Z", base: "a".repeat(40), head, result, blocking: [], ...extra }],
+      [key]: [
+        {
+          at: "2026-01-03T10:00:00.000Z",
+          base: git(root, "rev-parse", "b/900-fixture").trim(),
+          head,
+          result,
+          blocking: [],
+          ...extra,
+        },
+      ],
     },
   });
 
@@ -437,6 +555,59 @@ describe("build: landable answers yes only on complete information", () => {
     const { root, head } = taskPullRepo();
     passedOn(root, head);
     expect(landable(factsFor(head), { root })).toEqual({ landable: true, refused: false, task: "T-001", reasons: [] });
+  });
+
+  it("prints the full head commit it checked, and gives it in JSON, so the merge can be pinned to it", () => {
+    const { root, head } = taskPullRepo();
+    passedOn(root, head);
+    write(root, { ".factory/facts.json": factsFor(head) });
+    const human = cli(root, ["landable", "--pr", "12", "--facts", ".factory/facts.json"]);
+    const json = cli(root, ["landable", "--pr", "12", "--facts", ".factory/facts.json", "--json"]);
+    expect([human.code, human.stdout.split("\n").filter((l) => l.includes(head))]).toEqual([0, [`  head_sha: ${head}`]]);
+    expect([json.code, JSON.parse(json.stdout).head_sha]).toEqual([0, head]);
+  });
+
+  // @guard build/landable
+  it("answers no when the review that passed began at the head itself, so it read no diff", () => {
+    const { root, head } = taskPullRepo();
+    passedOn(root, head, "passed", { base: head });
+    expect(landable(factsFor(head), { root })).toEqual({
+      landable: false,
+      refused: false,
+      task: "T-001",
+      reasons: [
+        `the review of 900/T-001 began at the head ${head.slice(0, 7)} itself, so it did not read the pull request's diff`,
+      ],
+    });
+  });
+
+  // @guard build/landable
+  it("answers no when the review that passed began at a commit inside the pull request", () => {
+    const { root, head: inside } = taskPullRepo();
+    const head = commit(root, { "app/src/later.ts": "export const later = 1;\n" }, "more");
+    passedOn(root, head, "passed", { base: inside });
+    expect(landable(factsFor(head), { root }).reasons).toEqual([
+      `the review of 900/T-001 began at ${inside.slice(0, 7)}, a commit inside the pull request, so it did not read the whole diff`,
+    ]);
+  });
+
+  // @guard build/landable
+  it("answers no when the review that passed began at a commit that is not on the build branch", () => {
+    const { root, head } = taskPullRepo();
+    git(root, "checkout", "-q", "-b", "elsewhere", "main");
+    const other = commit(root, { "app/src/other.ts": "export const other = 1;\n" }, "elsewhere");
+    passedOn(root, head, "passed", { base: other });
+    expect(landable(factsFor(head), { root }).reasons).toEqual([
+      `the review of 900/T-001 began at ${other.slice(0, 7)}, which is not on the build branch b/900-fixture, so it read another diff`,
+    ]);
+  });
+
+  // @guard build/landable
+  it("answers no when only another task's review passed on the head", () => {
+    const { root, head } = taskPullRepo();
+    passedOn(root, head, "passed", { key: "900/T-002" });
+    const r = landable(factsFor(head), { root });
+    expect([r.landable, r.reasons]).toEqual([false, [`no review of 900/T-001 in ${root}: not run, which is not a pass`]]);
   });
 
   // @guard build/landable
@@ -506,10 +677,16 @@ describe("build: landable answers yes only on complete information", () => {
 describe("build: pullFacts reads the pull request and its result check through gh", () => {
   const sha = "e".repeat(40);
   const runsPath = `/commits/${sha}/check-runs?check_name=result&per_page=100`;
-  const pull = { number: 12, base: { ref: "b/900-fixture" }, head: { ref: "t/900", sha } };
-  const run = (id, status, conclusion, name = "result") => ({ id, name, status, conclusion });
+  const pull = { number: 12, state: "open", base: { ref: "b/900-fixture" }, head: { ref: "t/900", sha } };
+  const run = (id, status, conclusion, name = "result", slug = "github-actions") => ({
+    id,
+    name,
+    status,
+    conclusion,
+    app: { slug },
+  });
 
-  it("takes the latest run named result: a re-run that failed after a success is a failure", async () => {
+  it("answers failure when a run named result failed after one that succeeded", async () => {
     const f = fakeGh({
       "/pulls/12": pull,
       [runsPath]: { check_runs: [run(2, "completed", "failure"), run(1, "completed", "success")] },
@@ -521,6 +698,35 @@ describe("build: pullFacts reads the pull request and its result check through g
       head_sha: sha,
       result: "failure",
     });
+  });
+
+  it("answers failure when a run named result failed before a later one succeeded: every run must succeed", async () => {
+    const f = fakeGh({
+      "/pulls/12": pull,
+      [runsPath]: { check_runs: [run(1, "completed", "failure"), run(2, "completed", "success")] },
+    });
+    expect((await pullFacts(ghClient({ run: f.run }), 12)).result).toBe("failure");
+  });
+
+  it("answers null when the only run named result is another app's, and success for GitHub Actions' runs alone", async () => {
+    const foreign = fakeGh({
+      "/pulls/12": pull,
+      [runsPath]: { check_runs: [run(1, "completed", "success", "result", "other-app")] },
+    });
+    const mixed = fakeGh({
+      "/pulls/12": pull,
+      [runsPath]: { check_runs: [run(1, "completed", "failure", "result", "other-app"), run(2, "completed", "success")] },
+    });
+    expect([
+      (await pullFacts(ghClient({ run: foreign.run }), 12)).result,
+      (await pullFacts(ghClient({ run: mixed.run }), 12)).result,
+    ]).toEqual([null, "success"]);
+  });
+
+  it("refuses a pull request that is not open, naming its state", async () => {
+    const f = fakeGh({ "/pulls/12": { ...pull, state: "closed" }, [runsPath]: { check_runs: [run(1, "completed", "success")] } });
+    const caught = await pullFacts(ghClient({ run: f.run }), 12).catch((e) => e);
+    expect([caught instanceof FactoryError, caught.message]).toEqual([true, "pull request 12 is closed, not open"]);
   });
 
   it("answers null for a run still in progress, and for no run named result", async () => {
@@ -535,13 +741,18 @@ describe("build: pullFacts reads the pull request and its result check through g
   it("refuses a pull request or check runs in another shape, naming the request", async () => {
     const badPull = fakeGh({ "/pulls/12": { number: 12, base: {} } });
     const badRuns = fakeGh({ "/pulls/12": pull, [runsPath]: { check_runs: [{ id: "1" }] } });
+    const noApp = fakeGh({ "/pulls/12": pull, [runsPath]: { check_runs: [{ ...run(1, "completed", "success"), app: null }] } });
+    const noState = fakeGh({ "/pulls/12": { ...pull, state: undefined } });
     const a = await pullFacts(ghClient({ run: badPull.run }), 12).catch((e) => e);
     const b = await pullFacts(ghClient({ run: badRuns.run }), 12).catch((e) => e);
-    expect([
-      a instanceof FactoryError,
-      a.message.startsWith("gh api /pulls/12 did not answer"),
-      b.message.startsWith(`gh api /commits/${sha}/check-runs did not answer`),
-    ]).toEqual([true, true, true]);
+    const c = await pullFacts(ghClient({ run: noApp.run }), 12).catch((e) => e);
+    const d = await pullFacts(ghClient({ run: noState.run }), 12).catch((e) => e);
+    expect([a, b, c, d].map((e) => [e instanceof FactoryError, e.message.split(" did not answer")[0]])).toEqual([
+      [true, "gh api /pulls/12"],
+      [true, `gh api /commits/${sha}/check-runs`],
+      [true, `gh api /commits/${sha}/check-runs`],
+      [true, "gh api /pulls/12"],
+    ]);
   });
 });
 

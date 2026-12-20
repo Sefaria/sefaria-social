@@ -194,12 +194,12 @@ const nextOf = (root) => {
 };
 const answer = (state, tasks, merged) => ({ spec: "900", state, tasks, merged });
 
-/** A review state as 088's `review run` keeps it: one review of `head` for the key, with the given result and findings. */
+/** A review state as 088's `review run` keeps it: one review of base..head for the key, with the given result and findings. */
 const reviewState = (entries) =>
   Object.fromEntries(
-    Object.entries(entries).map(([key, { head, result, blocking = [] }]) => [
+    Object.entries(entries).map(([key, { base = "a".repeat(40), head, result, blocking = [] }]) => [
       key,
-      [{ at: "2026-01-03T10:00:00.000Z", base: "a".repeat(40), head, result, blocking }],
+      [{ at: "2026-01-03T10:00:00.000Z", base, head, result, blocking }],
     ]),
   );
 /** A task's pull request: a branch cut from the build branch with one commit carrying the task's trailers; its head. */
@@ -218,7 +218,8 @@ function landableOf(o = {}) {
   const head = taskPull(root, "T-001");
   const facts = { number: 12, base_ref: "b/900-fixture", head_ref: "t/900-T-001", head_sha: head, result: "success" };
   write(root, { ".factory/facts.json": { ...facts, ...(o.facts ?? {}) } });
-  const review = (o.review ?? ((h) => ({ "900/T-001": { head: h, result: "passed" } })))(head);
+  const tip = git(root, "rev-parse", "b/900-fixture").trim();
+  const review = (o.review ?? ((h) => ({ "900/T-001": { base: tip, head: h, result: "passed" } })))(head);
   if (review !== null) write(root, { ".factory/review.json": reviewState(review) });
   const r = cli(root, ["landable", "--pr", "12", "--facts", ".factory/facts.json"]);
   return { code: r.code, first: r.out.split("\n")[0], out: r.out, head };
@@ -250,6 +251,127 @@ function buildSpecLines(skill) {
   const r = cli(root, ["doctor", "--skip-tests"]);
   return { code: r.code, lines: r.out.split("\n").filter((l) => l.includes("[build-spec-steps]")) };
 }
+
+describe("spec 091: the build reads the build branch, and reports only what it can show", () => {
+  /** A clean build of both tasks with each review passed on its merged commit; the review state of each, by key. */
+  function cleanBuild() {
+    const root = approvedBuild();
+    const one = mergeWith(root, "T-001", { "app/src/one.ts": "export const one = 1;\n", "app/src/one.test.ts": TAGGED });
+    const two = mergeWith(root, "T-002", { "app/src/two.ts": "export const two = 2;\n" });
+    const states = { "900/T-001": { ...one, result: "passed" }, "900/T-002": { ...two, result: "passed" } };
+    write(root, { ".factory/review.json": reviewState(states) });
+    return { root, one, two, states };
+  }
+  const kinds = (json) => json?.differences.map((d) => [d.kind, d.detail]);
+
+  it("reports a change to specs/approvals.json or to another spec's folder as a file no task names, but not its own folder", () => {
+    const { root } = cleanBuild();
+    commit(root, {
+      "specs/approvals.json": {},
+      "specs/901-other/spec.md": "# Other\n",
+      [`${DIR}/notes.md`]: "Notes on the build.\n",
+    });
+    const [code, json] = reportOf(root);
+    expect([code, kinds(json)]).toEqual([
+      1,
+      [
+        ["file-outside-tasks", "specs/901-other/spec.md changed on b/900-fixture since the approval and no task names it"],
+        ["file-outside-tasks", "specs/approvals.json changed on b/900-fixture since the approval and no task names it"],
+      ],
+    ]);
+  });
+
+  it("reports a passed review whose head is not on the build branch as open, not as nothing open", () => {
+    const { root, two, states } = cleanBuild();
+    git(root, "checkout", "-q", "-b", "t/900-T-001-again", two.base);
+    const elsewhere = commit(root, { "app/src/one.ts": "export const one = 11;\n" }, "a review of another commit");
+    git(root, "checkout", "-q", "b/900-fixture");
+    write(root, {
+      ".factory/review.json": reviewState({ ...states, "900/T-001": { base: two.base, head: elsewhere, result: "passed" } }),
+    });
+    const [code, json] = reportOf(root);
+    expect([code, kinds(json)]).toEqual([
+      1,
+      [
+        [
+          "finding-open",
+          `T-001: the review on record (${elsewhere.slice(0, 7)}) is not of the merged commit, so its open findings are not known`,
+        ],
+      ],
+    ]);
+  });
+
+  it("reports a passed review of another task's commits under this task's key as open", () => {
+    const { root, two, states } = cleanBuild();
+    write(root, { ".factory/review.json": reviewState({ ...states, "900/T-001": { ...two, result: "passed" } }) });
+    const [code, json] = reportOf(root);
+    expect([code, kinds(json)]).toEqual([
+      1,
+      [
+        [
+          "finding-open",
+          `T-001: the review on record (${two.head.slice(0, 7)}) is not of the merged commit, so its open findings are not known`,
+        ],
+      ],
+    ]);
+  });
+
+  it("reads each --review-root given, so a task reviewed in another worktree counts", () => {
+    const { root, states } = cleanBuild();
+    const [a, b] = [makeRepo(), makeRepo()];
+    write(a, { ".factory/review.json": reviewState({ "900/T-001": states["900/T-001"] }) });
+    write(b, { ".factory/review.json": reviewState({ "900/T-002": states["900/T-002"] }) });
+    const both = reportOf(root, ["--review-root", a, "--review-root", b]);
+    const one = reportOf(root, ["--review-root", a]);
+    expect([both[0], kinds(both[1]), one[0], kinds(one[1])]).toEqual([
+      0,
+      [],
+      1,
+      [
+        [
+          "finding-open",
+          `T-002: its review state was not found (no review of 900/T-002 in ${a}), so its open findings are not known`,
+        ],
+      ],
+    ]);
+  });
+
+  it("reads the plan from the build branch, not from an edit left uncommitted in the checkout", () => {
+    const { root } = cleanBuild();
+    write(root, { [`${DIR}/tasks.yaml`]: TASKS.split("- id: T-002")[0] });
+    const [code, json] = reportOf(root);
+    expect([code, kinds(json)]).toEqual([0, []]);
+  });
+
+  it("refuses when the checkout is not the build branch's tip, so it never reports on another tree", () => {
+    const { root } = cleanBuild();
+    git(root, "checkout", "-q", "pr");
+    const r = cli(root, ["report", "900", "--evidence", ".factory/evidence.json", "--json"]);
+    expect([r.code, r.stdout]).toEqual([1, ""]);
+    expect(r.stderr).toContain("the checkout (HEAD ");
+    expect(r.stderr).toContain("is not the tip of the build branch b/900-fixture (");
+    expect(r.stderr).toContain("fix: git switch b/900-fixture");
+  });
+
+  it("gives a stop committed on the build branch in its JSON, and the result page shows it first", () => {
+    const { root } = cleanBuild();
+    const stop = {
+      spec: "900",
+      reason: "ci-red",
+      task: "T-002",
+      detail: "CI is red after two fixes",
+      at: "2026-01-04T10:00:00.000Z",
+    };
+    commit(root, { [`${DIR}/stop.json`]: stop }, "stop the build");
+    const [code, json] = reportOf(root);
+    expect([code, json?.stop, kinds(json)]).toEqual([1, stop, []]);
+    write(root, { ".factory/report.json": json });
+    const p = page(root, ["--result", "--report", ".factory/report.json"]);
+    const band = p.html.slice(p.html.indexOf('<section id="band"'));
+    const stopAt = band.indexOf("The build stopped: <b>ci-red</b> at <b>T-002</b>: CI is red after two fixes");
+    expect([p.code, stopAt > 0, stopAt < band.indexOf('<ul class="states">')]).toEqual([0, true, true]);
+  });
+});
 
 describe("spec 091: the orchestrating skill names its steps in order and its stops", () => {
   // @ac 091/AC-011
@@ -360,10 +482,12 @@ describe("spec 091: factory landable says whether a task's pull request may merg
 /** Tests tagged for each criterion of spec 900, in T-001's test file. */
 const TAGGED =
   ["AC-001", "AC-002", "AC-003"].map((ac) => ["// @ac", `900/${ac}`].join(" ") + `\nit("${ac}", () => {});\n`).join("") + "\n";
-/** A merge of a task into the build branch that changes `files`. */
+/** A merge of a task into the build branch that changes `files`: { base, head }, the commits a review of it reads. */
 const mergeWith = (root, id, files) => {
+  const base = git(root, "rev-parse", "HEAD").trim();
   commit(root, files, `build ${id}`);
   git(root, "commit", "-q", "--amend", "--no-edit", "--trailer", "Spec: 900", "--trailer", `Task: ${id}`);
+  return { base, head: git(root, "rev-parse", "HEAD").trim() };
 };
 /** `factory report 900 --json` with the fixture's evidence: [exit code, the JSON it printed (null when none), all output]. */
 const reportOf = (root, extra = []) => {
@@ -400,12 +524,12 @@ describe("spec 091: factory report lists each task's state and the differences f
   // @ac 091/AC-010
   it("prints each task's state and no difference for a clean build, exits 0, and its JSON renders as the result page", () => {
     const root = approvedBuild();
-    mergeWith(root, "T-001", { "app/src/one.ts": "export const one = 1;\n", "app/src/one.test.ts": TAGGED });
-    mergeWith(root, "T-002", { "app/src/two.ts": "export const two = 2;\n" });
+    const one = mergeWith(root, "T-001", { "app/src/one.ts": "export const one = 1;\n", "app/src/one.test.ts": TAGGED });
+    const two = mergeWith(root, "T-002", { "app/src/two.ts": "export const two = 2;\n" });
     write(root, {
       ".factory/review.json": reviewState({
-        "900/T-001": { head: "c".repeat(40), result: "passed" },
-        "900/T-002": { head: "d".repeat(40), result: "passed" },
+        "900/T-001": { ...one, result: "passed" },
+        "900/T-002": { ...two, result: "passed" },
       }),
     });
     const human = cli(root, ["report", "900", "--evidence", ".factory/evidence.json"]);
@@ -435,12 +559,12 @@ describe("spec 091: factory report lists each task's state and the differences f
   // @ac 091/AC-010
   it("lists a plan.md changed since the approval as plan-changed", () => {
     const root = approvedBuild();
-    mergeWith(root, "T-001", {
+    const one = mergeWith(root, "T-001", {
       "app/src/one.ts": "export const one = 1;\n",
       "app/src/one.test.ts": TAGGED,
       [`${DIR}/plan.md`]: `${PLAN}\nOne more line.\n`,
     });
-    write(root, { ".factory/review.json": reviewState({ "900/T-001": { head: "c".repeat(40), result: "passed" } }) });
+    write(root, { ".factory/review.json": reviewState({ "900/T-001": { ...one, result: "passed" } }) });
     const [code, json] = reportOf(root);
     expect([code, json?.tasks, json?.differences]).toEqual([
       1,
