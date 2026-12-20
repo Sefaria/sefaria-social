@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The factory CLI: `npm run factory -- <command>`. Commands: compile, approve, approval, gate, doctor, prove-red, atlas, atlas:build, present, next, stop,
-// landable, report,
+// landable, report, promotion,
 // and the agent-lane commands (F2): preflight, metrics, surfaces, qa-recount, collection, flake, quarantine, retro,
 // quality-score, holdout, review.
 // Each prints what failed, why, and the command that fixes it; exit code 0 = pass, 1 = fail, 2 = usage error.
@@ -35,6 +35,11 @@ const USAGE = `usage: npm run factory -- <command> [args]   (global: --root <dir
   report NNN [--json] [--evidence <file>] [--branch <ref>] [--pull-url <url>] [--review-root <dir>]…   each task's
                                state and the differences from the approved plan (exit 1 when there are any, or a stop),
                                from the build branch's tip checked out; --review-root may be given more than once
+  report NNN --notify          the owner's message, at most three plain lines: the spec, landed on the landing branch or
+                               stopped (reason, task), and the result page's address (page.json); prints, sends nothing
+  promotion [--facts <file>] [--json]   what a promotion of the landing branch (dev) to main would carry: the specs and
+                               tasks its Spec:/Task: trailers name, CI's result on its head, whether it contains main's
+                               head (exit 1 when result did not pass or it does not); merges nothing, opens nothing
 
   preflight <lane>             agent lanes: run or skip with a notice (review|qa|security|retro|holdout)
   metrics record|from-run …    append JSON lines to the factory-data branch (or --local <file>, --dry-run)
@@ -65,6 +70,7 @@ const COMMANDS = {
   stop: async () => (await import("./build.mjs")).runStop,
   landable: async () => (await import("./build.mjs")).runLandable,
   report: async () => (await import("./build.mjs")).runReport,
+  promotion: async () => (await import("./promotion.mjs")).runPromotion,
   preflight: async () => (await import("./preflight.mjs")).runPreflight,
   metrics: async () => (await import("./metrics.mjs")).runMetrics,
   surfaces: async () => (await import("./surfaces.mjs")).runSurfaces,

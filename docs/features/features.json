@@ -2173,14 +2173,19 @@
       "area": "ops",
       "name": "A person promotes dev to main, and a pull request may carry several specs",
       "description": "`factory promotion` prints the specs on the landing branch that the default branch lacks and whether the promotion is ready; it merges nothing. A task trailer names its spec (`Task: NNN/T-xxx`), so the gate judges each task against its own spec's work order.",
-      "status": "planned",
+      "status": "built",
       "spec": "092",
-      "acs": [],
+      "acs": ["092/AC-007", "092/AC-008", "092/AC-009"],
       "surfaces": [],
       "depends_on": {},
-      "tests": [],
+      "tests": ["factory/test/acceptance-092.test.mjs"],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "092",
+          "date": "2026-12-20"
+        }
+      ]
     },
     {
       "id": "ROOM-001",

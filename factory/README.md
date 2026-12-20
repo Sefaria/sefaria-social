@@ -273,6 +273,26 @@ show <commit>:<path>`).
     difference and no stop, 1 otherwise. `--json` prints exactly what `present NNN --result --report <file>` reads:
     `{ "spec", "tasks": [{ "id", "state" }], "differences": [{ "kind", "detail" }], "pull_url": --pull-url or null,
 "stop": the stop or null }`.
+- `npm run factory -- report NNN --notify` (spec 092, AC-006): the owner's message, at most three lines of plain text, on
+  standard output, exit 0; it takes no other option (one is a usage error, exit 2). Line 1 `spec NNN: <title>`; line 2,
+  in this order, `stopped: <reason> at <task>` (a stop wherever `next` reads one; a malformed one is `stopped: <file> is
+malformed`), `landed on <landing>` (the build branch's tip, as `buildRef` reads it, is contained in origin's landing
+  branch), or `not landed: <where it stands>` (no build branch yet, origin's landing branch not fetched, or the tip not
+  on it); line 3 `result page: <url>` from `specs/NNN-slug/page.json` when it is a JSON object whose `url` is an https
+  address (`pageAddress`), else `no result page: <why>`. Text from files is printed as one line (`oneLine`). It needs no
+  approval evidence and sends nothing: the orchestrating skill sends the lines.
+- `npm run factory -- promotion [--facts <file>] [--json]` (`promotion.mjs`, spec 092, AC-007): what a promotion of the
+  landing branch to the default branch would carry, both named in `factory/branches.json`. It prints the specs named by
+  `Spec:` trailers in `origin/<default>..origin/<landing>`, each with its tasks (`Task: NNN/T-xxx` for that spec, or an
+  unqualified `Task: T-xxx` on a commit that names one spec; `specsBetween`); whether CI's `result` passed on the landing
+  branch's head; and whether the landing branch contains the default branch's head. Exit 1 when `result` did not pass or
+  the head is not contained, each said in one `  x` line with what to do (guard `build/promotion-ready`, a rule of
+  `build.mjs` so doctor collects it); exit 0 otherwise, also when there is no spec to promote. `result` comes from `--facts
+<file>`, `{ "branch": "<landing>", "head_sha": "<40 hex>", "result": "<conclusion>"|null }` (checked by
+  `promotionFactsProblems`, and refused when it is of another branch or commit), or through `gh` with `resultOf(gh, sha)`,
+  the same validated read of GitHub Actions' `result` check runs that `pullFacts` uses. Missing `origin/<branch>` refs
+  are a refusal with the fetch to run. `--json` prints `{ ready, default, landing, default_head, landing_head, specs,
+result, contains, reasons }`. It merges nothing and opens nothing: a person opens and merges the promotion.
 - `lib/gh.mjs` `ghClient({ run })`: `get(path)` and `getAll(path)` as `gh api repos/{owner}/{repo}<path>` (`--paginate
 --slurp` for lists), the same shape as `approval-github.mjs`'s `client()`, so `fetchEvidence` reads through it
   unchanged. `run` defaults to `execFileSync("gh", …)` in the `--root` repository, with no shell and a 60 s limit; gh's

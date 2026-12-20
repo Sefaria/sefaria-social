@@ -33,6 +33,7 @@ export const RULES = [
   "landable",
   "lands-when-finished",
   "main-needs-pull-request",
+  "promotion-ready",
 ];
 export { STOP_REASONS };
 
@@ -732,6 +733,17 @@ export async function pullFacts(gh, n, { landing: dev = null, home = null } = {}
       "Only an open pull request merges; a closed one is never landable.",
     );
   const sha = pull.head.sha;
+  const result = await resultOf(gh, sha);
+  const facts = { number: n, base_ref: pull.base.ref, head_ref: pull.head.ref, head_sha: sha, result };
+  return dev !== null && pull.base.ref === dev ? { ...facts, default_protection: await protectionOf(gh, home) } : facts;
+}
+
+/**
+ * CI's `result` on commit `sha`, read through gh and validated: "success" when every run of GitHub Actions' check named
+ * `result` completed with success; the conclusion of one that completed otherwise; null when there is none or one is still
+ * running. Only GitHub Actions' runs count (another app may name a check `result` too). Used by `landable` and `promotion`.
+ */
+export async function resultOf(gh, sha) {
   const runs = await gh.get(`/commits/${sha}/check-runs?check_name=result&per_page=100`);
   if (
     !isObj(runs) ||
@@ -756,9 +768,7 @@ export async function pullFacts(gh, n, { landing: dev = null, home = null } = {}
   const ours = runs.check_runs.filter((r) => r.name === "result" && r.app.slug === CI_APP);
   const failed = ours.find((r) => r.status === "completed" && r.conclusion && r.conclusion !== "success");
   const done = ours.length > 0 && ours.every((r) => r.status === "completed" && r.conclusion === "success");
-  const result = failed ? failed.conclusion : done ? "success" : null;
-  const facts = { number: n, base_ref: pull.base.ref, head_ref: pull.head.ref, head_sha: sha, result };
-  return dev !== null && pull.base.ref === dev ? { ...facts, default_protection: await protectionOf(gh, home) } : facts;
+  return failed ? failed.conclusion : done ? "success" : null;
 }
 
 /**
@@ -1030,12 +1040,91 @@ export async function report(root, id, { evidence, branch: given, pullUrl = null
   return { spec: nnn, tasks: states, differences, pull_url: pullUrl, stop, merged, branch, owners: who.where };
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// factory report NNN --notify (spec 092, AC-006)
+
+/** Text from a file as one plain line: control characters, line and paragraph separators become one space. */
+export const oneLine = (v) =>
+  String(v)
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
+    .replace(/ {2,}/g, " ")
+    .trim();
+
+/**
+ * The address of the result page in `specs/<dir>/page.json`: { url } when the file is a JSON object whose `url` is an https
+ * address with no space or control character in it, else { missing: why }.
+ */
+export function pageAddress(root, dir) {
+  const rel = `${dir}/page.json`;
+  const text = readText(root, rel);
+  if (text === null) return { missing: `${rel} is missing` };
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { missing: `${rel} is not valid JSON` };
+  }
+  if (!isObj(data) || typeof data.url !== "string") return { missing: `${rel} has no url` };
+  let u;
+  try {
+    u = new URL(data.url);
+  } catch {
+    u = null;
+  }
+  // eslint-disable-next-line no-control-regex
+  if (u === null || u.protocol !== "https:" || /[\s\u0000-\u001f\u007f-\u009f]/.test(data.url))
+    return { missing: `${rel} has no https address in url` };
+  return { url: data.url };
+}
+
+/**
+ * The message to the owner about spec `id`'s build, at most three plain lines: `spec NNN: <title>`; what happened, `stopped:
+ * <reason> at <task>` (a stop wherever `next` reads one, said before anything else), `landed on <landing>` (the build
+ * branch's tip is contained in origin's landing branch), or `not landed: <where it stands>`; and `result page: <address>`
+ * from page.json, or `no result page: <why>`. Formats only: it sends nothing and needs no approval evidence.
+ */
+export function notifyLines(root, id) {
+  const spec = loadSpec(root, normalizeId(id));
+  const title = oneLine(spec.frontmatter.title ?? "");
+  const { landing: dev } = branchesFor(root);
+  const stop = stopOf(root, spec);
+  let what;
+  if (stop?.malformed) what = `stopped: ${stopFile(spec)} is malformed`;
+  else if (stop) what = `stopped: ${oneLine(stop.reason)} at ${oneLine(stop.task)}`;
+  else what = landedLine(root, spec, dev);
+  const page = pageAddress(root, spec.dir);
+  return [
+    `spec ${spec.id}: ${title || "(no title)"}`,
+    what,
+    page.url ? `result page: ${page.url}` : `no result page: ${page.missing}`,
+  ];
+}
+
+/** `landed on <dev>`, or `not landed: …` saying where the build branch stands against origin's landing branch. */
+function landedLine(root, spec, dev) {
+  const name = buildBranch(spec);
+  let ref;
+  try {
+    ref = buildRef(root, name);
+  } catch (e) {
+    if (!(e instanceof FactoryError)) throw e;
+    return `not landed: ${oneLine(e.message)}`;
+  }
+  if (ref === null) return `not landed: there is no build branch ${name} yet`;
+  const target = `refs/remotes/origin/${dev}`;
+  if (!commitExists(root, target)) return `not landed: origin/${dev} is not in this repository (git fetch origin)`;
+  const tip = shaOf(root, ref);
+  if (isAncestor(root, tip, target)) return `landed on ${dev}`;
+  return `not landed: ${ref} (${tip.slice(0, 7)}) is not on origin/${dev} yet`;
+}
+
 const REPORT_USAGE =
-  "usage: npm run factory -- report NNN [--json] [--evidence <file>] [--branch <ref>] [--pull-url <url>] [--review-root <dir>]…";
+  "usage: npm run factory -- report NNN [--json] [--evidence <file>] [--branch <ref>] [--pull-url <url>] [--review-root <dir>]…\n       npm run factory -- report NNN --notify";
 
 /** `report NNN …`: exit 0 with no difference and no stop, 1 otherwise and when refused. */
 export async function runReport(root, args, out, deps = {}) {
-  const a = parseArgs(args, ["--evidence", "--branch", "--pull-url", "--review-root"], ["--json"], {
+  const a = parseArgs(args, ["--evidence", "--branch", "--pull-url", "--review-root"], ["--json", "--notify"], {
     multi: ["--review-root"],
   });
   const usage = (why) => {
@@ -1043,6 +1132,12 @@ export async function runReport(root, args, out, deps = {}) {
     return 2;
   };
   if (a.usage) return usage(a.usage);
+  if (a.opt["--notify"]) {
+    const other = Object.keys(a.opt).filter((k) => k !== "--notify");
+    if (other.length) return usage(`--notify takes no other option (got ${other.join(", ")})`);
+    out.log(notifyLines(root, a.id).join("\n"));
+    return 0;
+  }
   const pullUrl = a.opt["--pull-url"] ?? null;
   if (pullUrl !== null && !PULL_URL.test(pullUrl))
     return usage(`--pull-url must be a GitHub pull request URL, https://github.com/<owner>/<repo>/pull/<n> (got ${pullUrl})`);
