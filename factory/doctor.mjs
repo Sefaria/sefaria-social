@@ -4,7 +4,8 @@
 // agent's frontmatter is invalid, or a SKILL.md contains `$` followed by a digit; a protected path has no code owner;
 // CLAUDE.md is over 150 lines; a relative docs link is broken; the pinned contract's hash differs from its recorded hash;
 // an agent job is uncapped, ungated or holds a credential it must not (F2); a workflow job has no time limit, an unknown
-// `needs`, or an unpinned third-party action; a surface used by a spec or the atlas is missing from factory/surface-map.yaml.
+// `needs`, or an unpinned third-party action; a surface used by a spec or the atlas is missing from factory/surface-map.yaml;
+// the build skill loses its review step, or the plan skill its closing steps (render, publish, record the page).
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
@@ -29,6 +30,8 @@ import { RULES as RETRO } from "./retro.mjs";
 import { RULES as QUALITY } from "./quality-score.mjs";
 import { RULES as HOLDOUT } from "./holdout.mjs";
 import { RULES as REVIEW } from "./review.mjs";
+import { RULES as PRESENT, STOP_REASONS } from "./present.mjs";
+import { RULES as BUILD } from "./build.mjs";
 import { listSpecs, loadFeatures, loadSpec } from "./lib/spec.mjs";
 import { RULES as GUARD_PATHS } from "../.claude/hooks/guard-paths.mjs";
 import { RULES as STOP_VERIFY } from "../.claude/hooks/stop-verify.mjs";
@@ -50,6 +53,8 @@ export const RULES = [
   "owners",
   "approval-workflow",
   "build-review-step",
+  "plan-page-step",
+  "build-spec-steps",
   "scheduled-retro",
 ];
 
@@ -75,6 +80,8 @@ export function allGuards() {
     ...ns("quality-score", QUALITY),
     ...ns("holdout", HOLDOUT),
     ...ns("review", REVIEW),
+    ...ns("present", PRESENT),
+    ...ns("build", BUILD),
     ...ns("doctor", RULES),
     ...ns("hook/guard-paths", GUARD_PATHS),
     ...ns("hook/stop-verify", STOP_VERIFY),
@@ -514,8 +521,7 @@ const BUILD_SKILL = ".claude/skills/build-task/SKILL.md";
 export function checkBuildReview(root) {
   const text = readText(root, BUILD_SKILL)?.replace(/\r\n/g, "\n");
   if (text == null) return [`${BUILD_SKILL} is missing, so no build runs the independent review`];
-  const section = text.split(/^## Steps[ \t]*$/m)[1]?.split(/^## /m)[0] ?? "";
-  const steps = section.split(/\n(?=\d+\. )/).filter((s) => /^\s*\d+\. /.test(s));
+  const steps = skillSteps(text);
   const first = (re) => steps.findIndex((s) => re.test(s));
   const review = first(/factory -- review run\b/);
   const verify = first(/(^|[^\w-])\/verify\b/);
@@ -534,6 +540,154 @@ export function checkBuildReview(root) {
     problems.push(
       `${BUILD_SKILL} does not say that a blocking, stale or not-run review makes the pull request a draft (one rule or step must name all four words)`,
     );
+  return problems;
+}
+
+/** The numbered items of a skill's `## Steps` section, in order (an item runs until the next numbered line). */
+function skillSteps(text) {
+  const section = text.split(/^## Steps[ \t]*$/m)[1]?.split(/^## /m)[0] ?? "";
+  return section.split(/\n(?=\d+\. )/).filter((s) => /^\s*\d+\. /.test(s));
+}
+
+const PLAN_SKILL = ".claude/skills/plan-spec/SKILL.md";
+
+/**
+ * Spec 091 (AC-004): the plan-spec skill ends with the page the owner approves from. After the compile step, in this order:
+ * a step that renders it (`factory -- present`), a step that publishes it, and a step that records its address in page.json.
+ * Nothing else makes a planning session do these, so an edit that drops or reorders one would go unnoticed.
+ */
+export function checkPlanPage(root) {
+  const text = readText(root, PLAN_SKILL)?.replace(/\r\n/g, "\n");
+  if (text == null) return [`${PLAN_SKILL} is missing, so no plan ends with a page`];
+  const steps = skillSteps(text);
+  const first = (re) => steps.findIndex((s) => re.test(s));
+  const compile = first(/factory -- compile\b/);
+  const present = first(/factory -- present\b/);
+  const publish = first(/\bpublish/i);
+  const record = first(/\bpage\.json\b/);
+  const problems = [];
+  if (compile === -1) problems.push(`${PLAN_SKILL} has no step that compiles the work order (\`factory -- compile\`)`);
+  if (present === -1)
+    problems.push(
+      `${PLAN_SKILL} has no step that renders the plan page with \`npm run factory -- present\`, so no plan gets a page`,
+    );
+  else if (compile !== -1 && present <= compile)
+    problems.push(`${PLAN_SKILL}: the step that renders the page (\`factory -- present\`) must come after the compile step`);
+  if (publish === -1)
+    problems.push(`${PLAN_SKILL} has no step that publishes the rendered page, so the owner has no page to approve from`);
+  else if (present !== -1 && publish <= present)
+    problems.push(
+      `${PLAN_SKILL}: the step that publishes the page must come after the step that renders it (\`factory -- present\`)`,
+    );
+  if (record === -1)
+    problems.push(
+      `${PLAN_SKILL} has no step that records the page's address in \`specs/NNN-slug/page.json\`, so nobody can find the page`,
+    );
+  else if (publish !== -1 && record <= publish)
+    problems.push(`${PLAN_SKILL}: the step that writes page.json must come after the step that publishes the page`);
+  return problems;
+}
+
+const SPEC_SKILL = ".claude/skills/build-spec/SKILL.md";
+
+/**
+ * Spec 091 (AC-011): the build-spec skill is the whole instruction of the session that builds an approved spec to its one pull
+ * request for main. Its Steps must name, in this order: the next task (`factory -- next`), the build of one task with the
+ * `build-task` skill, the landable check (`factory -- landable`) in a step before the one that merges (`gh pr merge`), and at
+ * the end the report (`factory -- report`) and the result page (`factory -- present` with `--result`). The file must name
+ * every stop reason `factory stop` takes, and that command. An edit that drops or reorders one would go unnoticed otherwise.
+ * It must also keep its protections: the step asking for the next task first runs `git fetch origin`; exactly one step
+ * merges, pinned with `--match-head-commit` and only on `landable: yes`; no `--admin` anywhere; no `--facts` or
+ * `--evidence` in a command (a backticked span) of a step, though a rule may say never to pass them; and the critical
+ * rules say "never merge into the default branch" and "never proof".
+ */
+export function checkBuildSpec(root) {
+  const text = readText(root, SPEC_SKILL)?.replace(/\r\n/g, "\n");
+  if (text == null) return [`${SPEC_SKILL} is missing, so no session can build an approved spec to the end`];
+  const steps = skillSteps(text);
+  const first = (re) => steps.findIndex((s) => re.test(s));
+  const next = first(/factory -- next\b/);
+  const build = first(/`build-task`/);
+  const landable = first(/factory -- landable\b/);
+  const merge = first(/\bgh pr merge\b/);
+  const report = first(/factory -- report\b/);
+  const present = first(/factory -- present\b[^\n]*--result\b/);
+  const problems = [];
+  if (next === -1) problems.push(`${SPEC_SKILL} has no step that asks for the next task (\`npm run factory -- next\`)`);
+  if (build === -1) problems.push(`${SPEC_SKILL} has no step that builds one task with the \`build-task\` skill`);
+  else if (next !== -1 && build <= next)
+    problems.push(`${SPEC_SKILL}: the step that builds one task must come after the step that asks for it (\`factory -- next\`)`);
+  if (landable === -1)
+    problems.push(
+      `${SPEC_SKILL} has no step that runs \`npm run factory -- landable\` before a merge, so a task's pull request could merge unchecked`,
+    );
+  if (merge === -1)
+    problems.push(`${SPEC_SKILL} has no step that merges a task's pull request into the build branch (\`gh pr merge\`)`);
+  if (landable !== -1 && build !== -1 && landable <= build)
+    problems.push(`${SPEC_SKILL}: the landable check (\`factory -- landable\`) must come after the step that builds the task`);
+  if (landable !== -1 && merge !== -1 && landable >= merge)
+    problems.push(
+      `${SPEC_SKILL}: the landable check (\`factory -- landable\`) must come before the step that merges (\`gh pr merge\`)`,
+    );
+  if (report === -1) problems.push(`${SPEC_SKILL} has no step at the end that runs \`npm run factory -- report\``);
+  else if (merge !== -1 && report <= merge)
+    problems.push(
+      `${SPEC_SKILL}: the report step (\`factory -- report\`) must come after the step that merges (\`gh pr merge\`)`,
+    );
+  if (present === -1)
+    problems.push(
+      `${SPEC_SKILL} has no step at the end that renders the result page (\`npm run factory -- present\` with \`--result\`)`,
+    );
+  else if (report !== -1 && present < report)
+    problems.push(
+      `${SPEC_SKILL}: the result page (\`factory -- present --result\`) must come after the report it renders (\`factory -- report\`)`,
+    );
+  for (const id of STOP_REASONS)
+    if (!new RegExp(`(^|[^\\w-])${id}([^\\w-]|$)`).test(text))
+      problems.push(`${SPEC_SKILL} does not name the stop reason \`${id}\`, so the build cannot stop for it`);
+  if (!/factory -- stop\b/.test(text))
+    problems.push(`${SPEC_SKILL} does not say how to record a stop (\`npm run factory -- stop\`)`);
+  problems.push(...buildSpecProtections(text, steps, next));
+  return problems;
+}
+
+/** The protections of the build-spec skill (see checkBuildSpec); `next` is the index of the step naming `factory -- next`. */
+function buildSpecProtections(text, steps, next) {
+  const problems = [];
+  if (next !== -1) {
+    const step = steps[next];
+    const fetch = step.indexOf("`git fetch origin`");
+    if (fetch === -1 || fetch > step.search(/factory -- next\b/))
+      problems.push(
+        `${SPEC_SKILL}: the step that asks for the next task does not first run \`git fetch origin\`, so it could read a stale build branch`,
+      );
+  }
+  const merges = steps.filter((s) => /\bgh pr merge\b/.test(s));
+  if (merges.length > 1)
+    problems.push(
+      `${SPEC_SKILL}: ${merges.length} steps run \`gh pr merge\`; exactly one may, so every merge is the one checked by landable`,
+    );
+  if (merges.length > 0) {
+    if (!/--match-head-commit <head_sha>/.test(merges[0]))
+      problems.push(
+        `${SPEC_SKILL}: the step that merges (\`gh pr merge\`) does not pass \`--match-head-commit <head_sha>\`, so a commit pushed after the landable check could merge unchecked`,
+      );
+    if (!(/\bonly\b/i.test(merges[0]) && /`landable: yes`/.test(merges[0])))
+      problems.push(
+        `${SPEC_SKILL}: the step that merges (\`gh pr merge\`) does not say it runs only when landable printed \`landable: yes\``,
+      );
+  }
+  if (/--admin\b/.test(text))
+    problems.push(`${SPEC_SKILL} names \`--admin\`, which merges past branch protection; the build never uses it`);
+  const commands = steps.flatMap((s) => [...s.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]));
+  for (const flag of ["--facts", "--evidence"])
+    if (commands.some((c) => new RegExp(`(^|\\s)${flag}\\b`).test(c)))
+      problems.push(`${SPEC_SKILL}: a step's command passes \`${flag}\`, which exists for tests; the build reads it from GitHub`);
+  const head = text.split(/^## Steps[ \t]*$/m)[0];
+  const at = head.search(/critical rules/i);
+  const rules = (at === -1 ? "" : head.slice(at)).replace(/\s+/g, " ").toLowerCase();
+  for (const phrase of ["never merge into the default branch", "never proof"])
+    if (!rules.includes(phrase)) problems.push(`${SPEC_SKILL}: the critical rules do not say "${phrase}"`);
   return problems;
 }
 
@@ -588,6 +742,8 @@ export function runChecks(root) {
     ["owners", checkOwners(root)],
     ["approval-workflow", checkApprovalWorkflow(root)],
     ["build-review-step", checkBuildReview(root)],
+    ["plan-page-step", checkPlanPage(root)],
+    ["build-spec-steps", checkBuildSpec(root)],
     ["scheduled-retro", checkScheduledRetro(root)],
   ];
 }

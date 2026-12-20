@@ -41,14 +41,18 @@ The full design is `docs/PLAN.md`; when this file and the plan disagree, the pla
 
 ## How work flows
 
-spec → work order → one task per session → verify → PR. A human agrees to every spec and approves every merge.
+spec → plan page → one approval → one build → one PR to main. A human agrees to every spec and approves every merge to main.
 
 1. `/shape-spec` writes `specs/NNN-slug/spec.md` + `acceptance.feature`; a human code owner reviews it and runs
    `npm run factory -- approve NNN --by <email>` (never an agent: the command refuses agent sessions).
 2. `/plan-spec NNN` writes `plan.md` + `tasks.yaml`; `npm run factory -- compile NNN` writes `workorder.json`
-   (`--draft` before approval: buildable locally, refused by CI's `spec-gate`).
-3. `/build-task NNN/T-xxx` builds one task test-first, in one session, as one PR; commits carry `Spec: NNN` / `Task: T-xxx`.
-4. `/verify` records each check's command and real output, ending with a VERDICT line.
+   (`--draft` before approval: buildable locally, refused by CI's `spec-gate`); it ends by publishing the plan page the
+   owner approves from (`factory present`, address in `page.json`).
+3. `/build-spec NNN`: after approval one session builds every task, merges each task's PR into the build branch
+   `b/NNN-slug` only on `factory landable` (pinned to the head it checked), and ends with one PR to main that a person
+   merges.
+4. `/build-task NNN/T-xxx` builds one task test-first, in one session, as one PR; commits carry `Spec: NNN` / `Task: T-xxx`.
+5. `/verify` records each check's command and real output, ending with a VERDICT line.
 
 ## Non-negotiables (each is enforced by the named check)
 
@@ -78,7 +82,7 @@ npm test                  # L1 unit tests (CI unit job)
 npm run test:e2e          # Playwright (empty until P1; passes with no tests)
 npm run build             # Start build (the surface build arrives with spike S1)
 npm run test:factory      # the factory's own negative tests (CI static job)
-npm run factory -- help   # compile, approve (humans only), gate, doctor, prove-red, atlas, atlas:build
+npm run factory -- help   # compile, approve (humans only), gate, doctor, prove-red, atlas, next, stop, landable, report, present
 ```
 
 CI: `.github/workflows/ci.yml`; the only required check is `result`.

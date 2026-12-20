@@ -1,0 +1,927 @@
+// The build of an approved spec, task by task, on its build branch (spec 091). Everything here is read from git and the
+// spec's folder; there is no state file of the build's own.
+//   factory next NNN   the task(s) to build next, `done`, the stop that blocks the build, or a refusal (AC-008, AC-012)
+//   factory stop NNN   record why the build stopped, in specs/NNN-slug/stop.json (AC-012); a person clears it by deleting it
+//   factory landable --pr <n>   may this task pull request merge into the build branch? never one into main (AC-009)
+//   factory report NNN  each task's state and the differences from the approved plan (AC-010)
+// The build branch is `b/<spec folder>`, cut from the approved commit. A task is merged when a commit on the build branch after
+// the approved commit carries `Spec: NNN` and `Task: T-xxx` (or `Task: NNN/T-xxx`). origin's build branch is read when it
+// exists (GitHub merges there); a local one behind it is left unread, and one with commits origin lacks is refused. A stop
+// counts wherever it is: in the checkout, or committed on the build branch (origin's, or a local one origin lacks commits of).
+import { existsSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import YAML from "yaml";
+import { OWNERS_FILE, PLAN_FILES, approvalFromEvidence, loadOwners, planHashAt } from "./approval.mjs";
+import { fetchEvidence } from "./approval-github.mjs";
+import { STOP_REASONS, PULL_URL, evidenceProblems, stopProblems } from "./present.mjs";
+import { parseAcTests } from "./prove-red.mjs";
+import { checkLatest, loadReviews, loadState } from "./review.mjs";
+import { ghClient } from "./lib/gh.mjs";
+import { globBase, matchAny, matchGlob } from "./lib/glob.mjs";
+import { isHousekeeping, isTestFile } from "./lib/paths.mjs";
+import { FactoryError, changedFiles, git, readAtRef, readJson, readText, trailers, tryGit } from "./lib/repo.mjs";
+import { loadSpec, loadTasks, normalizeId, schemaProblems } from "./lib/spec.mjs";
+
+/** Rule ids; each has a negative test tagged `@guard build/<id>` (doctor checks). */
+export const RULES = ["plan-covered", "stop-blocks", "main-is-human", "landable"];
+export { STOP_REASONS };
+
+/** The default branch, where the owners are read when it exists. */
+export const DEFAULT_REF = "origin/main";
+const MAX_PULLS = 10;
+
+/** The build branch of a spec: `b/<spec folder name>`, e.g. b/091-plan-page-one-approval-one-merge. */
+export const buildBranch = (spec) => `b/${path.posix.basename(spec.dir)}`;
+/** The stop file of a spec, repo-relative. */
+export const stopFile = (spec) => `${spec.dir}/stop.json`;
+
+const commitExists = (root, ref) => tryGit(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) !== null;
+const shaOf = (root, ref) => git(root, ["rev-parse", `${ref}^{commit}`]).trim();
+/** Is commit `a` an ancestor of commit `b`, or `b` itself? False when either is not in the repository. */
+const isAncestor = (root, a, b) => tryGit(root, ["merge-base", "--is-ancestor", a, b]) !== null;
+
+/** Does the local build branch `name` hold a commit that origin's does not (ahead or diverged)? False without either. */
+const localAhead = (root, name) =>
+  commitExists(root, `refs/heads/${name}`) &&
+  commitExists(root, `refs/remotes/origin/${name}`) &&
+  !isAncestor(root, `refs/heads/${name}`, `refs/remotes/origin/${name}`);
+
+/**
+ * The ref to read for the build branch `name`: `origin/<name>` when it exists (pull requests merge there, on GitHub), else the
+ * local branch, else null. A local branch behind origin's (stale after a merge on GitHub) is simply not read: origin's holds
+ * all of it. A local branch with commits origin does not have is refused: reading either could hand out the wrong task.
+ */
+export function buildRef(root, name) {
+  const local = commitExists(root, `refs/heads/${name}`) ? shaOf(root, `refs/heads/${name}`) : null;
+  const origin = commitExists(root, `refs/remotes/origin/${name}`) ? shaOf(root, `refs/remotes/origin/${name}`) : null;
+  if (origin === null) return local === null ? null : name;
+  if (localAhead(root, name))
+    throw new FactoryError(
+      `the local build branch '${name}' (${local.slice(0, 7)}) has commits origin/${name} (${origin.slice(0, 7)}) does not have`,
+      `Push them first (git push origin ${name}), or, if they are not wanted, reset it: git switch ${name} && git reset --hard origin/${name}.`,
+    );
+  return `origin/${name}`;
+}
+
+/** A path the build itself records (a stop, a page's address): a commit that changes only these merges no task. */
+const BUILD_RECORD = /^specs\/[^/]+\/(?:stop|page)\.json$/;
+const onlyBuildRecords = (root, sha) => {
+  const paths = (tryGit(root, ["diff-tree", "--no-commit-id", "--name-only", "-r", "--root", sha]) ?? "")
+    .split("\n")
+    .filter(Boolean);
+  return paths.length > 0 && paths.every((p) => BUILD_RECORD.test(p));
+};
+
+/**
+ * The tasks of `spec` merged into the build branch: a commit reachable from `branch` and not from `since` (the approved
+ * commit) that carries a `Spec:` trailer naming the spec and a `Task:` trailer naming the task, as `T-001` or `NNN/T-001`.
+ * A qualified trailer for another spec does not count, nor a commit that changes only `specs/<dir>/stop.json` or
+ * `specs/<dir>/page.json` (a stop, or a page's address, is not a task). Sorted ids; [] when there is no build branch.
+ * @param {string} root @param {{ id: string }} spec @param {{ branch: string|null, since: string }} o
+ */
+export function mergedTasks(root, spec, { branch, since }) {
+  if (branch === null) return [];
+  if (typeof since !== "string" || !/^[0-9a-f]{7,40}$/.test(since) || !commitExists(root, since))
+    throw new FactoryError(
+      `the approved commit ${String(since).slice(0, 7)} is not in this repository`,
+      "Fetch it: git fetch origin (the commit is the one the approval record names).",
+    );
+  if (!commitExists(root, branch)) throw new FactoryError(`the build branch '${branch}' does not exist`, "Pass --branch <ref>.");
+  const byCommit = new Map();
+  for (const t of trailers(root, since, branch)) {
+    if (!byCommit.has(t.commit)) byCommit.set(t.commit, { specs: [], tasks: [] });
+    const values = t.value.split(/[\s,]+/).filter(Boolean);
+    const key = t.key.toLowerCase();
+    if (key === "spec") byCommit.get(t.commit).specs.push(...values);
+    if (key === "task") byCommit.get(t.commit).tasks.push(...values);
+  }
+  const merged = new Set();
+  for (const [sha, { specs, tasks }] of byCommit) {
+    if (onlyBuildRecords(root, sha)) continue;
+    if (!specs.some((s) => /^\d{1,3}$/.test(s) && s.padStart(3, "0") === spec.id)) continue;
+    for (const v of tasks) {
+      const m = v.match(/^(?:(\d{1,3})\/)?(T-\d{3})$/);
+      if (m && (m[1] === undefined || m[1].padStart(3, "0") === spec.id)) merged.add(m[2]);
+    }
+  }
+  return [...merged].sort();
+}
+
+const WILD = /[*?{[]/;
+/** Is `a` the directory `b` or one of its ancestors (or the reverse)? "" is the repository root. */
+const nested = (a, b) => a === b || a === "" || b === "" || b.startsWith(`${a}/`) || a.startsWith(`${b}/`);
+
+/**
+ * Do two task file globs share a file? The same text, or one matching the other; and, since whether two wildcards meet
+ * cannot be told cheaply, two wildcard globs whose literal directories nest are taken to share (the build runs them one
+ * after the other, never wrongly together).
+ */
+export function globsShare(a, b) {
+  // A trailing slash names a directory: everything under it.
+  [a, b] = [a, b].map((g) => (g.endsWith("/") ? `${g}**` : g));
+  if (a === b || matchGlob(a, b) || matchGlob(b, a)) return true;
+  return WILD.test(a) && WILD.test(b) && nested(globBase(a), globBase(b));
+}
+
+/**
+ * What to build next, from the plan's tasks (tasks.yaml order) and the merged ids. Pure.
+ * { state: "done", tasks: [] } when every task is merged; otherwise { state: "next", tasks: [ids] }: the first unmerged task
+ * whose depends_on are all merged, then each further ready task, in order, while the first and it are `parallel: true` and
+ * no file glob of it is shared with a chosen task's. None ready and not all merged (a cycle, or a dependency on a task the
+ * plan does not have) is a FactoryError naming each waiting task and what it waits on.
+ * @param {Array<{ id: string, depends_on?: string[], parallel?: boolean, files?: string[] }>} tasks @param {string[]} merged
+ */
+export function nextTasks(tasks, merged) {
+  const done = new Set(merged);
+  const open = tasks.filter((t) => !done.has(t.id));
+  if (open.length === 0) return { state: "done", tasks: [] };
+  const ready = open.filter((t) => (t.depends_on ?? []).every((d) => done.has(d)));
+  if (ready.length === 0)
+    throw new FactoryError(
+      `no task of the plan is ready: ${open
+        .map((t) => `${t.id} waits on ${(t.depends_on ?? []).filter((d) => !done.has(d)).join(", ")}`)
+        .join("; ")}`,
+      "Fix the plan's depends_on (a cycle, or a task the plan does not have): a spec change, reviewed by an owner.",
+    );
+  const chosen = [ready[0]];
+  if (ready[0].parallel === true)
+    for (const t of ready.slice(1)) {
+      if (t.parallel !== true) continue;
+      const shares = chosen.some((c) => (c.files ?? []).some((a) => (t.files ?? []).some((b) => globsShare(a, b))));
+      if (!shares) chosen.push(t);
+    }
+  return { state: "next", tasks: chosen.map((t) => t.id) };
+}
+
+/**
+ * The stop of a spec in the checkout, or at git `ref` when one is given: null when there is no stop file there, the stop when
+ * it is well formed, or { malformed: true, problems }. A stop is { spec, reason, task, detail, at }, reason one of STOP_REASONS.
+ * @param {string} root @param {{ id: string, dir: string }} spec @param {string|null} [ref]
+ */
+export function readStop(root, spec, ref = null) {
+  const rel = stopFile(spec);
+  const text = ref === null ? readText(root, rel) : readAtRef(root, ref, rel);
+  if (text === null) return null;
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    return { malformed: true, problems: [`${rel}${ref === null ? "" : ` at ${ref}`} is not valid JSON: ${e.message}`] };
+  }
+  const problems = stopProblems(data);
+  if (problems.length === 0 && data.spec !== spec.id) problems.push(`stop.spec must be "${spec.id}"`);
+  return problems.length ? { malformed: true, problems } : data;
+}
+
+/**
+ * The stop of a spec wherever it is: the checkout, `--branch`, the local build branch and origin's. A stop in any of them
+ * stops the build, so a stop committed and pushed by one session is seen by every later one; a malformed one in any of them
+ * is a stop too, never ignored. A local build branch behind origin's is not read: origin's is newer, and a stop a person
+ * deleted there must not live on in a stale local branch.
+ */
+export function stopOf(root, spec, given) {
+  const name = buildBranch(spec);
+  const behind = commitExists(root, `refs/remotes/origin/${name}`) && !localAhead(root, name);
+  const local = behind ? undefined : `refs/heads/${name}`;
+  const refs = [given, local, `refs/remotes/origin/${name}`].filter(
+    (r, i, all) => r !== undefined && all.indexOf(r) === i && commitExists(root, r),
+  );
+  const found = [readStop(root, spec), ...refs.map((r) => readStop(root, spec, r))].filter((s) => s !== null);
+  return found.find((s) => s.malformed) ?? found[0] ?? null;
+}
+
+/** How many of the latest commits that changed the spec, and the plan, are asked for their pull requests. */
+const PLAN_COMMITS = 20;
+
+/**
+ * The pull requests that may hold the approval of spec `id`: those of the latest PLAN_COMMITS commits that changed its spec
+ * and of those that changed its plan, newest first, taken in turn from the two histories. Not only the last: a task's commit
+ * that later changes tasks.yaml must not hide the pull request that carried the approved plan. In turn: a long history of
+ * one must not push the newest of the other past MAX_PULLS.
+ */
+export async function specPulls(gh, root, id, ref = "HEAD") {
+  const dir = (tryGit(root, ["ls-tree", "-d", "--name-only", `${ref}:specs`]) ?? "")
+    .split("\n")
+    .find((d) => d.startsWith(`${id}-`));
+  if (!dir) return [];
+  const groups = [];
+  for (const files of [
+    ["spec.md", "acceptance.feature"],
+    ["plan.md", "tasks.yaml"],
+  ]) {
+    const shas = (
+      tryGit(root, ["log", `-${PLAN_COMMITS}`, "--format=%H", ref, "--", ...files.map((f) => `specs/${dir}/${f}`)]) ?? ""
+    )
+      .split("\n")
+      .filter(Boolean);
+    const numbers = new Set();
+    for (const sha of shas) await pullsOf(gh, sha, numbers);
+    groups.push([...numbers]);
+  }
+  const longest = Math.max(...groups.map((g) => g.length));
+  const inTurn = Array.from({ length: longest }, (_, k) => groups.flatMap((g) => g.slice(k, k + 1))).flat();
+  return [...new Set(inTurn)].slice(0, MAX_PULLS);
+}
+
+/** Add to `numbers` the pull requests of commit `sha`, validating GitHub's answer. */
+async function pullsOf(gh, sha, numbers) {
+  const pulls = await gh.get(`/commits/${sha}/pulls`);
+  // GitHub's answer crosses a boundary: only a list of objects with positive integer numbers is read.
+  if (
+    !Array.isArray(pulls) ||
+    !pulls.every((p) => p !== null && typeof p === "object" && Number.isInteger(p.number) && p.number > 0)
+  )
+    throw new FactoryError(
+      `gh api /commits/${sha}/pulls did not answer a list of pull requests with positive integer numbers`,
+      "Pass the evidence as a file: --evidence <file>.",
+    );
+  for (const p of pulls) numbers.add(p.number);
+}
+
+const FIX_APPROVAL = (id) =>
+  `An owner comments 'approve spec ${id}' on the pull request that holds the plan (plan.md and tasks.yaml); the record then covers the plan.`;
+
+/** The build branch to read: --branch, else origin's build branch, else the local one (see buildRef), else null. */
+function branchFor(root, spec, given) {
+  if (given !== undefined) {
+    if (!commitExists(root, given))
+      throw new FactoryError(`--branch '${given}' does not exist`, "Fetch it, or name another ref.");
+    return given;
+  }
+  return buildRef(root, buildBranch(spec));
+}
+
+/** The owners, from the default branch when it exists, else the working tree; and where they were read. */
+function owners(root) {
+  const ref = commitExists(root, DEFAULT_REF) ? DEFAULT_REF : null;
+  const { owners: list, problems } = loadOwners(root, ref);
+  if (problems.length) throw new FactoryError(problems.join("; "), `List the owners' GitHub logins in ${OWNERS_FILE}.`);
+  return { owners: list, where: ref ? `${OWNERS_FILE} at ${ref}` : `${OWNERS_FILE} in the working tree` };
+}
+
+/**
+ * The approval of `spec` that covers its plan: { a, who } (`a` the record approvalFromEvidence answers, with its plan_hash
+ * and hex commit), or { refused: reason, who }. `evidence` is the approval evidence, or a function that fetches it.
+ */
+async function coveringApproval(root, spec, evidence) {
+  const nnn = spec.id;
+  const ev = typeof evidence === "function" ? await evidence() : evidence;
+  const problems = evidenceProblems(ev);
+  if (problems.length)
+    throw new FactoryError(
+      `the evidence is not approval evidence: ${problems.join("; ")}`,
+      "Pass the JSON that `approval evidence` writes and `approval check --evidence` reads.",
+    );
+  const who = owners(root);
+  const a = approvalFromEvidence(ev, { id: nnn, hash: spec.sha, owners: who.owners });
+  if (!a.ok) return { who, refused: `spec ${nnn} is not approved: ${a.reasons.join("; ")}` };
+  if (a.plan_hash === null)
+    return { who, refused: `the approval of spec ${nnn} does not cover a plan (its record has no plan_hash)` };
+  if (typeof a.commit !== "string" || !/^[0-9a-f]{7,40}$/.test(a.commit))
+    return { who, refused: `the approval record of spec ${nnn} names no commit` };
+  return { a, who };
+}
+
+/**
+ * Where the build of spec `id` stands: { spec, state: next|done|stopped|refused, tasks, merged, stop?, reason?, branch?,
+ * owners? }. `evidence` is the approval evidence (the JSON `approval check` reads), or a function that fetches it.
+ */
+export async function nextState(root, id, { evidence, branch: given } = {}) {
+  const nnn = normalizeId(id);
+  const spec = loadSpec(root, nnn);
+  const stop = stopOf(root, spec, given);
+  if (stop !== null) return { spec: nnn, state: "stopped", tasks: [], merged: [], stop };
+  const { a, who, refused } = await coveringApproval(root, spec, evidence);
+  if (refused) return { spec: nnn, state: "refused", tasks: [], merged: [], reason: refused, owners: who.where };
+  const branch = branchFor(root, spec, given);
+  // The tasks are read where the merged tasks are, never from an edit of the checkout (HEAD when there is no build branch).
+  const tasks = tasksAt(root, branch ?? "HEAD", spec.dir);
+  const merged = mergedTasks(root, spec, { branch, since: a.commit });
+  const next = nextTasks(tasks, merged);
+  return { spec: nnn, state: next.state, tasks: next.tasks, merged, branch, owners: who.where };
+}
+
+/**
+ * Options of the form `--name value` and bare flags, each at most once except those in `multi` (a list of values); { usage }
+ * on anything else. The argument after an option that takes a value is its value, even when it begins with `--`.
+ */
+function parseArgs(args, valued, flags, { needsId = true, multi = [] } = {}) {
+  const ids = [];
+  const opt = {};
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k];
+    if (valued.includes(a) || flags.includes(a)) {
+      if (opt[a] !== undefined && !multi.includes(a)) return { usage: `${a} is given twice` };
+      if (flags.includes(a)) opt[a] = true;
+      else if (args[k + 1] === undefined) return { usage: `${a} needs a value` };
+      else if (multi.includes(a)) opt[a] = [...(opt[a] ?? []), args[++k]];
+      else opt[a] = args[++k];
+    } else if (a.startsWith("-")) return { usage: `unknown argument '${a}'` };
+    else ids.push(a);
+  }
+  if (!needsId) return ids.length ? { usage: `unexpected argument '${ids[0]}'` } : { opt };
+  if (ids.length !== 1) return { usage: "give one spec number" };
+  if (!/^\d{1,3}$/.test(ids[0])) return { usage: `'${ids[0]}' is not a spec number` };
+  return { id: ids[0].padStart(3, "0"), opt };
+}
+
+const NEXT_USAGE = "usage: npm run factory -- next NNN [--evidence <file>] [--branch <ref>] [--json]";
+const STOP_USAGE = `usage: npm run factory -- stop NNN --reason <${STOP_REASONS.join("|")}> --task T-xxx --detail <text>`;
+
+/** Human lines for a state. */
+function nextLines(s, dir) {
+  if (s.state === "stopped") {
+    const clear = `  a person clears it by deleting ${dir}/stop.json (and, when it is committed, from the build branch)`;
+    if (s.stop.malformed)
+      return [`next ${s.spec}: STOPPED (the stop file is malformed)`, ...s.stop.problems.map((p) => `  x ${p}`), clear];
+    return [
+      `next ${s.spec}: STOPPED (${s.stop.reason}) at ${s.stop.task}`,
+      `  detail: ${s.stop.detail}`,
+      `  recorded: ${s.stop.at}`,
+      clear,
+    ];
+  }
+  if (s.state === "refused")
+    return [`next ${s.spec}: REFUSED`, `  x ${s.reason}`, `    fix: ${FIX_APPROVAL(s.spec)}`, `  owners: ${s.owners}`];
+  const head = s.state === "done" ? `next ${s.spec}: done (every task is merged)` : `next ${s.spec}: ${s.tasks.join(" ")}`;
+  return [
+    head,
+    `  merged: ${s.merged.join(", ") || "(none)"}`,
+    `  build branch: ${s.branch ?? "no build branch yet (nothing merged)"}`,
+    `  owners: ${s.owners}`,
+  ];
+}
+
+/** The approval evidence of spec `id`: from `file` when given, else fetched with gh (deps.run is the gh runner in tests). */
+function evidenceSource(root, id, file, deps) {
+  return file
+    ? () => {
+        const data = readJson(root, file, null);
+        if (data === null) throw new FactoryError(`${file} is missing`, "Write it: npm run factory -- approval evidence …");
+        return data;
+      }
+    : async () => {
+        const gh = ghClient({ run: deps.run, cwd: root });
+        return fetchEvidence(gh, await specPulls(gh, root, id, "HEAD"));
+      };
+}
+
+/** `next NNN [--evidence <file>] [--branch <ref>] [--json]`: exit 0 for next and done, 1 for stopped and refused. */
+export async function runNext(root, args, out, deps = {}) {
+  const a = parseArgs(args, ["--evidence", "--branch"], ["--json"]);
+  if (a.usage) {
+    out.err(`next: ${a.usage}\n${NEXT_USAGE}`);
+    return 2;
+  }
+  const evidence = evidenceSource(root, a.id, a.opt["--evidence"], deps);
+  const s = await nextState(root, a.id, { evidence, branch: a.opt["--branch"] });
+  const ok = s.state === "next" || s.state === "done";
+  if (a.opt["--json"]) {
+    const { spec, state, tasks, merged, stop, reason } = s;
+    out.log(JSON.stringify({ spec, state, tasks, merged, ...(stop ? { stop } : {}), ...(reason ? { reason } : {}) }));
+  } else {
+    const dir = loadSpec(root, a.id).dir;
+    (ok ? out.log : out.err)(nextLines(s, dir).join("\n"));
+  }
+  return ok ? 0 : 1;
+}
+
+/** `stop NNN --reason <id> --task T-xxx --detail <text>`: write the stop file; never over an existing one. */
+export function runStop(root, args, out, deps = {}) {
+  const a = parseArgs(args, ["--reason", "--task", "--detail"], []);
+  const usage = (why) => {
+    out.err(`stop: ${why}\n${STOP_USAGE}`);
+    return 2;
+  };
+  if (a.usage) return usage(a.usage);
+  for (const k of ["--reason", "--task", "--detail"]) if (a.opt[k] === undefined) return usage(`stop needs ${k}`);
+  if (!STOP_REASONS.includes(a.opt["--reason"])) return usage(`--reason must be one of ${STOP_REASONS.join(", ")}`);
+  const spec = loadSpec(root, a.id);
+  const existing = stopOf(root, spec);
+  if (existing !== null) {
+    out.err(
+      `stop ${a.id}: REFUSED, the build is already stopped (${stopFile(spec)}):\n${JSON.stringify(existing, null, 2)}\n  a person clears it by deleting the file`,
+    );
+    return 1;
+  }
+  const { tasks, problems } = loadTasks(root, spec.dir);
+  if (problems.length) throw new FactoryError(problems.join("; "), `Fix ${spec.dir}/tasks.yaml.`);
+  if (!tasks.some((t) => t.id === a.opt["--task"]))
+    throw new FactoryError(`${a.opt["--task"]} is not a task of spec ${a.id}`, `Name a task of ${spec.dir}/tasks.yaml.`);
+  const now = deps.now ?? (() => new Date());
+  const stop = {
+    spec: a.id,
+    reason: a.opt["--reason"],
+    task: a.opt["--task"],
+    detail: a.opt["--detail"],
+    at: now().toISOString(),
+  };
+  const bad = stopProblems(stop);
+  if (bad.length) return usage(bad.join("; "));
+  const full = path.join(root, stopFile(spec));
+  if (existsSync(full)) throw new FactoryError(`${stopFile(spec)} appeared while writing`, "Run stop again.");
+  writeFileSync(full, `${JSON.stringify(stop, null, 2)}\n`, { flag: "wx" });
+  out.log(
+    `stop ${a.id}: recorded ${stop.reason} at ${stop.task} in ${stopFile(spec)}; next ${a.id} prints it until a person deletes the file`,
+  );
+  return 0;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// factory landable (AC-009)
+
+/** The default branch. A pull request into it is a human's to merge, never the agent's (rule main-is-human). */
+export const DEFAULT_BRANCH = "main";
+/** Where 088's `review run` keeps its state, relative to the worktree the task was built in. */
+export const REVIEW_STATE = ".factory/review.json";
+const SHA40 = /^[0-9a-f]{40}$/;
+const HUMAN_MERGES = `the base is ${DEFAULT_BRANCH}: a human merges to ${DEFAULT_BRANCH}, never the agent; open the pull request and stop`;
+
+/**
+ * What is wrong with the facts of a pull request, each problem naming its field: { number, base_ref, head_ref, head_sha,
+ * result }, `result` the conclusion of the check run named `result` on head_sha, or null when it is missing or running.
+ */
+export function factsProblems(f) {
+  if (f === null || typeof f !== "object" || Array.isArray(f)) return ["the facts must be a JSON object"];
+  const problems = [];
+  if (!Number.isInteger(f.number) || f.number <= 0) problems.push("number must be a positive integer");
+  for (const k of ["base_ref", "head_ref"])
+    if (typeof f[k] !== "string" || f[k].trim() === "") problems.push(`${k} must be a non-empty text`);
+  if (typeof f.head_sha !== "string" || !SHA40.test(f.head_sha)) problems.push("head_sha must be a 40-character hex commit");
+  if (!(f.result === null || (typeof f.result === "string" && f.result !== "")))
+    problems.push("result must be the check's conclusion (a non-empty text) or null");
+  return problems;
+}
+
+/**
+ * May this task pull request merge into its build branch? { landable, refused, task?, reasons }. In this order: a base that
+ * is the default branch is refused before anything else is read (rule main-is-human); the base must be the build branch of
+ * a spec this repository has; CI's `result` must be `success` on head_sha; the commits between the build branch and the head
+ * must name exactly one task of the spec; and 088's latest review of that task, in `reviewRoot`, must have passed on exactly
+ * head_sha, reading from a base on the build branch (its tip or an ancestor of it), never from the head or a commit inside the
+ * pull request, so the review read the whole diff. Anything missing is a no, never a yes (rule landable). Reads git and the
+ * review state; merges nothing.
+ * @param {{ number: number, base_ref: string, head_ref: string, head_sha: string, result: string|null }} facts
+ * @param {{ root: string, reviewRoot?: string }} o
+ */
+export function landable(facts, { root, reviewRoot = root }) {
+  const bad = factsProblems(facts);
+  if (bad.length) throw new FactoryError(`the facts are not a pull request's facts: ${bad.join("; ")}`, LANDABLE_FIX);
+  if (facts.base_ref === DEFAULT_BRANCH) return { landable: false, refused: true, reasons: [HUMAN_MERGES] };
+  const reasons = [];
+  const head = facts.head_sha;
+  const short = head.slice(0, 7);
+  if (facts.result !== "success")
+    reasons.push(
+      facts.result === null
+        ? `CI's result check is missing or still running on ${short}`
+        : `CI's result check is '${facts.result}' on ${short}, not success`,
+    );
+  const spec = specOfBranch(root, facts.base_ref, reasons);
+  let task, tip;
+  if (spec) ({ task, tip } = taskOfPull(root, spec, facts.base_ref, head, reasons));
+  if (task) reviewReasons({ root, reviewRoot, base: facts.base_ref, tip }, `${spec.id}/${task}`, head, reasons);
+  return { landable: reasons.length === 0, refused: false, ...(task ? { task } : {}), reasons };
+}
+const LANDABLE_FIX = "Pass the facts of the pull request: { number, base_ref, head_ref, head_sha, result }.";
+
+/** The spec whose build branch `base` is, or null with a reason. */
+function specOfBranch(root, base, reasons) {
+  const m = base.match(/^b\/(\d{3})-[^/]+$/);
+  if (!m) {
+    reasons.push(`the base '${base}' is not the build branch of a spec (b/NNN-slug)`);
+    return null;
+  }
+  let spec;
+  try {
+    spec = loadSpec(root, m[1]);
+  } catch (e) {
+    if (!(e instanceof FactoryError)) throw e;
+    reasons.push(`the base '${base}' names spec ${m[1]}, which this repository does not have (${e.message})`);
+    return null;
+  }
+  if (buildBranch(spec) !== base) {
+    reasons.push(`the base '${base}' is not the build branch of spec ${spec.id}, which is ${buildBranch(spec)}`);
+    return null;
+  }
+  return spec;
+}
+
+/**
+ * The one task of `spec` that the commits between the build branch and the head name, and the build branch's tip:
+ * { task, tip }, or { } with a reason. The build branch is origin's when it exists (see buildRef).
+ */
+function taskOfPull(root, spec, base, head, reasons) {
+  const baseRef = buildRef(root, base);
+  if (!baseRef) {
+    reasons.push(`the build branch '${base}' is not in this repository (fetch it: git fetch origin ${base})`);
+    return {};
+  }
+  if (!commitExists(root, head)) {
+    reasons.push(`the head ${head.slice(0, 7)} is not in this repository (fetch the pull request's branch)`);
+    return {};
+  }
+  const since = shaOf(root, baseRef);
+  const named = mergedTasks(root, spec, { branch: head, since });
+  if (named.length !== 1) {
+    reasons.push(
+      named.length === 0
+        ? `no commit between ${base} and ${head.slice(0, 7)} carries 'Spec: ${spec.id}' and a 'Task:' trailer`
+        : `the commits between ${base} and ${head.slice(0, 7)} name ${named.length} tasks (${named.join(", ")}), not one`,
+    );
+    return {};
+  }
+  // The plan is the build branch's, never an edit of the checkout.
+  const tasks = tasksAt(root, baseRef, spec.dir);
+  if (!tasks.some((t) => t.id === named[0])) {
+    reasons.push(`${named[0]} is not a task of spec ${spec.id}`);
+    return {};
+  }
+  return { task: named[0], tip: since };
+}
+
+/**
+ * Why 088's latest review of `key` in `reviewRoot` is not a pass of this pull request's diff; nothing when it is. A pass
+ * counts only when it read exactly `head`, from a base on the build branch `base` (whose tip is `tip`): not the head itself,
+ * not a commit inside the pull request, not a commit off the build branch.
+ */
+function reviewReasons({ root, reviewRoot, base, tip }, key, head, reasons) {
+  if (!existsSync(path.join(reviewRoot, REVIEW_STATE))) {
+    reasons.push(`no review state in ${reviewRoot} (${REVIEW_STATE}): the review has not run there, which is not a pass`);
+    return;
+  }
+  let reviews;
+  try {
+    reviews = loadReviews(reviewRoot, key);
+  } catch (e) {
+    if (!(e instanceof FactoryError)) throw e;
+    reasons.push(`the review state in ${reviewRoot} cannot be read: ${e.message}`);
+    return;
+  }
+  const c = checkLatest(reviews, head);
+  if (c.result === "passed") {
+    const from = reviews.at(-1).base;
+    if (from === head)
+      reasons.push(
+        `the review of ${key} began at the head ${head.slice(0, 7)} itself, so it did not read the pull request's diff`,
+      );
+    else if (isAncestor(root, from, head) && !isAncestor(root, from, tip))
+      reasons.push(
+        `the review of ${key} began at ${from.slice(0, 7)}, a commit inside the pull request, so it did not read the whole diff`,
+      );
+    else if (!isAncestor(root, from, tip))
+      reasons.push(
+        `the review of ${key} began at ${from.slice(0, 7)}, which is not on the build branch ${base}, so it read another diff`,
+      );
+    return;
+  }
+  if (c.result === "none") reasons.push(`no review of ${key} in ${reviewRoot}: not run, which is not a pass`);
+  else if (c.result === "stale")
+    reasons.push(`the latest review of ${key} is stale: it read ${c.reviewed.slice(0, 7)}, the head is ${head.slice(0, 7)}`);
+  else if (c.result === "blocking")
+    reasons.push(`the review of ${key} at ${head.slice(0, 7)} is blocking: ${c.blocking.join(" / ") || "see its counts"}`);
+  else reasons.push(`the review of ${key} at ${head.slice(0, 7)} did not run (${c.reason ?? "no reason"}), which is not a pass`);
+}
+
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+/** The app whose `result` check is CI's (.github/workflows/ci.yml). */
+const CI_APP = "github-actions";
+/** What to do when gh fails under landable: the facts come from GitHub, never from a file the agent writes. */
+const GH_FIX_LANDABLE = "Install the GitHub CLI and sign in (gh auth login), then run landable again.";
+
+const FACTS_FIX = "Run landable again; if GitHub keeps answering in another shape, a person reads the pull request on GitHub.";
+
+/**
+ * The facts of pull request `n`, read through gh: the pull request, which must be open, then the check runs named `result`
+ * on its head. Only GitHub Actions' runs count (another app may name a check `result` too); every one of them must have
+ * completed with success for `result` to be "success", a completed one that did not is its conclusion, and none, or one still
+ * running, is null.
+ */
+export async function pullFacts(gh, n) {
+  const pull = await gh.get(`/pulls/${n}`);
+  if (
+    !isObj(pull) ||
+    pull.number !== n ||
+    typeof pull.state !== "string" ||
+    !isObj(pull.base) ||
+    typeof pull.base.ref !== "string" ||
+    !isObj(pull.head) ||
+    typeof pull.head.ref !== "string" ||
+    typeof pull.head.sha !== "string" ||
+    !SHA40.test(pull.head.sha)
+  )
+    throw new FactoryError(
+      `gh api /pulls/${n} did not answer pull request ${n} with a state, a base ref, a head ref and a head commit`,
+      FACTS_FIX,
+    );
+  if (pull.state !== "open")
+    throw new FactoryError(
+      `pull request ${n} is ${pull.state}, not open`,
+      "Only an open pull request merges; a closed one is never landable.",
+    );
+  const sha = pull.head.sha;
+  const runs = await gh.get(`/commits/${sha}/check-runs?check_name=result&per_page=100`);
+  if (
+    !isObj(runs) ||
+    !Array.isArray(runs.check_runs) ||
+    !runs.check_runs.every(
+      (r) =>
+        isObj(r) &&
+        Number.isInteger(r.id) &&
+        typeof r.name === "string" &&
+        typeof r.status === "string" &&
+        (r.conclusion === null || typeof r.conclusion === "string") &&
+        isObj(r.app) &&
+        typeof r.app.slug === "string",
+    )
+  )
+    throw new FactoryError(
+      `gh api /commits/${sha}/check-runs did not answer a list of check runs with an id, a name, a status, a conclusion and an app`,
+      FACTS_FIX,
+    );
+  // Every run of CI's `result` on the head (a re-run adds one) must have succeeded: one failure is a failure, whatever came
+  // after it. A run still in progress has no conclusion yet.
+  const ours = runs.check_runs.filter((r) => r.name === "result" && r.app.slug === CI_APP);
+  const failed = ours.find((r) => r.status === "completed" && r.conclusion && r.conclusion !== "success");
+  const done = ours.length > 0 && ours.every((r) => r.status === "completed" && r.conclusion === "success");
+  const result = failed ? failed.conclusion : done ? "success" : null;
+  return { number: n, base_ref: pull.base.ref, head_ref: pull.head.ref, head_sha: sha, result };
+}
+
+const LANDABLE_USAGE = "usage: npm run factory -- landable --pr <n> [--facts <file>] [--review-root <dir>] [--json]";
+
+/** `landable --pr <n> [--facts <file>] [--review-root <dir>] [--json]`: exit 0 only for yes. Never merges anything. */
+export async function runLandable(root, args, out, deps = {}) {
+  const a = parseArgs(args, ["--pr", "--facts", "--review-root"], ["--json"], { needsId: false });
+  const usage = (why) => {
+    out.err(`landable: ${why}\n${LANDABLE_USAGE}`);
+    return 2;
+  };
+  if (a.usage) return usage(a.usage);
+  if (a.opt["--pr"] === undefined) return usage("landable needs --pr <n>");
+  if (!/^[1-9]\d*$/.test(a.opt["--pr"])) return usage(`--pr must be a pull request number (got ${a.opt["--pr"]})`);
+  const n = Number(a.opt["--pr"]);
+  let facts;
+  if (a.opt["--facts"] !== undefined) {
+    const file = a.opt["--facts"];
+    facts = readJson(root, file, null);
+    if (facts === null) throw new FactoryError(`${file} is missing`, LANDABLE_FIX);
+    const bad = factsProblems(facts);
+    if (bad.length) throw new FactoryError(`${file} is not a pull request's facts: ${bad.join("; ")}`, LANDABLE_FIX);
+    if (facts.number !== n)
+      throw new FactoryError(`${file} is the facts of pull request ${facts.number}, not ${n}`, LANDABLE_FIX);
+  } else facts = await pullFacts(ghClient({ run: deps.run, cwd: root, fix: GH_FIX_LANDABLE }), n);
+  const reviewRoot = path.resolve(root, a.opt["--review-root"] ?? ".");
+  const r = landable(facts, { root, reviewRoot });
+  if (a.opt["--json"]) out.log(JSON.stringify({ pr: n, head_sha: facts.head_sha, ...r }));
+  else
+    (r.landable ? out.log : out.err)(
+      [
+        `landable: ${r.landable ? "yes" : r.refused ? "no (refused)" : "no"}`,
+        `  pull request ${n}: ${facts.head_ref} (${facts.head_sha.slice(0, 7)}) into ${facts.base_ref}${r.task ? `, task ${r.task}` : ""}`,
+        `  head_sha: ${facts.head_sha}`,
+        ...r.reasons.map((x) => `  x ${x}`),
+      ].join("\n"),
+    );
+  return r.landable ? 0 : 1;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// factory report (AC-010)
+
+/** The ids of a tasks.yaml text in order, or null when it cannot be read as a list of tasks with ids. */
+function taskIds(text) {
+  if (text === null) return null;
+  let data;
+  try {
+    data = YAML.parse(text);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(data) || !data.every((t) => isObj(t) && typeof t.id === "string")) return null;
+  return data.map((t) => t.id);
+}
+
+/** The tasks of `dir` at git `ref`, validated as loadTasks validates the working tree's. */
+function tasksAt(root, ref, dir) {
+  const rel = `${dir}/tasks.yaml`;
+  const text = readAtRef(root, ref, rel);
+  if (text === null) throw new FactoryError(`${rel} is missing at ${ref}`, `Plan the spec first: /plan-spec ${dir.slice(6, 9)}.`);
+  let tasks;
+  try {
+    tasks = YAML.parse(text);
+  } catch (e) {
+    throw new FactoryError(`${rel} at ${ref} is not valid YAML: ${e.message}`, `Fix ${rel}.`);
+  }
+  const problems = schemaProblems("tasks", tasks).map((p) => `${rel} at ${ref} ${p}`);
+  if (problems.length) throw new FactoryError(problems.join("; "), `Fix ${rel}.`);
+  return tasks;
+}
+
+/**
+ * How the plan and tasks at git `ref` differ from the ones the approval covered, read at the record's commit: as
+ * approval.mjs's planDrift does for the working tree. { known: true, changed: [paths] } or { known: false, reason }.
+ */
+function planDriftAt(root, a, dir, ref) {
+  if (!commitExists(root, a.commit))
+    return { known: false, reason: `commit ${a.commit.slice(0, 7)} is not in this repository (fetch it to compare the plan)` };
+  if (planHashAt(root, a.commit, dir) !== a.plan_hash)
+    return { known: false, reason: `the plan and tasks at commit ${a.commit.slice(0, 7)} do not match the record's plan_hash` };
+  const lf = (t) => (t === null ? null : t.replace(/\r\n/g, "\n"));
+  const changed = PLAN_FILES.map((f) => `${dir}/${f}`).filter((rel) => {
+    const now = lf(readAtRef(root, ref, rel));
+    return now === null || now !== lf(readAtRef(root, a.commit, rel));
+  });
+  return { known: true, changed };
+}
+
+/** Criteria ids (`NNN/AC-xxx`) with a test tagged for them in the test globs of the tree at git `ref`. */
+function taggedCriteria(root, ref) {
+  const tagged = new Set();
+  const files = (tryGit(root, ["ls-tree", "-r", "--name-only", ref]) ?? "").split("\n").filter(isTestFile);
+  for (const file of files)
+    for (const t of parseAcTests(readAtRef(root, ref, file) ?? "")) for (const ac of t.acs) tagged.add(ac);
+  return tagged;
+}
+
+/**
+ * Open findings of the merged tasks, from 088's review state in each of `roots` ({ dir, where }); a task's latest review is
+ * the newest of its reviews in any of them. Unknown is reported, never left out: no review, a state that cannot be read, a
+ * review that did not run, and a pass that is not of the merged commit (its head is not on the build branch at `tip`, or
+ * its commits do not name the task).
+ */
+function openFindings(root, spec, merged, roots, tip) {
+  const nnn = spec.id;
+  const diffs = [];
+  const unknown = (t, why) => diffs.push({ kind: "finding-open", detail: `${t}: ${why}, so its open findings are not known` });
+  const states = [];
+  const unread = [];
+  for (const r of roots) {
+    if (!existsSync(path.join(r.dir, REVIEW_STATE))) continue;
+    try {
+      states.push(loadState(r.dir));
+    } catch (e) {
+      if (!(e instanceof FactoryError)) throw e;
+      unread.push(e.message);
+    }
+  }
+  const wheres = roots.map((r) => r.where).join(", ");
+  for (const t of merged) {
+    const key = `${nnn}/${t}`;
+    if (unread.length) {
+      unknown(t, `its review state was not found (${unread.join("; ")})`);
+      continue;
+    }
+    const latest = states
+      .map((st) => (st[key] ?? []).at(-1))
+      .filter(Boolean)
+      .sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0))
+      .at(-1);
+    if (!latest)
+      unknown(t, `its review state was not found (${states.length ? `no review of ${key}` : `no ${REVIEW_STATE}`} in ${wheres})`);
+    else if (latest.result === "not-run") unknown(t, `its latest review did not run (${latest.reason ?? "no reason"})`);
+    else if (latest.result === "blocking")
+      for (const text of latest.blocking.length ? latest.blocking : ["a CRITICAL or HIGH finding (counted, not quoted)"])
+        diffs.push({ kind: "finding-open", detail: `${t}: ${text}` });
+    else {
+      const ofTask =
+        isAncestor(root, latest.head, tip) &&
+        commitExists(root, latest.base) &&
+        mergedTasks(root, spec, { branch: latest.head, since: latest.base }).includes(t);
+      if (!ofTask) unknown(t, `the review on record (${latest.head.slice(0, 7)}) is not of the merged commit`);
+    }
+  }
+  return diffs;
+}
+
+/**
+ * The report of spec `id`'s build: { spec, tasks: [{ id, state }], differences: [{ kind, detail }], pull_url, stop }, the
+ * shape `reportProblems` accepts, or { refused: reason, owners } without an approval that covers a plan. Differences are in
+ * the order of DIFFERENCE_KINDS. The approved plan is read at the approved commit; the tasks, the plan and the tests now are
+ * read at the build branch (HEAD when there is none yet); the files changed are those from the approved commit to the build
+ * branch. The spec itself (its criteria, and the hash the approval is checked against) can only be read from the checkout,
+ * so the checkout must be the build branch's tip: anything else is refused, never reported on.
+ * @param {string} root @param {string} id
+ * @param {{ evidence: unknown, branch?: string, pullUrl?: string|null, reviewRoots?: Array<{ dir: string, where: string }> }} o
+ */
+export async function report(root, id, { evidence, branch: given, pullUrl = null, reviewRoots } = {}) {
+  const nnn = normalizeId(id);
+  const spec = loadSpec(root, nnn);
+  const { a, who, refused } = await coveringApproval(root, spec, evidence);
+  if (refused) return { spec: nnn, refused, owners: who.where };
+  const stop = stopOf(root, spec, given);
+  if (stop?.malformed)
+    throw new FactoryError(
+      `${stopFile(spec)} is malformed: ${stop.problems.join("; ")}`,
+      `A person fixes or deletes ${stopFile(spec)}.`,
+    );
+  const branch = branchFor(root, spec, given);
+  const ref = branch ?? "HEAD";
+  if (branch !== null) {
+    const head = shaOf(root, "HEAD");
+    const tip = shaOf(root, branch);
+    const local = given ?? buildBranch(spec);
+    if (head !== tip)
+      throw new FactoryError(
+        `the checkout (HEAD ${head.slice(0, 7)}) is not the tip of the build branch ${branch} (${tip.slice(0, 7)}); report reads the spec from the checkout, so it would report on another tree`,
+        `git switch ${local}${branch === `origin/${local}` ? ` && git merge --ff-only ${branch}` : ""}, then run report again.`,
+      );
+  }
+  const tasks = tasksAt(root, ref, spec.dir);
+  const merged = mergedTasks(root, spec, { branch, since: a.commit });
+  const next = nextTasks(tasks, merged);
+  const states = tasks.map((t) => ({
+    id: t.id,
+    state: merged.includes(t.id) ? "merged" : next.tasks.includes(t.id) ? "ready" : "waiting",
+  }));
+
+  const differences = [];
+  const add = (kind, detail) => differences.push({ kind, detail });
+  const short = a.commit.slice(0, 7);
+  const tasksRel = `${spec.dir}/tasks.yaml`;
+  const before = taskIds(readAtRef(root, a.commit, tasksRel));
+  const now = tasks.map((t) => t.id);
+  if (before === null) add("plan-changed", `the approved plan could not be read: ${tasksRel} at ${short} is not a list of tasks`);
+  else {
+    for (const t of now.filter((x) => !before.includes(x)))
+      add("task-added", `${t} is in ${tasksRel} but not in the approved plan`);
+    for (const t of before.filter((x) => !now.includes(x)))
+      add("task-dropped", `${t} is in the approved plan (${short}) but not in ${tasksRel}`);
+    const kept = now.filter((x) => before.includes(x));
+    const keptBefore = before.filter((x) => now.includes(x));
+    if (kept.join() !== keptBefore.join())
+      add("task-reordered", `the tasks are now in the order ${kept.join(", ")}; the approved plan had ${keptBefore.join(", ")}`);
+  }
+  const drift = planDriftAt(root, a, spec.dir, ref);
+  if (!drift.known) add("plan-changed", `the approved plan could not be read: ${drift.reason}`);
+  else for (const rel of drift.changed) add("plan-changed", `${rel} changed since the approval (${short})`);
+  if (branch !== null)
+    for (const f of changedFiles(root, a.commit, branch)) {
+      // This spec's own folder is the plan and the build's records (compared above); another spec's folder, or
+      // specs/approvals.json, is a change like any other.
+      if (isHousekeeping(f.path) || f.path.startsWith(`${spec.dir}/`)) continue;
+      const named = tasks.some((t) => matchAny(t.files ?? [], f.path) || (f.oldPath && matchAny(t.files ?? [], f.oldPath)));
+      if (!named) add("file-outside-tasks", `${f.path} changed on ${branch} since the approval and no task names it`);
+    }
+  const tagged = taggedCriteria(root, ref);
+  for (const ac of spec.acs)
+    if (!tagged.has(`${nnn}/${ac.id}`)) add("criterion-untested", `${nnn}/${ac.id} has no test tagged @ac ${nnn}/${ac.id}`);
+  const roots = reviewRoots ?? [{ dir: root, where: "the repository root" }];
+  differences.push(...openFindings(root, spec, merged, roots, branch === null ? null : shaOf(root, branch)));
+
+  return { spec: nnn, tasks: states, differences, pull_url: pullUrl, stop, merged, branch, owners: who.where };
+}
+
+const REPORT_USAGE =
+  "usage: npm run factory -- report NNN [--json] [--evidence <file>] [--branch <ref>] [--pull-url <url>] [--review-root <dir>]…";
+
+/** `report NNN …`: exit 0 with no difference and no stop, 1 otherwise and when refused. */
+export async function runReport(root, args, out, deps = {}) {
+  const a = parseArgs(args, ["--evidence", "--branch", "--pull-url", "--review-root"], ["--json"], {
+    multi: ["--review-root"],
+  });
+  const usage = (why) => {
+    out.err(`report: ${why}\n${REPORT_USAGE}`);
+    return 2;
+  };
+  if (a.usage) return usage(a.usage);
+  const pullUrl = a.opt["--pull-url"] ?? null;
+  if (pullUrl !== null && !PULL_URL.test(pullUrl))
+    return usage(`--pull-url must be a GitHub pull request URL, https://github.com/<owner>/<repo>/pull/<n> (got ${pullUrl})`);
+  const given = a.opt["--review-root"] ?? [];
+  const r = await report(root, a.id, {
+    evidence: evidenceSource(root, a.id, a.opt["--evidence"], deps),
+    branch: a.opt["--branch"],
+    pullUrl,
+    reviewRoots: given.length
+      ? given.map((g) => ({ dir: path.resolve(root, g), where: g }))
+      : [{ dir: root, where: "the repository root" }],
+  });
+  if (r.refused) {
+    if (a.opt["--json"]) out.log(JSON.stringify({ spec: r.spec, refused: r.refused }));
+    else
+      out.err(
+        [`report ${r.spec}: REFUSED`, `  x ${r.refused}`, `    fix: ${FIX_APPROVAL(r.spec)}`, `  owners: ${r.owners}`].join("\n"),
+      );
+    return 1;
+  }
+  const ok = r.differences.length === 0 && r.stop === null;
+  if (a.opt["--json"]) {
+    const { spec, tasks, differences, pull_url, stop } = r;
+    out.log(JSON.stringify({ spec, tasks, differences, pull_url, stop }));
+  } else
+    (ok ? out.log : out.err)(
+      [
+        `report ${r.spec}: ${r.merged.length} of ${r.tasks.length} task(s) merged on ${r.branch ?? "no build branch yet"}`,
+        ...r.tasks.map((t) => `  ${t.id} ${t.state}`),
+        ...(r.stop ? [`  STOPPED (${r.stop.reason}) at ${r.stop.task}: ${r.stop.detail}`] : []),
+        ...(r.differences.length
+          ? [
+              `  ${r.differences.length} difference(s) from the approved plan:`,
+              ...r.differences.map((d) => `  - ${d.kind}: ${d.detail}`),
+            ]
+          : ["  no differences from the approved plan"]),
+      ].join("\n"),
+    );
+  return ok ? 0 : 1;
+}
