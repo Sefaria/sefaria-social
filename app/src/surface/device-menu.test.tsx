@@ -263,8 +263,8 @@ describe("when a device goes away or the browser refuses it (spec 075)", () => {
 });
 
 describe("the Devices panel in a call (spec 075)", () => {
-  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-001
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   it("lists the microphones, cameras and speakers the browser reports, with the ones in use selected", async () => {
     localStorage.setItem(DEVICES_KEY, JSON.stringify({ audiooutput: "spk-2" }));
     await mounted();
@@ -283,8 +283,8 @@ describe("the Devices panel in a call (spec 075)", () => {
     expect([selected("audioinput"), selected("videoinput"), selected("audiooutput")]).toEqual(["mic-2", "cam-2", "spk-2"]);
   });
 
-  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-001
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   it("offers no speaker chooser where the browser cannot route audio to a chosen output", async () => {
     await mounted({ engine: createFakeEngine({ canChooseSpeaker: false }) });
     await openPreJoin();
@@ -293,8 +293,8 @@ describe("the Devices panel in a call (spec 075)", () => {
     expect(kinds()).toEqual(["audioinput", "videoinput"]);
   });
 
-  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-001
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   it("gives a broadcast's view-only viewer the speaker only, listing devices only when the panel opens", async () => {
     const t = await mounted({ engine: createFakeEngine({ canChooseSpeaker: true }) });
     const tokenSource = async () => ({
@@ -311,8 +311,8 @@ describe("the Devices panel in a call (spec 075)", () => {
     expect([t.engine.calls.listDevices, options("audiooutput")]).toEqual([1, ["Built-in speakers", "Headphones"]]);
   });
 
-  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-002
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   it("switches the microphone, camera and speaker mid-call without leaving, and remembers them", async () => {
     const t = await mounted();
     await openPreJoin();
@@ -338,8 +338,8 @@ describe("the Devices panel in a call (spec 075)", () => {
     });
   });
 
-  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-002
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   it("turns a camera that was off on from the camera picked while it was off", async () => {
     const t = await mounted();
     await openPreJoin();
@@ -352,8 +352,8 @@ describe("the Devices panel in a call (spec 075)", () => {
     expect(call.turnedOnWith).toEqual([{ kind: "videoinput", deviceId: "cam-2" }]);
   });
 
-  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-002
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   it("reconnects a dropped call with the device switched to", async () => {
     const t = await mounted();
     await openPreJoin();
@@ -365,8 +365,8 @@ describe("the Devices panel in a call (spec 075)", () => {
     expect(connectedWith(t.engine).audioDeviceId).toBe("mic-2");
   });
 
-  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-002
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   it("keeps the call and the device in use when a switch fails", async () => {
     const t = await mounted();
     await openPreJoin();
@@ -379,8 +379,8 @@ describe("the Devices panel in a call (spec 075)", () => {
     expect(localStorage.getItem(DEVICES_KEY)).toBeNull();
   });
 
-  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-002
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   it("switches one device of a kind at a time, so the last one picked is the one in use", async () => {
     const t = await mounted();
     await openPreJoin();
@@ -429,8 +429,8 @@ describe("the Devices panel in a call (spec 075)", () => {
     expect([t.engine.connections.length, second.switches, localStorage.getItem(DEVICES_KEY)]).toEqual([2, [], null]);
   });
 
-  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-006
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   it("names devices by number while the browser gives no names, never an empty option", async () => {
     const engine = createFakeEngine({ canChooseSpeaker: true });
     engine.devices = {
@@ -452,8 +452,8 @@ describe("the Devices panel in a call (spec 075)", () => {
     ]);
   });
 
-  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-007
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   it("works by keyboard in Hebrew: says whether it is open, Escape closes it and returns focus to the button", async () => {
     await mounted({ lang: "hebrew" });
     await openPreJoin();
@@ -483,8 +483,8 @@ describe("the Devices panel in a call (spec 075)", () => {
 });
 
 describe("keeping the picked devices for the next call (spec 075)", () => {
-  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-003
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   it("selects the microphone and camera picked in the pre-join step the next time it opens, and joins with them", async () => {
     const engine = createFakeEngine();
     await mounted({ engine });
@@ -501,8 +501,8 @@ describe("keeping the picked devices for the next call (spec 075)", () => {
     expect(connectedWith(engine)).toEqual({ audioDeviceId: "mic-2", videoDeviceId: "cam-2", audioOutputId: null });
   });
 
-  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-003
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   it("uses the default for a remembered device the browser no longer lists, and the rest as remembered", async () => {
     const engine = createFakeEngine();
     await mounted({ engine });
@@ -521,8 +521,8 @@ describe("keeping the picked devices for the next call (spec 075)", () => {
     expect(connectedWith(engine)).toEqual({ audioDeviceId: "mic-2", videoDeviceId: null, audioOutputId: null });
   });
 
-  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-003
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   it("enters a room's call directly with the remembered microphone and camera", async () => {
     const t = await mounted();
     await openPreJoin();
@@ -536,8 +536,8 @@ describe("keeping the picked devices for the next call (spec 075)", () => {
     expect(connectedWith(t.engine)).toEqual({ audioDeviceId: "mic-2", videoDeviceId: "cam-2", audioOutputId: null });
   });
 
-  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-003
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   it("plays the call through the remembered speaker where the browser lists it", async () => {
     localStorage.setItem(DEVICES_KEY, JSON.stringify({ audiooutput: "spk-2" }));
     const t = await mounted({ engine: createFakeEngine({ canChooseSpeaker: true }) });
@@ -546,8 +546,8 @@ describe("keeping the picked devices for the next call (spec 075)", () => {
     expect(connectedWith(t.engine)).toEqual({ audioDeviceId: null, videoDeviceId: null, audioOutputId: "spk-2" });
   });
 
-  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-003
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   it("keeps only the ids of the devices picked, replacing whatever else storage held", async () => {
     localStorage.setItem(DEVICES_KEY, JSON.stringify({ audioinput: 42, videoinput: "cam-2", label: "USB camera" }));
     const t = await mounted();
@@ -562,8 +562,8 @@ describe("keeping the picked devices for the next call (spec 075)", () => {
     expect(connectedWith(t.engine)).toEqual({ audioDeviceId: "mic-2", videoDeviceId: null, audioOutputId: null });
   });
 
-  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-003
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   it("starts the pre-join step of the room switched to from the remembered devices", async () => {
     const OTHER = "7a2b3c4d-5e6f-4a7b-8c9d-001122334466";
     const t = await mounted();
