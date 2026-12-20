@@ -24,6 +24,7 @@ const api = (token: string, method: string, p: string, body?: unknown) =>
     method,
     headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(10_000), // connecting and reading together: the stack is local
   });
 
 test.describe("choosing devices in a call", () => {
