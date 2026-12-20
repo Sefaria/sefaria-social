@@ -982,6 +982,7 @@ describe("spec 091: --out never deletes or writes what is not the spec's page", 
     const before = read(root, "package.json");
     const r = cli(root, ["present", "not-a-number", "--out", "package.json"]);
     expect(r.code).toBe(2);
+    expect(r.out).toContain("present: 'not-a-number' is not a spec number");
     expect(read(root, "package.json")).toBe(before);
   });
 
