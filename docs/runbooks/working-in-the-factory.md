@@ -31,6 +31,11 @@ The commands are `npm run factory -- <command>`; `npm run factory -- help` lists
 A change to an agreed spec is its own PR: edit, human review, re-approve, recompile. Because approval is by hash, any edit to
 `spec.md` or `acceptance.feature` makes the approval and the work order stop matching.
 
+One approval covers the plan too: an owner's `approve spec NNN` on a pull request that holds `plan.md` and `tasks.yaml`
+is recorded with a `plan_hash` of both, next to the spec's hash. A later change to the plan or the tasks is reported, not
+refused: `approval check NNN --evidence <file>` names each plan file that differs from the approved one (read at the
+record's commit) and still exits 0. A record without `plan_hash` (approved before the plan existed) says so.
+
 ## What the gate says, and what to do
 
 `spec-gate` (`factory/gate.mjs`) reads the PR's changed files (merge base…head) and commit trailers from git. Lanes:

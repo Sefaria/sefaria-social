@@ -10,7 +10,11 @@ import {
   loadOwners,
   parseRecords,
   phraseSpec,
+  planDrift,
+  planHash,
+  planHashAt,
   recordSignal,
+  runApproval,
 } from "../approval.mjs";
 import { candidatePulls, client, eventSignal, fetchEvidence, rerunGate, runEvidence, runOnEvent } from "../approval-github.mjs";
 import { contentHash } from "../lib/spec.mjs";
@@ -182,6 +186,8 @@ describe("approval: evidence", () => {
       by: "owner-one",
       url: "https://example.test/pull/7#issuecomment-11",
       pull: "https://example.test/pull/7",
+      commit: "c".repeat(40),
+      plan_hash: null,
     });
   });
 
@@ -222,6 +228,173 @@ describe("approval: evidence", () => {
     ]);
     const other = decide([comment({ body: "approve spec 901" }), bot(formatRecord(record({ spec: "901" })))]);
     expect(other).toEqual({ ok: false, reasons: ["no code owner has commented 'approve spec 900' on its pull request"] });
+  });
+});
+
+// The parser as it was before records carried a plan hash (spec 087), frozen here: the gate on any base still reads with it.
+const OLD_MARKER = /<!--\s*factory:spec-approval\s+(\{[^\n]*?\})\s*-->/g;
+function oldParseRecords(body) {
+  const out = [];
+  for (const m of String(body ?? "").matchAll(OLD_MARKER)) {
+    let d;
+    try {
+      d = JSON.parse(m[1]);
+    } catch {
+      continue;
+    }
+    if (d?.v !== 1 || !/^\d{3}$/.test(d.spec ?? "") || !/^sha256:[0-9a-f]{64}$/.test(d.hash ?? "")) continue;
+    if (typeof d.by !== "string" || !["comment", "review"].includes(d.source) || d.source_id === undefined) continue;
+    out.push({ spec: d.spec, hash: d.hash, by: d.by, source: d.source, source_id: d.source_id, commit: d.commit ?? "" });
+  }
+  return out;
+}
+
+const PLAN_HASH = `sha256:${"d".repeat(64)}`;
+const SPEC_DIR = "specs/900-fixture";
+const PLAN_FILES = { [`${SPEC_DIR}/plan.md`]: "# Plan\n\nOne task.\n" };
+/** A fixture with spec 900, its tasks and its plan committed; returns the root and the commit. */
+function plannedRepo() {
+  const root = makeRepo({ "factory/owners.json": { owners: ctx.owners } });
+  const head = commit(root, { ...specFiles("900", { slug: "fixture" }), ...PLAN_FILES }, "spec 900 and its plan");
+  return { root, head };
+}
+const recordAt = (root) =>
+  recordSignal(root, { signal: comment(), author: "owner-one", head: "HEAD", owners: ctx.owners }).records;
+
+describe("approval: the plan hash", () => {
+  it("hashes plan.md and tasks.yaml so that moving text from one file to the other changes the hash", () => {
+    expect(planHash("ab", "c")).not.toBe(planHash("a", "bc"));
+    expect(planHash("one\r\ntwo\n", "t\n")).toBe(planHash("one\ntwo\n", "t\n"));
+    expect(planHash("p", "t")).toMatch(/^sha256:[0-9a-f]{64}$/);
+  });
+
+  it("records the plan hash of the head next to the spec's hash", () => {
+    const { root, head } = plannedRepo();
+    const records = recordAt(root);
+    expect(records.map((r) => [r.commit, r.plan_hash])).toEqual([[head, planHashAt(root, head, SPEC_DIR)]]);
+    expect(planHashAt(root, head, SPEC_DIR)).toBe(
+      planHash(read(root, `${SPEC_DIR}/plan.md`), read(root, `${SPEC_DIR}/tasks.yaml`)),
+    );
+    expect(parseRecords(formatRecord(records[0]))).toEqual(records);
+  });
+
+  // @guard approval/plan-hash
+  it("records no plan hash at a head without tasks.yaml or without plan.md, and the record is still valid", () => {
+    const root = makeRepo({ "factory/owners.json": { owners: ctx.owners } });
+    const noPlan = commit(root, specFiles("900", { slug: "fixture" }), "spec and tasks, no plan");
+    expect([planHashAt(root, noPlan, SPEC_DIR), recordAt(root)[0].plan_hash]).toEqual([null, undefined]);
+    const noTasks = commit(root, { ...PLAN_FILES, [`${SPEC_DIR}/tasks.yaml`]: null }, "plan, no tasks");
+    const records = recordAt(root);
+    expect([planHashAt(root, noTasks, SPEC_DIR), records.length, "plan_hash" in records[0]]).toEqual([null, 1, false]);
+    expect(formatRecord(records[0])).not.toContain("plan_hash");
+    expect(decide([comment(), bot(formatRecord(record()))]).ok).toBe(true);
+  });
+
+  // @guard approval/plan-hash
+  it("drops a plan_hash of the wrong shape and keeps the record", () => {
+    const tampered = formatRecord(record({ plan_hash: PLAN_HASH })).replaceAll(PLAN_HASH, "sha256:not-a-hash");
+    expect(parseRecords(tampered)).toEqual([record()]);
+    expect(parseRecords(formatRecord(record({ plan_hash: 42 })))).toEqual([record()]);
+    expect(parseRecords(formatRecord(record({ plan_hash: PLAN_HASH })))).toEqual([record({ plan_hash: PLAN_HASH })]);
+  });
+
+  it("a record with a plan hash is read by the parser of spec 087 as it reads one without", () => {
+    const body = formatRecord(record({ plan_hash: PLAN_HASH }));
+    expect(oldParseRecords(body)).toEqual([record()]);
+    expect(oldParseRecords(formatRecord(record()))).toEqual([record()]);
+  });
+
+  it("the approval answers with the record's commit and plan hash", () => {
+    const r = decide([comment(), bot(formatRecord(record({ plan_hash: PLAN_HASH })))]);
+    expect([r.ok, r.commit, r.plan_hash]).toEqual([true, "c".repeat(40), PLAN_HASH]);
+  });
+});
+
+describe("approval: plan drift", () => {
+  const recordOf = (root) => recordAt(root)[0];
+
+  it("finds no change when the plan and tasks are as approved", () => {
+    const { root } = plannedRepo();
+    expect(planDrift(root, recordOf(root), SPEC_DIR)).toEqual({ known: true, changed: [] });
+  });
+
+  it("names each changed or deleted plan file", () => {
+    const { root } = plannedRepo();
+    const rec = recordOf(root);
+    write(root, { [`${SPEC_DIR}/plan.md`]: "# Plan\n\nTwo tasks.\n", [`${SPEC_DIR}/tasks.yaml`]: null });
+    expect(planDrift(root, rec, SPEC_DIR)).toEqual({
+      known: true,
+      changed: [`${SPEC_DIR}/plan.md`, `${SPEC_DIR}/tasks.yaml`],
+    });
+  });
+
+  it("does not count line endings as a change", () => {
+    const { root } = plannedRepo();
+    const rec = recordOf(root);
+    write(root, { [`${SPEC_DIR}/plan.md`]: "# Plan\r\n\r\nOne task.\r\n" });
+    expect(planDrift(root, rec, SPEC_DIR)).toEqual({ known: true, changed: [] });
+  });
+
+  it.each([
+    ["a commit this repository does not have", { commit: "e".repeat(40) }, "commit eeeeeee is not in this repository"],
+    ["a commit that is not a hex commit", { commit: "--output=x" }, "the approval record's commit is not a hex commit"],
+    ["no plan hash", { plan_hash: undefined }, "the approval record has no plan_hash"],
+    ["a plan hash the commit's plan does not have", { plan_hash: PLAN_HASH }, "the plan and tasks at commit"],
+  ])("answers unknown, with the reason, for %s", (_name, change, reason) => {
+    const { root } = plannedRepo();
+    const r = planDrift(root, { ...recordOf(root), ...change }, SPEC_DIR);
+    expect([r.known, r.changed]).toEqual([false, undefined]);
+    expect(r.reason).toContain(reason);
+  });
+});
+
+describe("approval check: the plan", () => {
+  const sinkOf = () => {
+    const lines = [];
+    return { lines, log: (s) => lines.push(s), err: (s) => lines.push(s) };
+  };
+  /** Write evidence holding the owner's comment and the recorder's `body`; returns its path. */
+  function evidenceFor(root, body) {
+    write(root, { ".factory/evidence.json": pull([comment(), bot(body)]) });
+    return ".factory/evidence.json";
+  }
+  const notices = (lines) => lines.filter((l) => l.startsWith("  notice:"));
+
+  it("says the approval covers no plan when its record has no plan hash", () => {
+    const root = makeRepo({ "factory/owners.json": { owners: ctx.owners } });
+    commit(root, specFiles("900", { slug: "fixture" }), "spec, no plan");
+    const out = sinkOf();
+    const code = runApproval(
+      root,
+      [
+        "check",
+        "900",
+        "--evidence",
+        evidenceFor(root, recordSignal(root, { signal: comment(), author: "owner-one", head: "HEAD", owners: ctx.owners }).body),
+      ],
+      out,
+    );
+    expect([code, notices(out.lines)]).toEqual([
+      0,
+      ["  notice: the approval does not cover a plan (its record has no plan_hash); the plan and tasks are not approved"],
+    ]);
+  });
+
+  it("names the plan files that differ, and says so when the approved plan cannot be read", () => {
+    const { root, head } = plannedRepo();
+    const body = recordSignal(root, { signal: comment(), author: "owner-one", head: "HEAD", owners: ctx.owners }).body;
+    write(root, { [`${SPEC_DIR}/plan.md`]: "# Plan\n\nChanged.\n" });
+    const out = sinkOf();
+    expect(runApproval(root, ["check", "900", "--evidence", evidenceFor(root, body)], out)).toBe(0);
+    expect(notices(out.lines)).toEqual([
+      `  notice: ${SPEC_DIR}/plan.md differs from the approved plan (commit ${head.slice(0, 7)})`,
+    ]);
+    const lost = sinkOf();
+    const elsewhere = body.replaceAll(head, "e".repeat(40));
+    expect(runApproval(root, ["check", "900", "--evidence", evidenceFor(root, elsewhere)], lost)).toBe(0);
+    expect(notices(lost.lines)).toEqual([
+      "  notice: the plan cannot be compared with the approved plan: commit eeeeeee is not in this repository (fetch it to compare the plan)",
+    ]);
   });
 });
 

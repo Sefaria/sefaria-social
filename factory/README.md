@@ -104,6 +104,23 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
   `factory -- present`, a step that publishes, and a step naming `page.json` (guard `doctor/plan-page-step`). How to write
   a figures file, with a worked example that a test keeps accepted: `.claude/skills/plan-spec/references/plan-page.md`.
 
+## One approval covers the plan (`approval`, spec 091)
+
+- `approval record` writes, next to the spec's content `hash`, a `plan_hash` when the commit it records at holds the
+  spec's `plan.md` and `tasks.yaml`: `planHash`/`planHashAt` are sha256 over, for `plan.md` then `tasks.yaml`,
+  `<name>\0<byte length>\0<bytes>` (CRLF read as LF). No field when either file is missing. The marker stays `v: 1` and
+  every other field is unchanged, so the gate and `present` on any base read old and new records alike; `parseRecords`
+  keeps a well-formed `plan_hash` and drops a malformed one without dropping the record (guard `approval/plan-hash`).
+- `approvalFromEvidence` answers, when approved, also the matching record's `commit` and `plan_hash` (null: the approval
+  covers no plan). Whether a spec is approved still depends on `hash` alone: a changed `spec.md` or `acceptance.feature`
+  ends the approval; a changed plan never does.
+- `planDrift(root, record, dir)` compares `plan.md` and `tasks.yaml` in the working tree with `git show <commit>:<path>`
+  at the record's commit: `{ known: true, changed: [paths] }` (a file missing now or at the commit counts as changed), or
+  `{ known: false, reason }` when there is no `plan_hash`, the commit is not a hex commit or not in this repository, or the
+  plan at that commit does not hash to `plan_hash`.
+- `approval check NNN --evidence <file>`, when approved, prints one `notice:` line per plan file that differs from the
+  approved plan, or that the approval covers no plan, or why the plan cannot be compared, and still exits 0.
+
 ## Independent review (`review run`)
 
 Spec 088. After `/verify` passes, the building agent runs `npm run factory -- review run --base origin/<base>` before it opens

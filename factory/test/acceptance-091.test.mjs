@@ -2,9 +2,10 @@
 // CLI only, so they load on the merge base and fail there on an assertion. Spec 900 is an invented fixture.
 // @feature OPS-100 A plan page and a result page for every spec, rendered from its files
 import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import { symlinkSync } from "node:fs";
 import path from "node:path";
-import { REPO, cli, exists, makeRepo, read, specFiles, write } from "./helpers.mjs";
+import { REPO, cli, commit, exists, makeRepo, read, specFiles, write } from "./helpers.mjs";
 import { formatRecord } from "../approval.mjs";
 import { contentHash } from "../lib/spec.mjs";
 
@@ -98,6 +99,111 @@ function planPageLines(skill) {
   const r = cli(root, ["doctor", "--skip-tests"]);
   return { code: r.code, lines: r.out.split("\n").filter((l) => l.includes("[plan-page-step]")) };
 }
+
+// @feature OPS-101 One approval covers the spec, its plan and its tasks
+/** The plan hash's recipe, written out here so the test does not take it from the code it checks. */
+const planHashOf = (plan, tasks) => {
+  const h = createHash("sha256");
+  for (const [name, text] of [
+    ["plan.md", plan],
+    ["tasks.yaml", tasks],
+  ]) {
+    const body = Buffer.from(text.replace(/\r\n/g, "\n"), "utf8");
+    h.update(`${name}\0${body.length}\0`).update(body);
+  }
+  return `sha256:${h.digest("hex")}`;
+};
+const OWNER_COMMENT = {
+  kind: "comment",
+  id: 4101,
+  url: "https://github.com/fixture/repo/pull/7#issuecomment-4101",
+  login: "owner-one",
+  type: "User",
+  via_app: null,
+  body: "approve spec 900",
+  created_at: "2026-01-02T10:00:00Z",
+  updated_at: "2026-01-02T10:00:00Z",
+};
+/** `approval record` of the owner's comment at the fixture's HEAD, as the recording workflow runs it. */
+function recordApproval(root) {
+  write(root, { ".factory/signal.json": OWNER_COMMENT });
+  return cli(root, ["approval", "record", "--signal", ".factory/signal.json", "--pull-author", "owner-one", "--head", "HEAD"]);
+}
+/** The JSON of every record marker in a reply. */
+const markers = (text) => [...text.matchAll(/<!-- factory:spec-approval (\{[^\n]*?\}) -->/g)].map((m) => JSON.parse(m[1]));
+/** Evidence: the owner's comment and the recorder's reply holding `recorded` (the record command's output). */
+const evidenceOf = (recorded) => ({
+  pulls: [
+    {
+      number: 7,
+      url: "https://github.com/fixture/repo/pull/7",
+      author: "owner-one",
+      reviews: [],
+      comments: [
+        OWNER_COMMENT,
+        {
+          ...OWNER_COMMENT,
+          id: 4999,
+          url: "https://github.com/fixture/repo/pull/7#issuecomment-4999",
+          login: "github-actions[bot]",
+          type: "Bot",
+          via_app: "github-actions",
+          body: recorded.trim(),
+        },
+      ],
+    },
+  ],
+});
+
+describe("spec 091: one approval covers the spec, its plan and its tasks", () => {
+  // @ac 091/AC-006
+  it("records a hash of the plan and tasks next to the spec's hash when the head holds both, and none when it does not", () => {
+    const root = repoWith();
+    const head = commit(root, {}, "spec 900 with its plan");
+    const specHash = contentHash(read(root, `${DIR}/spec.md`), read(root, `${DIR}/acceptance.feature`));
+    const r = recordApproval(root);
+    expect(r.code).toBe(0);
+    expect(markers(r.stdout)).toEqual([
+      {
+        v: 1,
+        spec: "900",
+        hash: specHash,
+        by: "owner-one",
+        source: "comment",
+        source_id: 4101,
+        commit: head,
+        plan_hash: planHashOf(PLAN, TASKS),
+      },
+    ]);
+    const bare = repoWith({ [`${DIR}/tasks.yaml`]: null });
+    const bareHead = commit(bare, {}, "spec 900 with a plan but no tasks");
+    const b = recordApproval(bare);
+    expect([b.code, markers(b.stdout)]).toEqual([
+      0,
+      [{ v: 1, spec: "900", hash: specHash, by: "owner-one", source: "comment", source_id: 4101, commit: bareHead }],
+    ]);
+  });
+
+  // @ac 091/AC-007
+  it("keeps the spec approved and names tasks.yaml when the tasks change after the approval; a changed spec.md ends it", () => {
+    const root = repoWith();
+    const head = commit(root, {}, "spec 900 with its plan");
+    const recorded = recordApproval(root);
+    write(root, { ".factory/evidence.json": evidenceOf(recorded.stdout), [`${DIR}/tasks.yaml`]: `${TASKS}# one more line\n` });
+    const check = () => cli(root, ["approval", "check", "900", "--evidence", ".factory/evidence.json"]);
+    const planChanged = check();
+    expect(planChanged.code).toBe(0);
+    expect(planChanged.stdout.split("\n").filter((l) => l.includes("differs from the approved plan"))).toEqual([
+      `  notice: ${DIR}/tasks.yaml differs from the approved plan (commit ${head.slice(0, 7)})`,
+    ]);
+    write(root, { [`${DIR}/spec.md`]: `${read(root, `${DIR}/spec.md`)}\nA line added after the approval.\n` });
+    const specChanged = check();
+    expect([specChanged.code, specChanged.stderr.split("\n")[0]]).toEqual([
+      1,
+      "approval 900: NOT APPROVED at " + contentHash(read(root, `${DIR}/spec.md`), read(root, `${DIR}/acceptance.feature`)),
+    ]);
+  });
+});
 
 describe("spec 091: the planning skill ends with the page", () => {
   // @ac 091/AC-004

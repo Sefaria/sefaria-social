@@ -2054,14 +2054,19 @@
       "area": "ops",
       "name": "One approval covers the spec, its plan and its tasks",
       "description": "An owner's approval on a pull request that holds the plan records a hash of the plan and tasks next to the spec's hash. A later change to the plan is reported as a difference and does not end the approval; a change to the spec still does.",
-      "status": "planned",
+      "status": "built",
       "spec": "091",
       "acs": ["091/AC-006", "091/AC-007"],
       "surfaces": [],
       "depends_on": {},
-      "tests": [],
+      "tests": ["factory/test/acceptance-091.test.mjs"],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "091",
+          "date": "2026-12-20"
+        }
+      ]
     },
     {
       "id": "OPS-102",
