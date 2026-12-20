@@ -5,6 +5,7 @@ import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeHost } from "@sefaria-social/host-contract/fake-host";
 import { callControllerFor } from "~/features/av/call-controller";
+import { MediaPermissionError } from "~/features/av/media";
 import { createFakeEngine, type FakeEngine } from "~/features/av/test-media";
 import { RoomsApiContext } from "~/features/api/rooms-api";
 import { HostContext } from "~/features/host/host-context";
@@ -53,13 +54,35 @@ const preJoinSelected = () => [
   $<HTMLSelectElement>('select[data-device="video"]')?.value,
 ];
 
+/** The in-call Devices panel's chooser of this kind ("audioinput", "videoinput", "audiooutput"). */
+const chooser = (kind: string) => $<HTMLSelectElement>(`[data-device-panel] select[data-device-kind="${kind}"]`);
+/** Pick a device in the in-call Devices panel. */
+const pick = async (kind: string, value: string) => {
+  const el = chooser(kind);
+  expect(el, `the ${kind} chooser is open`).not.toBeNull();
+  await act(async () => {
+    el!.value = value;
+    el!.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+};
+const options = (kind: string) => [...(chooser(kind)?.options ?? [])].map((o) => o.textContent);
+const selected = (kind: string) => chooser(kind)?.value;
+const kinds = () => [...document.querySelectorAll("[data-device-panel] select")].map((s) => s.getAttribute("data-device-kind"));
+const devicesButton = () => $<HTMLButtonElement>('[data-action="devices"]');
+
 /** The persistent mount with a call controller on a fake engine; `engine` may be shared across calls. */
-async function mounted(opts: { engine?: FakeEngine; rooms?: { onLeave(cb: (roomId: string) => void): () => void } } = {}) {
+async function mounted(
+  opts: { engine?: FakeEngine; rooms?: { onLeave(cb: (roomId: string) => void): () => void }; lang?: "hebrew" } = {},
+) {
   const relay = installTestRelay();
   teardown.push(() => relay.restore());
   relay.peer(ID, "5151", "Avi Owner");
   Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: vi.fn() }, configurable: true });
-  const fake = createFakeHost({ url: `/Genesis.1?ctx=social.room.${ID}`, viewer: { id: 4242, name: "Test Learner" } });
+  const fake = createFakeHost({
+    url: `/Genesis.1?ctx=social.room.${ID}`,
+    viewer: { id: 4242, name: "Test Learner" },
+    ...(opts.lang ? { ui: { interfaceLang: opts.lang } } : {}),
+  });
   const engine = opts.engine ?? createFakeEngine({ canChooseSpeaker: true });
   const api = {
     getRoom: vi.fn(async () => ({ kind: "member" as const, room })),
@@ -109,6 +132,167 @@ const connectedWith = (engine: FakeEngine) => {
   const o = engine.calls.connects.at(-1);
   return { audioDeviceId: o?.audioDeviceId, videoDeviceId: o?.videoDeviceId, audioOutputId: o?.audioOutputId };
 };
+
+describe("the Devices panel in a call (spec 075)", () => {
+  // @ac 075/AC-001
+  it("lists the microphones, cameras and speakers the browser reports, with the ones in use selected", async () => {
+    localStorage.setItem(DEVICES_KEY, JSON.stringify({ audiooutput: "spk-2" }));
+    await mounted();
+    await openPreJoin();
+    await pickInPreJoin("audio", "mic-2");
+    await pickInPreJoin("video", "cam-2");
+    await joinFromPreJoin();
+    expect(devicesButton()?.getAttribute("aria-expanded")).toBe("false");
+    await press('[data-action="devices"]');
+    expect(devicesButton()?.getAttribute("aria-expanded")).toBe("true");
+    expect(devicesButton()?.getAttribute("aria-controls")).toBe($("[data-device-panel]")?.id);
+    expect(kinds()).toEqual(["audioinput", "videoinput", "audiooutput"]);
+    expect(options("audioinput")).toEqual(["Built-in microphone", "Headset"]);
+    expect(options("videoinput")).toEqual(["Built-in camera", "USB camera"]);
+    expect(options("audiooutput")).toEqual(["Built-in speakers", "Headphones"]);
+    expect([selected("audioinput"), selected("videoinput"), selected("audiooutput")]).toEqual(["mic-2", "cam-2", "spk-2"]);
+  });
+
+  // @ac 075/AC-001
+  it("offers no speaker chooser where the browser cannot route audio to a chosen output", async () => {
+    await mounted({ engine: createFakeEngine({ canChooseSpeaker: false }) });
+    await openPreJoin();
+    await joinFromPreJoin();
+    await press('[data-action="devices"]');
+    expect(kinds()).toEqual(["audioinput", "videoinput"]);
+  });
+
+  // @ac 075/AC-001
+  it("gives a broadcast's view-only viewer the speaker only, listing devices only when the panel opens", async () => {
+    const t = await mounted({ engine: createFakeEngine({ canChooseSpeaker: true }) });
+    const tokenSource = async () => ({
+      kind: "ok" as const,
+      url: "wss://livekit.test",
+      token: "bcast-token",
+      expiresAt: "2026-11-24T00:10:00Z",
+    });
+    await act(async () => t.calls.joinWith(`bcast_${ID}`, { tokenSource, viewer: true }));
+    await vi.waitFor(() => expect($('[data-social-call="in-call"]')).not.toBeNull());
+    expect(t.engine.calls.listDevices).toBe(0);
+    await press('[data-action="devices"]');
+    await vi.waitFor(() => expect(kinds()).toEqual(["audiooutput"]));
+    expect([t.engine.calls.listDevices, options("audiooutput")]).toEqual([1, ["Built-in speakers", "Headphones"]]);
+  });
+
+  // @ac 075/AC-002
+  it("switches the microphone, camera and speaker mid-call without leaving, and remembers them", async () => {
+    const t = await mounted();
+    await openPreJoin();
+    await joinFromPreJoin();
+    const call = t.engine.last();
+    await press('[data-action="devices"]');
+    await pick("audioinput", "mic-2");
+    await pick("videoinput", "cam-2");
+    await pick("audiooutput", "spk-2");
+    expect(call.switches).toEqual([
+      { kind: "audioinput", deviceId: "mic-2" },
+      { kind: "videoinput", deviceId: "cam-2" },
+      { kind: "audiooutput", deviceId: "spk-2" },
+    ]);
+    expect([selected("audioinput"), selected("videoinput"), selected("audiooutput")]).toEqual(["mic-2", "cam-2", "spk-2"]);
+    // the same call, the microphone still on, nothing reconnected
+    expect(t.calls.view()).toMatchObject({ kind: "in-call", mic: true, camera: false });
+    expect([t.engine.connections.length, call.disconnected, call.calls.mic]).toEqual([1, false, []]);
+    expect(JSON.parse(localStorage.getItem(DEVICES_KEY) ?? "null")).toEqual({
+      audioinput: "mic-2",
+      videoinput: "cam-2",
+      audiooutput: "spk-2",
+    });
+  });
+
+  // @ac 075/AC-002
+  it("turns a camera that was off on from the camera picked while it was off", async () => {
+    const t = await mounted();
+    await openPreJoin();
+    await joinFromPreJoin();
+    const call = t.engine.last();
+    await press('[data-action="devices"]');
+    await pick("videoinput", "cam-2");
+    await press('[data-action="camera"]');
+    await vi.waitFor(() => expect(t.calls.view()).toMatchObject({ kind: "in-call", camera: true }));
+    expect(call.turnedOnWith).toEqual([{ kind: "videoinput", deviceId: "cam-2" }]);
+  });
+
+  // @ac 075/AC-002
+  it("reconnects a dropped call with the device switched to", async () => {
+    const t = await mounted();
+    await openPreJoin();
+    await joinFromPreJoin();
+    await press('[data-action="devices"]');
+    await pick("audioinput", "mic-2");
+    await act(async () => t.engine.last().drop("disconnected", "other"));
+    await vi.waitFor(() => expect(t.engine.calls.connects.length).toBe(2), { timeout: 4_000 });
+    expect(connectedWith(t.engine).audioDeviceId).toBe("mic-2");
+  });
+
+  // @ac 075/AC-002
+  it("keeps the call and the device in use when a switch fails", async () => {
+    const t = await mounted();
+    await openPreJoin();
+    await joinFromPreJoin();
+    const call = t.engine.last();
+    await press('[data-action="devices"]');
+    call.failNextSwitch("audioinput", new MediaPermissionError("no-device"));
+    await pick("audioinput", "mic-2");
+    expect([selected("audioinput"), t.calls.view().kind, call.disconnected]).toEqual(["mic-1", "in-call", false]);
+    expect(localStorage.getItem(DEVICES_KEY)).toBeNull();
+  });
+
+  // @ac 075/AC-006
+  it("names devices by number while the browser gives no names, never an empty option", async () => {
+    const engine = createFakeEngine({ canChooseSpeaker: true });
+    engine.devices = {
+      audioInputs: [
+        { deviceId: "a", label: "" },
+        { deviceId: "b", label: "" },
+      ],
+      videoInputs: [{ deviceId: "c", label: "" }],
+      audioOutputs: [{ deviceId: "d", label: "" }],
+    };
+    await mounted({ engine });
+    await openPreJoin();
+    await joinFromPreJoin();
+    await press('[data-action="devices"]');
+    expect([options("audioinput"), options("videoinput"), options("audiooutput")]).toEqual([
+      ["Microphone 1", "Microphone 2"],
+      ["Camera 1"],
+      ["Speaker 1"],
+    ]);
+  });
+
+  // @ac 075/AC-007
+  it("works by keyboard in Hebrew: says whether it is open, Escape closes it and returns focus to the button", async () => {
+    await mounted({ lang: "hebrew" });
+    await openPreJoin();
+    await joinFromPreJoin();
+    const size = $("[data-call-window]")?.getAttribute("data-size");
+    const button = devicesButton();
+    expect([button?.textContent, button?.getAttribute("aria-expanded")]).toEqual(["התקנים", "false"]);
+    await press('[data-action="devices"]');
+    expect(button?.getAttribute("aria-expanded")).toBe("true");
+    expect($("[data-device-panel]")?.getAttribute("aria-label")).toBe("התקנים");
+    expect([...document.querySelectorAll("[data-device-panel] label > span")].map((s) => s.textContent)).toEqual([
+      "מיקרופון לשימוש",
+      "מצלמה לשימוש",
+      "רמקול לשימוש",
+    ]);
+    expect(document.activeElement).toBe(chooser("audioinput"));
+    await act(async () => {
+      chooser("audioinput")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect([$("[data-device-panel]"), button?.getAttribute("aria-expanded"), document.activeElement]).toEqual([
+      null,
+      "false",
+      button,
+    ]);
+    expect($("[data-call-window]")?.getAttribute("data-size")).toBe(size);
+  });
+});
 
 describe("keeping the picked devices for the next call (spec 075)", () => {
   // @ac 075/AC-003
