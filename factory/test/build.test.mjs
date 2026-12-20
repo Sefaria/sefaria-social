@@ -73,6 +73,7 @@ describe("build: globsShare", () => {
     ["two wildcards, one directory inside the other", "app/**", "app/src/*.test.ts", true],
     ["two wildcards in separate directories", "app/src/a/*.ts", "app/src/b/*.ts", false],
     ["a wildcard and a file it does not match", "app/src/*.ts", "app/src/a.tsx", false],
+    ["a directory and a wildcard inside it", "app/src/a/", "app/src/*/x.ts", true],
   ])("%s", (_name, a, b, shared) => {
     expect(globsShare(a, b)).toBe(shared);
   });
@@ -333,6 +334,15 @@ describe("lib/gh: the one place that runs gh", () => {
       false,
     ]);
     expect(caught.fix).toContain("--evidence <file>");
+  });
+
+  it("runs gh in the repository it is given, so --root selects the GitHub project too", () => {
+    const seen = [];
+    const run = (args, opts) => {
+      seen.push(opts?.cwd);
+      return "fixture/repo\n";
+    };
+    expect([ghClient({ run, cwd: "/some/root" }).repo, seen]).toEqual(["fixture/repo", ["/some/root"]]);
   });
 
   it("finds the pull requests of the commits that last changed the spec and the plan", async () => {

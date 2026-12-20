@@ -146,7 +146,7 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
   3. The branch is `--branch`, else the local build branch, else `origin/<build branch>`, else none (nothing merged).
      `nextTasks` answers the first unmerged task in `tasks.yaml` order whose `depends_on` are all merged, then each further
      ready task while it and the first are `parallel: true` and no file glob is shared with a chosen task (the same text,
-     one glob matching the other, or two wildcard globs whose literal directories nest: taken as shared, never wrongly
+     one glob matching the other, a directory (trailing `/`) read as everything under it, or two wildcard globs whose literal directories nest: taken as shared, never wrongly
      run together); `done` when every task is merged. No ready task and not all merged (a cycle, a
      dependency on a task the plan lacks) is refused, naming each waiting task.
   - `--json` prints one object: `{ "spec", "state": "next" | "done" | "stopped" | "refused", "tasks": [ids], "merged":
@@ -160,7 +160,7 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
   branch, so it survives the session; clearing it is deleting it, by a person or at a person's word.
 - `lib/gh.mjs` `ghClient({ run })`: `get(path)` and `getAll(path)` as `gh api repos/{owner}/{repo}<path>` (`--paginate
 --slurp` for lists), the same shape as `approval-github.mjs`'s `client()`, so `fetchEvidence` reads through it
-  unchanged. `run` defaults to `execFileSync("gh", …)` with no shell and a 60 s limit; gh's output is never printed. A
+  unchanged. `run` defaults to `execFileSync("gh", …)` in the `--root` repository, with no shell and a 60 s limit; gh's output is never printed. A
   missing or signed-out `gh` is a refusal with a fix line.
 
 ## Independent review (`review run`)

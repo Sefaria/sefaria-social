@@ -8,9 +8,10 @@ import { FactoryError } from "./repo.mjs";
 const TIMEOUT_MS = 60_000;
 const FIX = "Install the GitHub CLI and sign in (gh auth login), or pass the evidence as a file: --evidence <file>.";
 
-/** Run `gh` with the given arguments, no shell, a time limit; answer its standard output. */
-export function runGh(args) {
+/** Run `gh` with the given arguments in `opts.cwd`, no shell, a time limit; answer its standard output. */
+export function runGh(args, opts = {}) {
   return execFileSync("gh", args, {
+    cwd: opts.cwd,
     encoding: "utf8",
     timeout: TIMEOUT_MS,
     maxBuffer: 64 * 1024 * 1024,
@@ -32,13 +33,15 @@ function ghError(e, what) {
 /**
  * A read-only client of the current repository through `gh`, with the same `repo`, `get` and `getAll` as `client()` in
  * approval-github.mjs, so `fetchEvidence` and `candidatePulls` work with it unchanged. `run(args)` answers gh's stdout.
- * @param {{ run?: (args: string[]) => string }} [o]
+ * `cwd` is the repository whose GitHub project is asked (the factory's --root), so git and gh read the same repository.
+ * @param {{ run?: (args: string[], opts: { cwd?: string }) => string, cwd?: string }} [o]
  */
-export function ghClient({ run = runGh } = {}) {
+export function ghClient({ run = runGh, cwd } = {}) {
+  const gh = (args) => run(args, { cwd });
   const call = (args, what) => {
     let text;
     try {
-      text = run(args);
+      text = gh(args);
     } catch (e) {
       throw ghError(e, what);
     }
@@ -54,7 +57,7 @@ export function ghClient({ run = runGh } = {}) {
     get repo() {
       if (repo === null) {
         try {
-          repo = String(run(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"])).trim();
+          repo = String(gh(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"])).trim();
         } catch (e) {
           throw ghError(e, "gh repo view");
         }

@@ -72,6 +72,8 @@ const nested = (a, b) => a === b || a === "" || b === "" || b.startsWith(`${a}/`
  * after the other, never wrongly together).
  */
 export function globsShare(a, b) {
+  // A trailing slash names a directory: everything under it.
+  [a, b] = [a, b].map((g) => (g.endsWith("/") ? `${g}**` : g));
   if (a === b || matchGlob(a, b) || matchGlob(b, a)) return true;
   return WILD.test(a) && WILD.test(b) && nested(globBase(a), globBase(b));
 }
@@ -269,7 +271,7 @@ export async function runNext(root, args, out, deps = {}) {
         return data;
       }
     : async () => {
-        const gh = ghClient({ run: deps.run });
+        const gh = ghClient({ run: deps.run, cwd: root });
         return fetchEvidence(gh, await specPulls(gh, root, a.id, "HEAD"));
       };
   const s = await nextState(root, a.id, { evidence, branch: a.opt["--branch"] });
