@@ -246,6 +246,18 @@ describe("build: next refuses without an approval that covers a plan", () => {
     expect([r.code, r.out.includes("pulls[0].url must be a text")]).toEqual([1, true]);
   });
 
+  it("counts Task: 900/T-001 with Spec: 900 as merged, and not Task: 901/T-001 on a commit naming both specs", () => {
+    const root = approvedRepo({ plan_hash: `sha256:${"a".repeat(64)}` });
+    git(root, "checkout", "-q", "-b", "b/900-fixture");
+    const trailed = (message, ...t) =>
+      git(root, "commit", "-q", "--allow-empty", "-m", message, ...t.flatMap((x) => ["--trailer", x]));
+    const next = () => JSON.parse(cli(root, ["next", "900", "--evidence", ".factory/evidence.json", "--json"]).stdout);
+    trailed("another spec's task", "Spec: 900, 901", "Task: 901/T-001");
+    expect(next()).toEqual({ spec: "900", state: "next", tasks: ["T-001"], merged: [] });
+    trailed("this spec's task", "Spec: 900", "Task: 900/T-001");
+    expect(next()).toEqual({ spec: "900", state: "done", tasks: [], merged: ["T-001"] });
+  });
+
   it("answers the first task when the approval covers the plan", () => {
     const r = cli(approvedRepo({ plan_hash: `sha256:${"a".repeat(64)}` }), [
       "next",

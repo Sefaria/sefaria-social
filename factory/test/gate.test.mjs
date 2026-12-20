@@ -294,6 +294,30 @@ describe("gate: the full lane", () => {
     expect(r.stderr).not.toContain("factory/cli.mjs,");
   });
 
+  // @guard gate/task-globs
+  it("judges a qualified task by its own spec's globs, not by another named spec's task of the same id", () => {
+    const root = makeRepo();
+    for (const [id, file] of [
+      ["123", "app/src/a.ts"],
+      ["124", "app/src/b.ts"],
+    ]) {
+      const tasks = `- id: T-001\n  title: Build ${id}\n  acs: [AC-001]\n  files: ["${file}"]\n  depends_on: []\n  verify: ["npm test"]\n`;
+      write(root, specFiles(id, { slug: `fixture-${id}`, features: [`HOST-${id}`], tasks }));
+      expect(cli(root, ["approve", id, "--by", "owner@example.org"]).code).toBe(0);
+      expect(cli(root, ["compile", id]).code).toBe(0);
+    }
+    commit(
+      root,
+      { "app/src/a.ts": "export const a = 1;\n", "app/src/b.ts": "export const b = 1;\n" },
+      "feat: both\n\nSpec: 123\nSpec: 124\nTask: 123/T-001",
+    );
+    const r = gate(root);
+    expect([r.code, r.stderr.split("\n").filter((l) => l.startsWith("  x "))]).toEqual([
+      1,
+      ["  x 1 changed file(s) are outside the named task(s) 123/T-001: app/src/b.ts"],
+    ]);
+  });
+
   // @guard gate/spec-and-code
   it("refuses a PR that changes an agreed spec and product code together", () => {
     const root = withSpec(makeRepo());

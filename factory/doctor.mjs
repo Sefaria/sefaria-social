@@ -55,6 +55,7 @@ export const RULES = [
   "owners",
   "approval-workflow",
   "build-review-step",
+  "qualified-trailer",
   "plan-page-step",
   "build-spec-steps",
   "scheduled-retro",
@@ -546,6 +547,25 @@ export function checkBuildReview(root) {
   return problems;
 }
 
+/**
+ * Spec 092 (AC-009): the build-task skill writes the task trailer with its spec number (`--trailer "Task: NNN/T-xxx"`), so
+ * a pull request that names several specs is judged task by task. An edit back to the bare `Task: T-xxx` would make such a
+ * pull request ambiguous at the gate with nothing turning red here.
+ */
+export function checkBuildTrailer(root) {
+  const text = readText(root, BUILD_SKILL)?.replace(/\r\n/g, "\n");
+  if (text == null) return [`${BUILD_SKILL} is missing, so no build is told how to write the task trailer`];
+  const problems = [];
+  const bare = text.match(/\bTask:\s*T-(?:\d{3}|xxx)\b/);
+  if (bare)
+    problems.push(
+      `${BUILD_SKILL} writes the task trailer without its spec number ('${bare[0]}'); write it as --trailer "Task: NNN/T-xxx"`,
+    );
+  else if (!/--trailer\s+(["'])Task: NNN\/T-xxx\1/.test(text))
+    problems.push(`${BUILD_SKILL} has no commit rule that writes --trailer "Task: NNN/T-xxx"`);
+  return problems;
+}
+
 /** The numbered items of a skill's `## Steps` section, in order (an item runs until the next numbered line). */
 function skillSteps(text) {
   const section = text.split(/^## Steps[ \t]*$/m)[1]?.split(/^## /m)[0] ?? "";
@@ -787,6 +807,7 @@ export function runChecks(root) {
     ["owners", checkOwners(root)],
     ["approval-workflow", checkApprovalWorkflow(root)],
     ["build-review-step", checkBuildReview(root)],
+    ["qualified-trailer", checkBuildTrailer(root)],
     ["plan-page-step", checkPlanPage(root)],
     ["build-spec-steps", checkBuildSpec(root)],
     ["scheduled-retro", checkScheduledRetro(root)],
