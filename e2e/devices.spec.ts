@@ -6,10 +6,15 @@
 // and LiveKit keeps the device for when it is turned on. Unplugging cannot be played in a browser; the jsdom tests in
 // app/src/surface/device-menu.test.tsx cover it and the other criteria.
 import { expect, test } from "@playwright/test";
+import { z } from "zod";
 import { STACK } from "./stack/config";
 import { tokenFor, type Persona } from "./stack/tokens";
 
 const API = `http://127.0.0.1:${STACK.apiPort}`;
+/** The created room as the server returns it: only its id is used, in the page's address (R6's id rule). */
+const CreatedRoom = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{8,128}$/) });
+/** What the page keeps of the devices picked (ids only). */
+const Remembered = z.object({ audioinput: z.string().optional() });
 const AUDIO = process.platform === "linux" || process.env.E2E_CALL_AUDIO === "1";
 
 test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
@@ -49,7 +54,7 @@ test.describe("choosing devices in a call", () => {
     const page = await context.newPage();
     const created = await api(token, "POST", "/api/v1/rooms", { title: "Devices" });
     expect(created.status).toBe(201);
-    const room = (await created.json()) as { id: string };
+    const room = CreatedRoom.parse(await created.json());
 
     await page.goto(`/social/r/${room.id}`);
     await page.locator('[data-social-page="room"] [data-action="join-call"]').click();
@@ -90,7 +95,11 @@ test.describe("choosing devices in a call", () => {
       )
       .toBeGreaterThan(0);
     await expect
-      .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("social.callDeviceIds") ?? "{}").audioinput))
+      .poll(
+        async () =>
+          Remembered.parse(await page.evaluate(() => JSON.parse(localStorage.getItem("social.callDeviceIds") ?? "{}")))
+            .audioinput,
+      )
       .toBe(target);
 
     // Escape closes the panel and gives focus back to the button.
