@@ -676,18 +676,21 @@ describe("doctor: the branches file and CI on the landing branch (spec 092)", ()
   });
 
   // @guard doctor/landing-branch
-  it("fails when ci.yml's push runs on tags only, or only for some paths", () => {
-    const problems = ["tags: ['v*']", "paths: ['app/**']", "branches: [main, dev]\n    paths-ignore: ['docs/**']"].map(
-      (filter) => {
-        const root = copyOfRepo();
-        write(root, {
-          [BRANCHES]: { default: "main", landing: "dev" },
-          [CI]: `on:\n  push:\n    ${filter}\njobs: {}\n`,
-        });
-        return checkBranches(root).length;
-      },
-    );
-    expect(problems).toEqual([2, 2, 2]);
+  it("fails when ci.yml's push runs on tags only, only for some paths, or excludes a branch with '!'", () => {
+    const problems = [
+      "tags: ['v*']",
+      "paths: ['app/**']",
+      "branches: [main, dev]\n    paths-ignore: ['docs/**']",
+      "branches: [main, dev, '!dev']",
+    ].map((filter) => {
+      const root = copyOfRepo();
+      write(root, {
+        [BRANCHES]: { default: "main", landing: "dev" },
+        [CI]: `on:\n  push:\n    ${filter}\njobs: {}\n`,
+      });
+      return checkBranches(root).length;
+    });
+    expect(problems).toEqual([2, 2, 2, 2]);
   });
 
   // @guard doctor/landing-branch

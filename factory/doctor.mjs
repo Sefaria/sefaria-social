@@ -730,8 +730,8 @@ export function checkScheduledRetro(root) {
 /**
  * Does a workflow's `on` run on every push to `branch`? `on: push` (or a list holding it) and a `push:` with no filter run on
  * every branch; a `branches:` list must name the branch exactly (no globs are read). A filter that can skip a push to it
- * counts as no: `branches-ignore`, `paths` or `paths-ignore`, and `tags` or `tags-ignore` without `branches` (GitHub then
- * runs the workflow for tags only).
+ * counts as no: `branches-ignore`, `paths` or `paths-ignore`, a negated pattern (`'!dev'`) in `branches`, and `tags` or
+ * `tags-ignore` without `branches` (GitHub then runs the workflow for tags only).
  */
 function pushesTo(on, branch) {
   if (on === "push" || (Array.isArray(on) && on.includes("push"))) return true;
@@ -740,7 +740,9 @@ function pushesTo(on, branch) {
   if (push === null || typeof push !== "object") return false;
   if (["branches-ignore", "paths", "paths-ignore"].some((k) => k in push)) return false;
   if (push.branches === undefined) return !("tags" in push || "tags-ignore" in push);
-  return [].concat(push.branches).includes(branch);
+  const listed = [].concat(push.branches).map(String);
+  // A negated pattern ('!dev') can exclude a branch the list names; it is not evaluated, so it counts as no.
+  return !listed.some((b) => b.startsWith("!")) && listed.includes(branch);
 }
 
 /**
