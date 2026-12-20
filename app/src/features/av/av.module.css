@@ -114,6 +114,31 @@
   color: var(--sefaria-color-text, inherit);
 }
 
+/* Spec 075 AC-004, AC-005: a device notice, on its own line above the buttons. Empty, it stays in the accessibility tree (a
+   live region must exist before its text arrives) but takes no room. */
+.deviceNotice {
+  order: -2;
+  flex-basis: 100%;
+  margin: 0;
+  padding-block: 4px;
+  padding-inline: var(--sefaria-space-2, 8px);
+  border-inline-start: 3px solid var(--sefaria-color-warning, #b26a00);
+  color: var(--sefaria-color-text, inherit);
+  font-size: 0.8125rem;
+  text-align: start;
+}
+
+.deviceNotice:empty {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .deviceChooser {
   display: grid;
   gap: 4px;

@@ -3512,8 +3512,8 @@
       "id": "SESS-082",
       "area": "sess",
       "name": "Choose the microphone, camera and speaker from the call, mid-call, and keep the choice",
-      "description": "",
-      "status": "planned",
+      "description": "A Devices panel in the call lists the microphones, cameras and (where the browser can route audio) speakers, switches mid-call without leaving and remembers the ids for the next call; an unplugged device falls back to the default with a notice, a blocked or busy one keeps the device in use and says why, and reports name only the kind of device and failure.",
+      "status": "built",
       "spec": "075",
       "acs": [
         "075/AC-001",
@@ -3529,7 +3529,9 @@
         "call"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/surface/device-menu.test.tsx"
+      ],
       "since": null,
       "changed": []
     },

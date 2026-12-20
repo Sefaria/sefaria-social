@@ -210,6 +210,12 @@ function connected(room: Room): CallMedia & { attachExisting(): void } {
       }
     },
     activeDevice: (kind) => room.getActiveDevice(kind) ?? null,
+    onDevicesChanged(cb) {
+      // Spec 075 AC-004: a device plugged in or out; the controller lists again and falls back from one that went away.
+      const changed = () => cb();
+      room.on(RoomEvent.MediaDevicesChanged, changed);
+      return () => void room.off(RoomEvent.MediaDevicesChanged, changed);
+    },
     async disconnect() {
       await room.disconnect(true); // stops every local track
     },

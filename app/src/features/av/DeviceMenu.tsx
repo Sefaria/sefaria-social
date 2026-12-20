@@ -3,6 +3,8 @@
 // the tile menu, spec 039): the button says whether it is open, Escape closes it and gives focus back to the button. It opens
 // in the control bar's flow, above the buttons, so the window's edges never clip it. A broadcast's view-only viewer publishes
 // nothing and gets the speaker only; their devices are listed only when the panel opens (spec 043: none is asked for on join).
+// What happens to a device (AC-004, AC-005: unplugged, blocked by the browser, busy) is a status line above the controls, in a
+// live region, whether the panel is open or not.
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { useStrings } from "~/features/shell/use-strings";
 import type { CallController } from "./call-controller";
@@ -25,6 +27,12 @@ export function DeviceMenu({ controller, viewer }: { controller: CallController;
     () => KINDS.map((k) => controller.activeDevice(k) ?? "").join("|"),
     () => "",
   );
+  // AC-004, AC-005: what last happened to a device, until a switch of that kind works or the call ends.
+  const notice = useSyncExternalStore(
+    (cb) => controller.subscribe(cb),
+    () => controller.deviceNotice(),
+    () => null,
+  );
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -37,8 +45,9 @@ export function DeviceMenu({ controller, viewer }: { controller: CallController;
     if (shown) panel.current?.querySelector("select")?.focus();
   }, [shown]);
 
-  // A viewer has nothing to choose where the browser cannot route audio, or lists no speaker.
-  if (viewer && (!controller.canChooseSpeaker() || (list !== null && speakers.length === 0))) return null;
+  // A viewer has nothing to choose where the browser cannot route audio, or lists no speaker: no button, only the notices
+  // (their last speaker unplugged is still said).
+  const nothingToChoose = viewer && (!controller.canChooseSpeaker() || (list !== null && speakers.length === 0));
 
   const chooser = (kind: DeviceKind, label: string, unnamed: string, devices: Device[]) => {
     const active = controller.activeDevice(kind);
@@ -68,23 +77,29 @@ export function DeviceMenu({ controller, viewer }: { controller: CallController;
         button.current?.focus();
       }}
     >
-      <button
-        ref={button}
-        type="button"
-        data-action="devices"
-        aria-expanded={shown}
-        aria-controls={panelId}
-        className={styles.round}
-        title={t.devices}
-        onClick={() => {
-          if (!open) void controller.refreshDevices();
-          setOpen(!open);
-        }}
-      >
-        <DevicesIcon />
-        <span className={styles.label}>{t.devices}</span>
-      </button>
-      {shown && (
+      {!nothingToChoose && (
+        <button
+          ref={button}
+          type="button"
+          data-action="devices"
+          aria-expanded={shown}
+          aria-controls={panelId}
+          className={styles.round}
+          title={t.devices}
+          onClick={() => {
+            if (!open) void controller.refreshDevices();
+            setOpen(!open);
+          }}
+        >
+          <DevicesIcon />
+          <span className={styles.label}>{t.devices}</span>
+        </button>
+      )}
+      {/* A live region that is always there, so a screen reader hears each notice as it appears; empty, it takes no room. */}
+      <p role="status" data-device-notice={notice ? `${notice.kind}:${notice.reason}` : ""} className={styles.deviceNotice}>
+        {notice ? t.deviceNotices[notice.reason][notice.kind] : ""}
+      </p>
+      {shown && !nothingToChoose && (
         <div ref={panel} id={panelId} role="group" aria-label={t.devices} data-device-panel="" className={styles.devicePanel}>
           {!viewer && chooser("audioinput", t.microphoneDevice, t.microphone, list.audioInputs)}
           {!viewer && chooser("videoinput", t.cameraDevice, t.camera, list.videoInputs)}
