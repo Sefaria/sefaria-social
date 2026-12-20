@@ -46,6 +46,7 @@ const REFUSED = [
   [/<meta/i, "<meta"],
   [/<base/i, "<base"],
   [/@import/i, "@import"],
+  [/image-set\(/i, "image-set( (its candidates are URLs)"],
   [/javascript:/i, "javascript:"],
   [/attributeName\s*=\s*["']?\s*(xlink:)?href/i, "an element that animates an href"],
   [/\\/, "a backslash (a CSS escape can spell url( or @import)"],
@@ -65,6 +66,11 @@ export function figureProblems(html) {
   for (const m of html.matchAll(URL_ATTR)) {
     const value = (m[3] ?? m[4] ?? m[5] ?? "").trim();
     if (!value.startsWith("#")) problems.push(`holds ${m[1].toLowerCase()} "${value}", which is not a #fragment`);
+    if (m[1].toLowerCase() !== "srcset") continue;
+    // Each srcset candidate is a URL and an optional descriptor, separated by commas: every URL must be a #fragment.
+    for (const candidate of value.split(",").map((c) => c.trim().split(/\s+/)[0]))
+      if (candidate && !candidate.startsWith("#"))
+        problems.push(`holds srcset candidate "${candidate}", which is not a #fragment`);
   }
   for (const m of html.matchAll(CSS_URL)) {
     const value = (m[2] ?? m[3] ?? m[4] ?? "").trim();

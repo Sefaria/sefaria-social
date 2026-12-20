@@ -133,6 +133,13 @@ describe("present: figureProblems", () => {
     ["an xlink:href", "<use xlink:href='other.svg#a'/>", 'xlink:href "other.svg#a"'],
     ["an image src", '<img src="pic.png">', 'src "pic.png"'],
     ["a srcset", '<img srcset="pic.png 2x">', 'srcset "pic.png 2x"'],
+    [
+      "an external URL in a later srcset candidate",
+      '<img srcset="#a 1x, https://example.test/p.png 2x">',
+      'srcset candidate "https://example.test/p.png"',
+    ],
+    ["a css image-set()", "<rect style='fill:image-set(\"https://example.test/p.png\" 1x)'/>", "image-set("],
+    ["a css -webkit-image-set()", "<style>a{background:-webkit-image-set('p.png' 1x)}</style>", "image-set("],
     ["a css url()", '<rect style="fill:url(https://example.test/p)"/>', 'url("https://example.test/p")'],
     ["a quoted css url()", "<style>a{background:url( 'x.png' )}</style>", 'url("x.png")'],
     ["an animated href", '<set attributeName="href" to="https://example.test/"/>', "animates an href"],

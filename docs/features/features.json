@@ -2040,7 +2040,7 @@
       "acs": ["091/AC-001", "091/AC-002", "091/AC-003", "091/AC-004", "091/AC-005"],
       "surfaces": [],
       "depends_on": {},
-      "tests": [],
+      "tests": ["factory/test/acceptance-091.test.mjs"],
       "since": null,
       "changed": []
     },

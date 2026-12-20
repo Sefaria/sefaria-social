@@ -52,9 +52,9 @@ Spec 091. `npm run factory -- present NNN [--out <file>]` renders one self-conta
 - Refused (exit 1, nothing written, the missing thing named): no `plan.md`; no `tasks.yaml` or no task in it; a `spec.md`
   or `tasks.yaml` that fails its schema; no `## Risks` table; a task that names a criterion the spec does not have; a
   criterion that no task names; a figures file with `<script`, an `on…=` attribute, `<iframe`, `<object`, `<embed`,
-  `<link`, `<meta`, `<base`, `@import`, `javascript:`, an animated `href`, a backslash or a character reference other
+  `<link`, `<meta`, `<base`, `@import`, `image-set(`, `javascript:`, an animated `href`, a backslash or a character reference other
   than `&amp;` `&lt;` `&gt;` `&quot;` `&apos;` `&nbsp;` (either can spell new text past the check), or any `href`, `src`,
-  `xlink:href`, `srcset` or `url(…)` that is not a `#fragment`.
+  `xlink:href`, `srcset` candidate or `url(…)` that is not a `#fragment`.
 - Guards: `present/page-complete` and `present/figures-safe` (`test/present.test.mjs`).
 - The band under the header (`<!-- band -->`) is empty for now; the approval band and the result band come next.
 
