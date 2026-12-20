@@ -58,10 +58,28 @@ describe("loadBranches", () => {
   });
 
   it("refuses names that are not plain branch names", () => {
-    const bad = ["origin/main", "refs/heads/main", "", "has space", "a..b", "-x", "dev/", "x.lock"].map((name) =>
-      refusal({ default: name, landing: "dev" })[1].startsWith(`${BRANCHES_FILE} is malformed: /default `),
-    );
-    expect(bad).toEqual([true, true, true, true, true, true, true, true]);
+    const bad = [
+      "origin/main",
+      "refs/heads/main",
+      "",
+      "has space",
+      "a..b",
+      "-x",
+      "dev/",
+      "x.lock",
+      "dev//next",
+      "dev/.",
+      "dev/.hidden",
+      "dev.lock/next",
+      "dev.",
+      "HEAD",
+    ].map((name) => refusal({ default: name, landing: "dev" })[1].startsWith(`${BRANCHES_FILE} is malformed: /default `));
+    expect(bad).toEqual(Array(14).fill(true));
+  });
+
+  it("accepts names git accepts as branches, with slashes, dots and dashes", () => {
+    const root = makeRepo({ [BRANCHES_FILE]: { default: "release/v1.2", landing: "team-a/dev_next" } });
+    expect(loadBranches(root)).toEqual({ default: "release/v1.2", landing: "team-a/dev_next" });
   });
 
   it("throws, naming the file, when it is not JSON", () => {

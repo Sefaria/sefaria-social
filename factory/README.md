@@ -141,8 +141,9 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
   test's fixture), the file of the checkout the factory runs from; a malformed file at `--root` is an error, never skipped.
 - `doctor`'s `landing-branch` check (`checkBranches`) reads only the repository's own file and fails when it is missing
   or malformed, or when `.github/workflows/ci.yml` does not run on pushes to both branches: its `on.push.branches` must
-  name each exactly (no globs are read), or `push` must have no branch filter; `branches-ignore` counts as not running
-  (guard `doctor/landing-branch`). Pull requests into any base already run CI.
+  name each exactly (no globs are read), or `push` must have no filter; a filter that can skip a push counts as not
+  running: `branches-ignore`, `paths`, `paths-ignore`, and `tags` or `tags-ignore` without `branches` (guard
+  `doctor/landing-branch`). Branch names follow git's rules (`git check-ref-format --branch`). Pull requests into any base already run CI.
 
 ## The build (`next`, `stop`, `landable`, `report`, spec 091)
 

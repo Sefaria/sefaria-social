@@ -7,17 +7,23 @@
   "additionalProperties": false,
   "required": ["default", "landing"],
   "properties": {
-    "$comment": { "type": "string" },
-    "default": { "$ref": "#/definitions/branch" },
-    "landing": { "$ref": "#/definitions/branch" }
+    "$comment": {
+      "type": "string"
+    },
+    "default": {
+      "$ref": "#/definitions/branch"
+    },
+    "landing": {
+      "$ref": "#/definitions/branch"
+    }
   },
   "definitions": {
     "branch": {
-      "description": "A branch name as GitHub shows it: no 'origin/' or 'refs/' prefix, no spaces, no '..', not ending in '/' or '.lock'.",
+      "description": "A branch name git accepts (git check-ref-format --branch) as GitHub shows it: no 'origin/' or 'refs/' prefix, not HEAD; no spaces, '..' or '//'; no part that starts with '.' or ends with '.lock'; not ending in '/' or '.'.",
       "type": "string",
       "minLength": 1,
       "maxLength": 100,
-      "pattern": "^(?!origin/)(?!refs/)(?!.*\\.\\.)(?!.*/$)(?!.*\\.lock$)[A-Za-z0-9][A-Za-z0-9._/-]*$"
+      "pattern": "^(?!origin/)(?!refs/)(?!HEAD$)(?!.*\\.\\.)(?!.*//)(?!.*/\\.)(?!.*\\.lock(?:/|$))(?!.*[/.]$)[A-Za-z0-9][A-Za-z0-9._/-]*$"
     }
   }
 }

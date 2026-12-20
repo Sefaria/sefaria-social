@@ -728,15 +728,19 @@ export function checkScheduledRetro(root) {
 }
 
 /**
- * Does a workflow's `on` run on pushes to `branch`? `on: push` (or a list holding it) and a `push:` with no branch filter run
- * on every branch; a `branches:` list must name the branch exactly (no globs are read); `branches-ignore` counts as no.
+ * Does a workflow's `on` run on every push to `branch`? `on: push` (or a list holding it) and a `push:` with no filter run on
+ * every branch; a `branches:` list must name the branch exactly (no globs are read). A filter that can skip a push to it
+ * counts as no: `branches-ignore`, `paths` or `paths-ignore`, and `tags` or `tags-ignore` without `branches` (GitHub then
+ * runs the workflow for tags only).
  */
 function pushesTo(on, branch) {
   if (on === "push" || (Array.isArray(on) && on.includes("push"))) return true;
   if (on === null || typeof on !== "object" || !("push" in on)) return false;
   const push = on.push ?? {};
-  if (push === null || typeof push !== "object" || "branches-ignore" in push) return false;
-  return push.branches === undefined || [].concat(push.branches).includes(branch);
+  if (push === null || typeof push !== "object") return false;
+  if (["branches-ignore", "paths", "paths-ignore"].some((k) => k in push)) return false;
+  if (push.branches === undefined) return !("tags" in push || "tags-ignore" in push);
+  return [].concat(push.branches).includes(branch);
 }
 
 /**
