@@ -10,7 +10,8 @@ on:
   pull_request:
   merge_group:
   push:
-    branches: [main]
+    # The default and the landing branch (factory/branches.json); doctor's landing-branch check keeps them in step.
+    branches: [main, dev]
 
 permissions:
   contents: read

@@ -8,6 +8,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { approvalFromEvidence, loadOwners } from "./approval.mjs";
 import { FactoryError, changedFiles, mergeBase, readAtRef, readJson, readText, resolveRef, trailers } from "./lib/repo.mjs";
+import { defaultRef } from "./lib/branches.mjs";
 import { matchAny } from "./lib/glob.mjs";
 import { isDependencyFile, isHousekeeping, isProduct, isProtected, isSpec } from "./lib/paths.mjs";
 import {
@@ -382,7 +383,7 @@ export function runGate(root, args, out, env = process.env) {
     const i = args.indexOf(flag);
     return i >= 0 ? args[i + 1] : undefined;
   };
-  const base = get("--base") ?? env.FACTORY_BASE ?? "origin/main";
+  const base = get("--base") ?? env.FACTORY_BASE ?? defaultRef(root);
   const head = get("--head") ?? "HEAD";
   const evidenceFile = get("--approval-evidence") ?? env.FACTORY_APPROVAL_EVIDENCE;
   let evidence = null;

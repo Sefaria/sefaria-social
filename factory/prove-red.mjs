@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { changedFiles, git, mergeBase, readAtRef, readText, resolveRef, tryGit } from "./lib/repo.mjs";
+import { defaultRef } from "./lib/branches.mjs";
 import { isTestFile } from "./lib/paths.mjs";
 
 /** Rule ids; each has a negative test tagged `@guard prove-red/<id>` (doctor checks). */
@@ -139,7 +140,7 @@ export function proveRed(root, opts) {
 
 export function runProveRed(root, args, out, env = process.env) {
   const i = args.indexOf("--base");
-  const base = i >= 0 ? args[i + 1] : (env.FACTORY_BASE ?? "origin/main");
+  const base = i >= 0 ? args[i + 1] : (env.FACTORY_BASE ?? defaultRef(root));
   const { results, mb } = proveRed(root, { base });
   if (results.length === 0) {
     out.log("prove-red: PASS (no new or changed @ac tests)");

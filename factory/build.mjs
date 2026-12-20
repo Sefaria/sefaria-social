@@ -2,7 +2,8 @@
 // spec's folder; there is no state file of the build's own.
 //   factory next NNN   the task(s) to build next, `done`, the stop that blocks the build, or a refusal (AC-008, AC-012)
 //   factory stop NNN   record why the build stopped, in specs/NNN-slug/stop.json (AC-012); a person clears it by deleting it
-//   factory landable --pr <n>   may this task pull request merge into the build branch? never one into main (AC-009)
+//   factory landable --pr <n>   may this task pull request merge into the build branch? never one into the default branch
+//                               (AC-009); the default branch is named in factory/branches.json (spec 092)
 //   factory report NNN  each task's state and the differences from the approved plan (AC-010)
 // The build branch is `b/<spec folder>`, cut from the approved commit. A task is merged when a commit on the build branch after
 // the approved commit carries `Spec: NNN` and `Task: T-xxx` (or `Task: NNN/T-xxx`). origin's build branch is read when it
@@ -16,6 +17,7 @@ import { fetchEvidence } from "./approval-github.mjs";
 import { STOP_REASONS, PULL_URL, evidenceProblems, stopProblems } from "./present.mjs";
 import { parseAcTests } from "./prove-red.mjs";
 import { checkLatest, loadReviews, loadState } from "./review.mjs";
+import { defaultBranch, defaultRef } from "./lib/branches.mjs";
 import { ghClient } from "./lib/gh.mjs";
 import { globBase, matchAny, matchGlob } from "./lib/glob.mjs";
 import { isHousekeeping, isTestFile } from "./lib/paths.mjs";
@@ -26,8 +28,6 @@ import { loadSpec, loadTasks, normalizeId, schemaProblems } from "./lib/spec.mjs
 export const RULES = ["plan-covered", "stop-blocks", "main-is-human", "landable"];
 export { STOP_REASONS };
 
-/** The default branch, where the owners are read when it exists. */
-export const DEFAULT_REF = "origin/main";
 const MAX_PULLS = 10;
 
 /** The build branch of a spec: `b/<spec folder name>`, e.g. b/091-plan-page-one-approval-one-merge. */
@@ -253,7 +253,9 @@ function branchFor(root, spec, given) {
 
 /** The owners, from the default branch when it exists, else the working tree; and where they were read. */
 function owners(root) {
-  const ref = commitExists(root, DEFAULT_REF) ? DEFAULT_REF : null;
+  // The default branch as origin has it (factory/branches.json), where the owners are read when it exists.
+  const origin = defaultRef(root);
+  const ref = commitExists(root, origin) ? origin : null;
   const { owners: list, problems } = loadOwners(root, ref);
   if (problems.length) throw new FactoryError(problems.join("; "), `List the owners' GitHub logins in ${OWNERS_FILE}.`);
   return { owners: list, where: ref ? `${OWNERS_FILE} at ${ref}` : `${OWNERS_FILE} in the working tree` };
@@ -430,12 +432,11 @@ export function runStop(root, args, out, deps = {}) {
 // ---------------------------------------------------------------------------------------------------------------------
 // factory landable (AC-009)
 
-/** The default branch. A pull request into it is a human's to merge, never the agent's (rule main-is-human). */
-export const DEFAULT_BRANCH = "main";
 /** Where 088's `review run` keeps its state, relative to the worktree the task was built in. */
 export const REVIEW_STATE = ".factory/review.json";
 const SHA40 = /^[0-9a-f]{40}$/;
-const HUMAN_MERGES = `the base is ${DEFAULT_BRANCH}: a human merges to ${DEFAULT_BRANCH}, never the agent; open the pull request and stop`;
+/** The refusal of a pull request into the default branch (factory/branches.json): a human's to merge (rule main-is-human). */
+const humanMerges = (name) => `the base is ${name}: a human merges to ${name}, never the agent; open the pull request and stop`;
 
 /**
  * What is wrong with the facts of a pull request, each problem naming its field: { number, base_ref, head_ref, head_sha,
@@ -467,7 +468,8 @@ export function factsProblems(f) {
 export function landable(facts, { root, reviewRoot = root }) {
   const bad = factsProblems(facts);
   if (bad.length) throw new FactoryError(`the facts are not a pull request's facts: ${bad.join("; ")}`, LANDABLE_FIX);
-  if (facts.base_ref === DEFAULT_BRANCH) return { landable: false, refused: true, reasons: [HUMAN_MERGES] };
+  const home = defaultBranch(root);
+  if (facts.base_ref === home) return { landable: false, refused: true, reasons: [humanMerges(home)] };
   const reasons = [];
   const head = facts.head_sha;
   const short = head.slice(0, 7);
