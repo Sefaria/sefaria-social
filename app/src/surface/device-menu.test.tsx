@@ -271,6 +271,27 @@ describe("the Devices panel in a call (spec 075)", () => {
     ]);
   });
 
+  it("drops a switch picked in a call that has ended before it ran", async () => {
+    const t = await mounted();
+    await openPreJoin();
+    await joinFromPreJoin();
+    const first = t.engine.last();
+    await press('[data-action="devices"]');
+    const switchNow = first.switchDevice.bind(first);
+    const held: (() => void)[] = [];
+    first.switchDevice = (kind, id) => new Promise<void>((go) => held.push(go)).then(() => switchNow(kind, id));
+    await pick("audioinput", "mic-2");
+    await pick("videoinput", "cam-2");
+    await pick("audioinput", "mic-1");
+    await press('[data-action="leave-call"]');
+    await openPreJoin();
+    await joinFromPreJoin();
+    const second = t.engine.last();
+    await act(async () => held.forEach((go) => go()));
+    await act(async () => new Promise((r) => setTimeout(r, 0)));
+    expect([t.engine.connections.length, second.switches, localStorage.getItem(DEVICES_KEY)]).toEqual([2, [], null]);
+  });
+
   // @ac 075/AC-006
   it("names devices by number while the browser gives no names, never an empty option", async () => {
     const engine = createFakeEngine({ canChooseSpeaker: true });

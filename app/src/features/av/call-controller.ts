@@ -194,6 +194,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   function teardown(): Promise<void> {
     generation++;
     clearTimers();
+    switching.clear(); // a new call never waits behind the old one's device switches
     offMedia.forEach((off) => off());
     offMedia = [];
     const m = media;
@@ -292,9 +293,9 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   const switching = new Map<DeviceKind, Promise<void>>(); // the latest switch of each kind, settled or not
 
   /** Spec 075 AC-002: one switch. A failed one keeps the call and the device in use (it never rejects). */
-  async function switchNow(kind: DeviceKind, deviceId: string) {
-    const m = media;
-    if (view.kind !== "in-call" || !m?.switchDevice) return;
+  async function switchNow(m: CallMedia, kind: DeviceKind, deviceId: string) {
+    // `m` is the call the device was picked in: a switch queued behind another is dropped once that call has ended.
+    if (media !== m || view.kind !== "in-call" || !m.switchDevice) return;
     try {
       await m.switchDevice(kind, deviceId);
     } catch {
@@ -584,7 +585,9 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
     },
     switchDevice(kind, deviceId) {
       // One switch of a kind at a time, through any going back after a failure, so the last device picked is the one in use.
-      const run = (switching.get(kind) ?? Promise.resolve()).then(() => switchNow(kind, deviceId));
+      const m = media;
+      if (!m) return Promise.resolve();
+      const run = (switching.get(kind) ?? Promise.resolve()).then(() => switchNow(m, kind, deviceId));
       switching.set(
         kind,
         run.catch(() => undefined),
