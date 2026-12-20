@@ -54,7 +54,7 @@ const preJoinSelected = () => [
 ];
 
 /** The persistent mount with a call controller on a fake engine; `engine` may be shared across calls. */
-async function mounted(opts: { engine?: FakeEngine } = {}) {
+async function mounted(opts: { engine?: FakeEngine; rooms?: { onLeave(cb: (roomId: string) => void): () => void } } = {}) {
   const relay = installTestRelay();
   teardown.push(() => relay.restore());
   relay.peer(ID, "5151", "Avi Owner");
@@ -73,7 +73,11 @@ async function mounted(opts: { engine?: FakeEngine } = {}) {
   };
   const rooms = roomControllerFor(fake.host);
   teardown.push(() => rooms.dispose());
-  const calls = callControllerFor(fake.host, { api, loadEngine: async () => engine });
+  const calls = callControllerFor(fake.host, {
+    api,
+    loadEngine: async () => engine,
+    ...(opts.rooms ? { rooms: opts.rooms } : {}),
+  });
   teardown.push(() => calls.dispose());
   const view = await render(
     createElement(
@@ -179,6 +183,39 @@ describe("keeping the picked devices for the next call (spec 075)", () => {
     await act(async () => t.calls.enter(ID, { mic: true, camera: false }));
     await vi.waitFor(() => expect(t.calls.view().kind).toBe("in-call"));
     expect(connectedWith(t.engine)).toEqual({ audioDeviceId: "mic-2", videoDeviceId: null, audioOutputId: null });
+  });
+
+  // @ac 075/AC-003
+  it("starts the pre-join step of the room switched to from the remembered devices", async () => {
+    const OTHER = "7a2b3c4d-5e6f-4a7b-8c9d-001122334466";
+    const t = await mounted();
+    await openPreJoin();
+    await pickInPreJoin("audio", "mic-2");
+    await pickInPreJoin("video", "cam-2");
+    await joinFromPreJoin();
+
+    await act(async () => t.calls.open(OTHER));
+    await act(async () => t.calls.confirmSwitch());
+    await vi.waitFor(() => expect(t.calls.view().kind).toBe("prejoin"));
+    const d = t.calls.devices();
+    expect([d.audioDeviceId, d.videoDeviceId]).toEqual(["mic-2", "cam-2"]);
+  });
+
+  it("does not join a room left while its devices were being listed", async () => {
+    const engine = createFakeEngine();
+    const leaves = new Set<(roomId: string) => void>();
+    const rooms = { onLeave: (cb: (roomId: string) => void) => (leaves.add(cb), () => void leaves.delete(cb)) };
+    let listed: () => void = () => undefined;
+    engine.listDevices = () => new Promise((resolve) => (listed = () => resolve(engine.devices)));
+    const t = await mounted({ engine, rooms });
+
+    const entering = t.calls.enter(ID, { mic: true, camera: true });
+    await act(async () => [...leaves].forEach((cb) => cb(ID)));
+    await act(async () => {
+      listed();
+      await entering;
+    });
+    expect([engine.calls.connects.length, t.calls.view().kind]).toEqual([0, "off"]);
   });
 
   it("treats storage that is not JSON as nothing remembered", async () => {
