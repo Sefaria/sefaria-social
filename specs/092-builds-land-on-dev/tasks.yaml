@@ -1,0 +1,92 @@
+- id: T-001
+  title: The branch names come from one file, CI runs on the landing branch, and doctor checks both
+  acs: [AC-001]
+  files:
+    - "factory/branches.json"
+    - "factory/schemas/branches.schema.json"
+    - "factory/lib/branches.mjs"
+    - "factory/build.mjs"
+    - "factory/gate.mjs"
+    - "factory/prove-red.mjs"
+    - "factory/doctor.mjs"
+    - ".github/workflows/ci.yml"
+    - "factory/README.md"
+    - "factory/test/branches.test.mjs"
+    - "factory/test/doctor.test.mjs"
+    - "factory/test/acceptance-092.test.mjs"
+  depends_on: []
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-002
+  title: factory landable answers for a finished build's pull request into the landing branch
+  acs: [AC-002, AC-003, AC-004]
+  files:
+    - "factory/build.mjs"
+    - "factory/lib/gh.mjs"
+    - "factory/cli.mjs"
+    - "factory/README.md"
+    - "factory/test/build.test.mjs"
+    - "factory/test/acceptance-092.test.mjs"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-001]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+  completes: [OPS-103]
+- id: T-003
+  title: A task trailer that names its spec, read by the gate and the build, written by the build skill
+  acs: [AC-008, AC-009]
+  files:
+    - "factory/gate.mjs"
+    - "factory/approval-github.mjs"
+    - "factory/build.mjs"
+    - "factory/doctor.mjs"
+    - ".claude/skills/build-task/SKILL.md"
+    - ".claude/skills/build-spec/SKILL.md"
+    - "factory/README.md"
+    - "docs/runbooks/working-in-the-factory.md"
+    - "factory/test/gate.test.mjs"
+    - "factory/test/approval.test.mjs"
+    - "factory/test/build.test.mjs"
+    - "factory/test/doctor.test.mjs"
+    - "factory/test/acceptance-092.test.mjs"
+  depends_on: [T-002]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-004
+  title: factory report --notify prints the owner's message, and factory promotion says what dev would carry to main
+  acs: [AC-006, AC-007]
+  files:
+    - "factory/build.mjs"
+    - "factory/promotion.mjs"
+    - "factory/cli.mjs"
+    - "factory/README.md"
+    - "factory/test/build.test.mjs"
+    - "factory/test/promotion.test.mjs"
+    - "factory/test/acceptance-092.test.mjs"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-003]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+  completes: [OPS-104]
+- id: T-005
+  title: The orchestrating skill lands the build and tells the owner, doctor checks the steps, and the documents say so
+  acs: [AC-005]
+  files:
+    - ".claude/skills/build-spec/SKILL.md"
+    - ".claude/skills/shape-spec/SKILL.md"
+    - ".claude/skills/plan-spec/SKILL.md"
+    - "factory/doctor.mjs"
+    - "factory/test/doctor.test.mjs"
+    - "factory/test/acceptance-092.test.mjs"
+    - "factory/README.md"
+    - "CLAUDE.md"
+    - "docs/runbooks/working-in-the-factory.md"
+    - "docs/runbooks/setup-checklist.md"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-004]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+  completes: [OPS-102]

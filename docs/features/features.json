@@ -2026,7 +2026,9 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-088.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-088.test.mjs"
+      ],
       "since": null,
       "changed": []
     },
@@ -2047,9 +2049,16 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-089.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-089.test.mjs"
+      ],
       "since": null,
-      "changed": [{ "spec": "089", "date": "2026-12-16" }]
+      "changed": [
+        {
+          "spec": "089",
+          "date": "2026-12-16"
+        }
+      ]
     },
     {
       "id": "OPS-100",
@@ -2058,10 +2067,18 @@
       "description": "`factory present NNN` renders one self-contained page from the spec, its scenarios, the plan and the tasks: every criterion, every task, the risks and the planner's figures, with an approval band before the build and a result band after it. The planning skill ends by publishing it.",
       "status": "built",
       "spec": "091",
-      "acs": ["091/AC-001", "091/AC-002", "091/AC-003", "091/AC-004", "091/AC-005"],
+      "acs": [
+        "091/AC-001",
+        "091/AC-002",
+        "091/AC-003",
+        "091/AC-004",
+        "091/AC-005"
+      ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-091.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-091.test.mjs"
+      ],
       "since": null,
       "changed": [
         {
@@ -2077,10 +2094,15 @@
       "description": "An owner's approval on a pull request that holds the plan records a hash of the plan and tasks next to the spec's hash. A later change to the plan is reported as a difference and does not end the approval; a change to the spec still does.",
       "status": "built",
       "spec": "091",
-      "acs": ["091/AC-006", "091/AC-007"],
+      "acs": [
+        "091/AC-006",
+        "091/AC-007"
+      ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-091.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-091.test.mjs"
+      ],
       "since": null,
       "changed": [
         {
@@ -2096,17 +2118,57 @@
       "description": "`factory next`, `landable`, `report` and `stop` decide what is built next, whether a task's pull request may be merged into the build branch, what differs from the approved plan, and when the build stops. An agent merges into the build branch only; a human merges to main.",
       "status": "built",
       "spec": "091",
-      "acs": ["091/AC-008", "091/AC-009", "091/AC-010", "091/AC-011", "091/AC-012"],
+      "acs": [
+        "091/AC-008",
+        "091/AC-009",
+        "091/AC-010",
+        "091/AC-011",
+        "091/AC-012"
+      ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-091.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-091.test.mjs"
+      ],
       "since": null,
       "changed": [
         {
           "spec": "091",
           "date": "2026-12-20"
+        },
+        {
+          "spec": "092",
+          "date": null
         }
       ]
+    },
+    {
+      "id": "OPS-103",
+      "area": "ops",
+      "name": "A finished build is merged into dev when factory landable says yes",
+      "description": "The branch names come from `factory/branches.json`. `factory landable` answers yes for a build branch's pull request into the landing branch only when every task is merged, no stop is recorded, CI's `result` passed, the report has no blocking difference and the default branch needs a pull request. A pull request into the default branch is always refused.",
+      "status": "planned",
+      "spec": "092",
+      "acs": [],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-104",
+      "area": "ops",
+      "name": "A person promotes dev to main, and a pull request may carry several specs",
+      "description": "`factory promotion` prints the specs on the landing branch that the default branch lacks and whether the promotion is ready; it merges nothing. A task trailer names its spec (`Task: NNN/T-xxx`), so the gate judges each task against its own spec's work order.",
+      "status": "planned",
+      "spec": "092",
+      "acs": [],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
     },
     {
       "id": "ROOM-001",
