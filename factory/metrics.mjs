@@ -18,7 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Rule ids; each has a negative test tagged `@guard metrics/<id>` (doctor checks). */
-export const RULES = ["line-schema", "append-only"];
+export const RULES = ["line-schema", "append-only", "no-double-write", "time-limit"];
 
 export const BRANCH = "factory-data";
 export const DIR = "metrics";
@@ -135,80 +135,141 @@ export function readMetrics(dir) {
   return { lines, problems };
 }
 
-const g = (cwd, args, opts = {}) =>
-  execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...opts });
+/**
+ * Time limits of one write to the data branch, in milliseconds (spec 089). `total` bounds the whole write: a command gets the
+ * smaller of its own limit and the time left, and no attempt starts once the total is used up.
+ */
+export const LIMITS = Object.freeze({ lsRemote: 30_000, fetch: 60_000, push: 60_000, local: 30_000, total: 180_000 });
+const seconds = (ms) => `${Number((ms / 1000).toFixed(1))} s`;
+
+/** Run git with a time limit. A command that gives no answer is killed (SIGKILL: a blocked transport can ignore SIGTERM). */
+function g(cwd, args, { bin = "git", limit = LIMITS.local, name = args[0] } = {}) {
+  try {
+    return execFileSync(bin, args, {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: limit,
+      killSignal: "SIGKILL",
+    });
+  } catch (e) {
+    if (e.code === "ETIMEDOUT" || e.signal === "SIGKILL")
+      throw Object.assign(new Error(`timed out: git ${name} gave no answer in ${seconds(limit)}`), { timedOut: true });
+    throw e;
+  }
+}
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /**
  * Commit a change to the data branch and push it, retrying when another job pushed first (fetch the new tip, redo the change,
  * push). Works in a temporary worktree of `root`, so it reuses the checkout's credentials. `change(worktreeDir)` edits files.
+ * A change that leaves the fetched tip as it is makes no commit and no push: the result is `unchanged: true`.
  */
 export function commitToDataBranch(
   root,
   change,
-  { branch = BRANCH, remote = "origin", attempts = 6, message = "factory-data" } = {},
+  { branch = BRANCH, remote = "origin", attempts = 6, message = "factory-data", limits = {}, gitBin = "git" } = {},
 ) {
+  const limit = { ...LIMITS, ...limits };
+  const started = Date.now();
+  const left = () => limit.total - (Date.now() - started);
+  // Every command of an attempt gets the smaller of its own limit and the time left in the write's total. Only the cleanup
+  // keeps its own limit, so a worktree is always removed.
+  const within = (own) => Math.max(1, Math.min(own, left()));
+  const remote_ = (cwd, args, own) => g(cwd, args, { bin: gitBin, limit: within(own) });
+  const local = (cwd, args) => g(cwd, args, { bin: gitBin, limit: within(limit.local) });
+  const cleanup = (cwd, args) => g(cwd, args, { bin: gitBin, limit: limit.local });
   let lastError;
-  for (let attempt = 1; attempt <= attempts; attempt++) {
+  let tried = 0;
+  for (let attempt = 1; attempt <= attempts && (attempt === 1 || left() > 0); attempt++) {
+    tried = attempt;
     const wt = mkdtempSync(path.join(tmpdir(), "factory-data-"));
     const orphan = `factory-data-new-${process.pid}-${attempt}-${Date.now()}`;
     try {
       let exists = true;
       try {
-        g(root, ["ls-remote", "--exit-code", "--heads", remote, branch]);
-      } catch {
+        remote_(root, ["ls-remote", "--exit-code", "--heads", remote, branch], limit.lsRemote);
+      } catch (e) {
+        // Only exit code 2 says "no such branch". A timeout or any other failure fails the attempt: a remote that does not
+        // answer must never be taken for a remote without the branch, or a new branch would be pushed over the real one.
+        if (e.status !== 2) throw e;
         exists = false;
       }
       if (exists) {
-        g(root, ["fetch", "--quiet", "--depth=1", remote, `+refs/heads/${branch}:refs/factory-data/tip`]);
-        g(root, ["worktree", "add", "--quiet", "--detach", wt, "refs/factory-data/tip"]);
+        remote_(root, ["fetch", "--quiet", "--depth=1", remote, `+refs/heads/${branch}:refs/factory-data/tip`], limit.fetch);
+        local(root, ["worktree", "add", "--quiet", "--detach", wt, "refs/factory-data/tip"]);
       } else {
-        g(root, ["worktree", "add", "--quiet", "--detach", wt, "HEAD"]);
-        g(wt, ["checkout", "--quiet", "--orphan", orphan]);
-        g(wt, ["rm", "-rfq", "--ignore-unmatch", "."]);
+        local(root, ["worktree", "add", "--quiet", "--detach", wt, "HEAD"]);
+        local(wt, ["checkout", "--quiet", "--orphan", orphan]);
+        local(wt, ["rm", "-rfq", "--ignore-unmatch", "."]);
         writeFileSync(path.join(wt, "README.md"), BRANCH_README);
       }
       const files = change(wt);
-      g(wt, ["add", "-A"]);
-      g(wt, [...BOT, "commit", "--quiet", "--no-verify", "-m", message]);
-      g(wt, ["push", "--quiet", remote, `HEAD:refs/heads/${branch}`]);
-      return { ok: true, attempt, created: !exists, files };
+      local(wt, ["add", "-A"]);
+      // Nothing to commit: the branch already holds this content (a retry of a push that landed, or a second run). Done.
+      if (!local(wt, ["status", "--porcelain"]).trim())
+        return { ok: true, attempt, created: false, unchanged: true, timedOut: false, files };
+      g(wt, [...BOT, "commit", "--quiet", "--no-verify", "-m", message], {
+        bin: gitBin,
+        limit: within(limit.local),
+        name: "commit",
+      });
+      remote_(wt, ["push", "--quiet", remote, `HEAD:refs/heads/${branch}`], limit.push);
+      return { ok: true, attempt, created: !exists, timedOut: false, files };
     } catch (e) {
       lastError = e;
       if (/append-only|refused/.test(String(e.message))) break; // a rule violation, not a race: do not retry
-      sleep(Math.min(8000, 500 * attempt + Math.floor(Math.random() * 500)));
+      // A timeout is retried like a lost race. The wait never runs past the write's total.
+      const wait = Math.min(8000, 500 * attempt + Math.floor(Math.random() * 500), left());
+      if (attempt < attempts && wait > 0) sleep(wait);
     } finally {
       try {
-        g(root, ["worktree", "remove", "--force", wt]);
+        cleanup(root, ["worktree", "remove", "--force", wt]);
       } catch {
         rmSync(wt, { recursive: true, force: true });
       }
       try {
-        g(root, ["worktree", "prune"]);
-        g(root, ["branch", "-D", "--quiet", orphan]);
+        cleanup(root, ["worktree", "prune"]);
+        cleanup(root, ["branch", "-D", "--quiet", orphan]);
       } catch {
         // housekeeping (the temporary branch exists only when the data branch was new); never affects the push result
       }
     }
   }
-  return { ok: false, error: `${lastError?.stderr || lastError?.message || lastError}`.trim() };
+  const error = `${lastError?.stderr || lastError?.message || lastError}`.trim();
+  if (lastError?.timedOut)
+    return {
+      ok: false,
+      timedOut: true,
+      error: `${error} (${tried} attempt(s), ${seconds(Date.now() - started)} in all, limit ${seconds(limit.total)})`,
+    };
+  return { ok: false, timedOut: false, error };
 }
 
-/** Append lines (append-only: an existing file's old content must stay a prefix of the new content). */
+/**
+ * Append lines (append-only: an existing file's old content must stay a prefix of the new content). A line whose exact text
+ * the file already holds is not appended again: a line carries `at`, `run_id`, `run_attempt` and `job`, so the same text is
+ * the same job run, written by an earlier attempt whose push landed.
+ */
 export function pushLines(root, lines, { dir = DIR, ...opts } = {}) {
   const byFile = new Map();
   for (const l of lines) {
     const f = monthFile(dir, l.at);
-    byFile.set(f, `${byFile.get(f) ?? ""}${JSON.stringify(l)}\n`);
+    byFile.set(f, [...(byFile.get(f) ?? []), JSON.stringify(l)]);
   }
   return commitToDataBranch(
     root,
     (wt) => {
-      for (const [file, text] of byFile) {
+      for (const [file, wanted] of byFile) {
         const full = path.join(wt, file);
         mkdirSync(path.dirname(full), { recursive: true });
         const before = existsSync(full) ? readFileSync(full, "utf8") : "";
-        appendFileSync(full, (before && !before.endsWith("\n") ? "\n" : "") + text);
+        const held = new Set(before.split("\n"));
+        const text = wanted
+          .filter((line) => !held.has(line))
+          .map((line) => `${line}\n`)
+          .join("");
+        if (text) appendFileSync(full, (before && !before.endsWith("\n") ? "\n" : "") + text);
         if (!readFileSync(full, "utf8").startsWith(before)) throw new Error(`append-only: ${file} would be rewritten`);
       }
       return [...byFile.keys()];
@@ -258,21 +319,31 @@ async function fetchJobs(env) {
   return res.json();
 }
 
-export async function runMetrics(root, args, out, env = process.env) {
+export async function runMetrics(root, args, out, env = process.env, write = {}) {
   const [cmd, ...rest] = args;
   const flags = parseFlags(rest);
   let lines;
   if (cmd === "record") {
     lines = [buildLine(flags, env)];
   } else if (cmd === "publish") {
-    const r = publishFile(root, flags.file, flags.to, { branch: flags.branch || BRANCH, remote: flags.remote || "origin" });
+    const r = publishFile(root, flags.file, flags.to, {
+      ...write,
+      branch: flags.branch || BRANCH,
+      remote: flags.remote || "origin",
+    });
+    if (r.ok && r.unchanged) {
+      out.log(`metrics: ${flags.to} is already on ${flags.branch || BRANCH} with this content, nothing to write`);
+      return 0;
+    }
     if (r.ok) {
       out.log(
         `metrics: published ${flags.to} to ${flags.branch || BRANCH} (attempt ${r.attempt}${r.created ? "; branch created" : ""})`,
       );
       return 0;
     }
-    (flags.soft ? out.log : out.err)(`metrics: could not publish ${flags.to}: ${r.error}`);
+    (flags.soft ? out.log : out.err)(
+      `metrics: could not publish ${flags.to}: ${r.error}${r.timedOut ? ". The remote did not answer, so it is not known whether the file reached the branch. Publishing it again is safe: the same content is not committed twice." : ""}`,
+    );
     return flags.soft ? 0 : 1;
   } else if (cmd === "from-run") {
     const jobs = flags["jobs-file"] ? JSON.parse(readFileSync(flags["jobs-file"], "utf8")) : await fetchJobs(env);
@@ -301,18 +372,25 @@ export async function runMetrics(root, args, out, env = process.env) {
     return 0;
   }
   const r = pushLines(root, lines, {
+    ...write,
     branch: flags.branch || BRANCH,
     remote: flags.remote || "origin",
     dir: flags.dir || DIR,
     message: `metrics: ${lines.length} line(s) from ${lines[0].workflow} run ${lines[0].run_id ?? "local"}`,
   });
+  if (r.ok && r.unchanged) {
+    out.log(`metrics: ${lines.length} line(s) already on ${flags.branch || BRANCH} (${r.files.join(", ")}), nothing to write`);
+    return 0;
+  }
   if (r.ok) {
     out.log(
       `metrics: pushed ${lines.length} line(s) to ${flags.branch || BRANCH} (${r.files.join(", ")}; attempt ${r.attempt}${r.created ? "; branch created" : ""})`,
     );
     return 0;
   }
-  const msg = `metrics: could not push to ${flags.branch || BRANCH}: ${r.error}. Fix: the job needs 'permissions: contents: write' and the repository must allow the workflow token to write (see docs/runbooks/setup-checklist.md).`;
+  const msg = r.timedOut
+    ? `metrics: could not push ${lines.length} line(s) to ${flags.branch || BRANCH}: ${r.error}. The remote did not answer, so it is not known whether the lines reached the branch. Check the month's file before recording them again: a new run writes new lines.`
+    : `metrics: could not push to ${flags.branch || BRANCH}: ${r.error}. Fix: the job needs 'permissions: contents: write' and the repository must allow the workflow token to write (see docs/runbooks/setup-checklist.md).`;
   if (flags.soft) {
     out.log(env.GITHUB_ACTIONS === "true" ? `::warning title=metrics not recorded::${msg}` : `warning: ${msg}`);
     return 0;
