@@ -3,23 +3,25 @@
 The deterministic half of the software factory (plan sections 5.3–5.5, 5.9, 5.10). Plain Node ESM, no build step:
 `npm run factory -- <command>`. How to work with it: `docs/runbooks/working-in-the-factory.md`.
 
-| File              | Command                      | What                                                                                              |
-| ----------------- | ---------------------------- | ------------------------------------------------------------------------------------------------- |
-| `compile.mjs`     | `compile NNN [--draft]`      | spec + `tasks.yaml` → `workorder.json`; creates planned atlas entries                             |
-| `approve.mjs`     | `approve NNN --by <email>`   | a human records agreement in `specs/approvals.json`                                               |
-| `approval.mjs`    | `approval record\|check`     | approval on the pull request: record an owner's comment or review, check a spec against evidence  |
-| `owners.json`     |                              | the GitHub logins that may approve a spec on its pull request                                     |
-| `gate.mjs`        | `gate --base <ref>`          | the CI spec gate                                                                                  |
-| `doctor.mjs`      | `doctor [--skip-tests]`      | factory health                                                                                    |
-| `prove-red.mjs`   | `prove-red --base <ref>`     | new `@ac` tests must fail on the merge base, on an assertion                                      |
-| `atlas.mjs`       | `atlas [--base <ref>]`       | feature atlas checks                                                                              |
-| `atlas-build.mjs` | `atlas:build`                | atlas → one HTML page                                                                             |
-| `present.mjs`     | `present NNN [--out <file>]` | a spec's plan page, one self-contained HTML file rendered from its files                          |
-| `build.mjs`       | `next NNN`, `stop NNN`       | the build of an approved spec: what to build next on its build branch, and why it stopped         |
-| `lib/gh.mjs`      |                              | the one place that runs the GitHub CLI (`gh api`, read only; the runner is injectable)            |
-| `lib/paths.mjs`   |                              | protected, product, housekeeping paths: the one list hooks, gate and doctor share                 |
-| `schemas/`        |                              | JSON Schemas: spec frontmatter, `tasks.yaml`, `workorder.json`, `features.json`, `approvals.json` |
-| `test/`           | `npm run test:factory`       | every rule's negative test, in fixture git repos (`@guard <module>/<rule>`)                       |
+| File               | Command                      | What                                                                                                               |
+| ------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `compile.mjs`      | `compile NNN [--draft]`      | spec + `tasks.yaml` → `workorder.json`; creates planned atlas entries                                              |
+| `approve.mjs`      | `approve NNN --by <email>`   | a human records agreement in `specs/approvals.json`                                                                |
+| `approval.mjs`     | `approval record\|check`     | approval on the pull request: record an owner's comment or review, check a spec against evidence                   |
+| `owners.json`      |                              | the GitHub logins that may approve a spec on its pull request                                                      |
+| `branches.json`    |                              | the default branch (`main`, a person merges to it) and the landing branch (`dev`), spec 092                        |
+| `gate.mjs`         | `gate --base <ref>`          | the CI spec gate                                                                                                   |
+| `doctor.mjs`       | `doctor [--skip-tests]`      | factory health                                                                                                     |
+| `prove-red.mjs`    | `prove-red --base <ref>`     | new `@ac` tests must fail on the merge base, on an assertion                                                       |
+| `atlas.mjs`        | `atlas [--base <ref>]`       | feature atlas checks                                                                                               |
+| `atlas-build.mjs`  | `atlas:build`                | atlas → one HTML page                                                                                              |
+| `present.mjs`      | `present NNN [--out <file>]` | a spec's plan page, one self-contained HTML file rendered from its files                                           |
+| `build.mjs`        | `next NNN`, `stop NNN`       | the build of an approved spec: what to build next on its build branch, and why it stopped                          |
+| `lib/gh.mjs`       |                              | the one place that runs the GitHub CLI (`gh api`, read only; the runner is injectable)                             |
+| `lib/branches.mjs` |                              | `loadBranches`: the two branch names from `branches.json`, validated; the only place that reads it                 |
+| `lib/paths.mjs`    |                              | protected, product, housekeeping paths: the one list hooks, gate and doctor share                                  |
+| `schemas/`         |                              | JSON Schemas: spec frontmatter, `tasks.yaml`, `workorder.json`, `features.json`, `approvals.json`, `branches.json` |
+| `test/`            | `npm run test:factory`       | every rule's negative test, in fixture git repos (`@guard <module>/<rule>`)                                        |
 
 Every rule is listed in its module's exported `RULES`; `doctor` fails when a rule has no test tagged `@guard <module>/<rule>`.
 Agent lanes (F2; how to operate them: `docs/runbooks/agent-lanes.md`):
@@ -126,6 +128,22 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
 - `approval check NNN --evidence <file>`, when approved, prints one `notice:` line per plan file that differs from the
   approved plan, or that the approval covers no plan, or why the plan cannot be compared, and still exits 0.
 
+## The branch names (`branches.json`, spec 092)
+
+- `factory/branches.json` is `{ "default": "main", "landing": "dev" }` (schema `schemas/branches.schema.json`): the default
+  branch, which only a person merges to, and the landing branch, which finished builds merge into. No factory module names
+  either branch as a literal. `lib/branches.mjs`'s `loadBranches(root)` validates the file and throws a `FactoryError`
+  naming it when it is missing, not JSON, not the schema's shape (plain branch names: no `origin/` or `refs/`), or when
+  the two names are the same.
+- Readers: `landable` refuses a pull request into the default branch; `next` and `report` read the owners at
+  `origin/<default>`; `gate` and `prove-red` default `--base` to `origin/<default>` (when neither `--base` nor
+  `FACTORY_BASE` is given). Commands read the file of the repository at `--root`, or, when that repository has none (a
+  test's fixture), the file of the checkout the factory runs from; a malformed file at `--root` is an error, never skipped.
+- `doctor`'s `landing-branch` check (`checkBranches`) reads only the repository's own file and fails when it is missing
+  or malformed, or when `.github/workflows/ci.yml` does not run on pushes to both branches: its `on.push.branches` must
+  name each exactly (no globs are read), or `push` must have no branch filter; `branches-ignore` counts as not running
+  (guard `doctor/landing-branch`). Pull requests into any base already run CI.
+
 ## The build (`next`, `stop`, `landable`, `report`, spec 091)
 
 - The build branch of a spec is `b/<spec folder>` (`buildBranch`), cut from the approved commit (the `commit` of the
@@ -144,7 +162,7 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
      behind origin's is not read, so a stop a person deleted there does not live on); a malformed stop file in any of them
      is a stop too, never ignored (guard `build/stop-blocks`).
   2. It needs an approval that covers a plan: `approvalFromEvidence` with the owners of `factory/owners.json` at
-     `origin/main` when that exists, else in the working tree (it says which), approved, with a `plan_hash` and a hex
+     `origin/<default branch>` (`branches.json`) when that exists, else in the working tree (it says which), approved, with a `plan_hash` and a hex
      `commit`. Otherwise it refuses (exit 1), saying whether the spec is not approved or the approval covers no plan; the
      fix is an owner's `approve spec NNN` on the pull request that holds the plan (guard `build/plan-covered`). The
      evidence is `--evidence <file>` (the JSON `approval check` reads, checked by `evidenceProblems`), or else read with
@@ -175,7 +193,7 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
   only for yes. It prints the full head commit it checked (`head_sha: <40 hex>`; `--json` gives `head_sha` too), so the
   merge is pinned to it: `gh pr merge <n> --merge --match-head-commit <head_sha>`. It never merges anything; the
   orchestrating skill runs that merge only after a yes. In this order:
-  1. A base that is the default branch, `main`, is refused (`landable: no (refused)`) with "a human merges to main"
+  1. A base that is the default branch (`branches.json`, `main`) is refused (`landable: no (refused)`) with "a human merges to main"
      before anything else is read (guard `build/main-is-human`). **Branch protection on main is the real guarantee;
      `landable` is the agent's own check.**
   2. The base must be the build branch (`b/<spec folder>`) of a spec this repository has.

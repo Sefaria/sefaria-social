@@ -8,6 +8,7 @@ import {
   checkAgents,
   checkApprovalWorkflow,
   checkBuildReview,
+  checkBranches,
   checkBuildSpec,
   checkClaudeMd,
   checkCodeowners,
@@ -623,5 +624,71 @@ describe("doctor: the scheduled retro has something to run (spec 088)", () => {
     ],
   ])("fails on %s", (_name, files, problem) => {
     expect(problemsOf(files).join("\n")).toContain(problem);
+  });
+});
+
+describe("doctor: the branches file and CI on the landing branch (spec 092)", () => {
+  const CI = ".github/workflows/ci.yml";
+  const BRANCHES = "factory/branches.json";
+  /** The real ci.yml with its push branches replaced by `branches`. */
+  const ciWith = (branches) =>
+    read(REPO, CI).replace(/^( {2}push:\n(?: {4}#.*\n)*) {4}branches: \[[^\]]*\]$/m, `$1    branches: [${branches.join(", ")}]`);
+
+  it("passes on the real branches file and ci.yml", () => {
+    const root = copyOfRepo();
+    write(root, { [BRANCHES]: read(REPO, BRANCHES) });
+    expect(checkBranches(root)).toEqual([]);
+  });
+
+  it("passes when ci.yml runs on pushes to every branch", () => {
+    const root = copyOfRepo();
+    write(root, { [BRANCHES]: { default: "main", landing: "dev" }, [CI]: "on: [push, pull_request]\njobs: {}\n" });
+    expect(checkBranches(root)).toEqual([]);
+  });
+
+  // @guard doctor/landing-branch
+  it("fails when ci.yml does not run on pushes to the landing branch", () => {
+    const root = copyOfRepo();
+    write(root, { [BRANCHES]: { default: "main", landing: "dev" }, [CI]: ciWith(["main"]) });
+    expect(checkBranches(root)).toEqual([`${CI} does not run on pushes to the landing branch 'dev' (on.push.branches: main)`]);
+  });
+
+  // @guard doctor/landing-branch
+  it("fails when ci.yml does not run on pushes to the default branch", () => {
+    const root = copyOfRepo();
+    write(root, { [BRANCHES]: { default: "trunk", landing: "dev" }, [CI]: ciWith(["main", "dev"]) });
+    expect(checkBranches(root)).toEqual([
+      `${CI} does not run on pushes to the default branch 'trunk' (on.push.branches: main, dev)`,
+    ]);
+  });
+
+  // @guard doctor/landing-branch
+  it("fails when ci.yml filters pushes with branches-ignore", () => {
+    const root = copyOfRepo();
+    write(root, {
+      [BRANCHES]: { default: "main", landing: "dev" },
+      [CI]: "on:\n  push:\n    branches-ignore: [wip]\njobs: {}\n",
+    });
+    expect(checkBranches(root)).toEqual([
+      `${CI} does not run on pushes to the default branch 'main' (on.push.branches: none)`,
+      `${CI} does not run on pushes to the landing branch 'dev' (on.push.branches: none)`,
+    ]);
+  });
+
+  // @guard doctor/landing-branch
+  it("fails when ci.yml is missing", () => {
+    const root = copyOfRepo();
+    write(root, { [BRANCHES]: { default: "main", landing: "dev" }, [CI]: null });
+    expect(checkBranches(root)).toEqual([`${CI} is missing, so CI runs on neither the default nor the landing branch`]);
+  });
+
+  // @guard doctor/landing-branch
+  it("fails and names the file when it is missing, not JSON, or names a branch with origin/", () => {
+    const problems = [null, "{ default: main", { default: "origin/main", landing: "dev" }].map((body) => {
+      const root = copyOfRepo();
+      write(root, { [BRANCHES]: body });
+      return checkBranches(root).map((p) => p.split(":")[0]);
+    });
+    expect(problems).toEqual([[`${BRANCHES} is missing`], [`${BRANCHES} is not valid JSON`], [`${BRANCHES} is malformed`]]);
   });
 });

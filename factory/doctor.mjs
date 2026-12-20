@@ -5,14 +5,16 @@
 // CLAUDE.md is over 150 lines; a relative docs link is broken; the pinned contract's hash differs from its recorded hash;
 // an agent job is uncapped, ungated or holds a credential it must not (F2); a workflow job has no time limit, an unknown
 // `needs`, or an unpinned third-party action; a surface used by a spec or the atlas is missing from factory/surface-map.yaml;
-// the build skill loses its review step, or the plan skill its closing steps (render, publish, record the page).
+// the build skill loses its review step, or the plan skill its closing steps (render, publish, record the page);
+// factory/branches.json is missing or malformed, or ci.yml does not run on pushes to the default and landing branches.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
-import { readText, walk } from "./lib/repo.mjs";
+import { FactoryError, readText, walk } from "./lib/repo.mjs";
+import { loadBranches } from "./lib/branches.mjs";
 import { matchGlob } from "./lib/glob.mjs";
 import { APPROVALS_FILE, PROTECTED, SPECS } from "./lib/paths.mjs";
 import { RULES as COMPILE } from "./compile.mjs";
@@ -56,6 +58,7 @@ export const RULES = [
   "plan-page-step",
   "build-spec-steps",
   "scheduled-retro",
+  "landing-branch",
 ];
 
 export const CLAUDE_MD_MAX = 150;
@@ -724,6 +727,42 @@ export function checkScheduledRetro(root) {
   return problems;
 }
 
+/**
+ * Does a workflow's `on` run on pushes to `branch`? `on: push` (or a list holding it) and a `push:` with no branch filter run
+ * on every branch; a `branches:` list must name the branch exactly (no globs are read); `branches-ignore` counts as no.
+ */
+function pushesTo(on, branch) {
+  if (on === "push" || (Array.isArray(on) && on.includes("push"))) return true;
+  if (on === null || typeof on !== "object" || !("push" in on)) return false;
+  const push = on.push ?? {};
+  if (push === null || typeof push !== "object" || "branches-ignore" in push) return false;
+  return push.branches === undefined || [].concat(push.branches).includes(branch);
+}
+
+/**
+ * The branch names (factory/branches.json, spec 092) load from this repository's own file, and CI runs on pushes to the
+ * default branch and to the landing branch, so a build that lands on the landing branch gets CI's `result` there too.
+ */
+export function checkBranches(root) {
+  let names;
+  try {
+    names = loadBranches(root);
+  } catch (e) {
+    if (e instanceof FactoryError) return [e.message];
+    throw e;
+  }
+  const ci = workflows(root).find((w) => w.rel === CI_WORKFLOW);
+  if (!ci) return [`${CI_WORKFLOW} is missing, so CI runs on neither the default nor the landing branch`];
+  if (ci.error) return []; // reported by required-checks
+  const listed = [].concat(ci.data.on?.push?.branches ?? []).join(", ") || "none";
+  return [
+    ["default", names.default],
+    ["landing", names.landing],
+  ]
+    .filter(([, name]) => !pushesTo(ci.data.on, name))
+    .map(([role, name]) => `${CI_WORKFLOW} does not run on pushes to the ${role} branch '${name}' (on.push.branches: ${listed})`);
+}
+
 export function runChecks(root) {
   return [
     ["hooks-registered", checkHooks(root)],
@@ -745,6 +784,7 @@ export function runChecks(root) {
     ["plan-page-step", checkPlanPage(root)],
     ["build-spec-steps", checkBuildSpec(root)],
     ["scheduled-retro", checkScheduledRetro(root)],
+    ["landing-branch", checkBranches(root)],
   ];
 }
 

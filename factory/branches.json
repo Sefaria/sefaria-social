@@ -1,0 +1,5 @@
+{
+  "$comment": "The default branch only a person merges to, and the landing branch finished builds merge into (spec 092). Read by factory/lib/branches.mjs; doctor checks that ci.yml runs on pushes to both.",
+  "default": "main",
+  "landing": "dev"
+}
