@@ -53,7 +53,14 @@ export interface FakeEngine extends MediaEngine {
   devices: DeviceList;
 }
 
-export function createFakeEngine(opts: { canShareScreen?: boolean; self?: { id: string; name: string } } = {}): FakeEngine {
+/** Options: whether the fake browser can share the screen and (spec 075) choose a speaker. */
+export interface FakeEngineOptions {
+  canShareScreen?: boolean;
+  canChooseSpeaker?: boolean;
+  self?: { id: string; name: string };
+}
+
+export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
   const self = opts.self ?? { id: "u:4242", name: "Test Learner" };
   let failures: { n: number; error: Error } = { n: 0, error: new Error("connect failed") };
   let deny = false;
@@ -70,6 +77,14 @@ export function createFakeEngine(opts: { canShareScreen?: boolean; self?: { id: 
         { deviceId: "cam-1", label: "Built-in camera" },
         { deviceId: "cam-2", label: "USB camera" },
       ],
+      ...(opts.canChooseSpeaker
+        ? {
+            audioOutputs: [
+              { deviceId: "spk-1", label: "Built-in speakers" },
+              { deviceId: "spk-2", label: "Headphones" },
+            ],
+          }
+        : {}),
     },
     last() {
       const c = connections.at(-1);
@@ -95,6 +110,7 @@ export function createFakeEngine(opts: { canShareScreen?: boolean; self?: { id: 
       };
     },
     canShareScreen: () => opts.canShareScreen ?? true,
+    canChooseSpeaker: () => opts.canChooseSpeaker ?? false,
     async connect(options) {
       engine.calls.connects.push(options);
       if (failures.n > 0) {

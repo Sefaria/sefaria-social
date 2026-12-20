@@ -16,7 +16,19 @@ import { loadLiveKit } from "./load-livekit";
 import { INITIAL_CALL, callRoom, transition, type CallEvent, type CallView, type DeviceChoice } from "./machine";
 import { MediaPermissionError, type CallMedia, type DeviceList, type LoadEngine, type MediaEngine, type Preview } from "./media";
 import { documentHostFor } from "~/features/host/document-host";
-import { rememberChoice, type CallChoice } from "./device-memory";
+import { rememberChoice, rememberDevice, rememberedDevices, type CallChoice } from "./device-memory";
+
+/** Spec 075 AC-003: each remembered device that the browser still lists, and null (the default) for one it does not. */
+function rememberedIn(list: DeviceList | null) {
+  const r = rememberedDevices();
+  const listed = (devices: { deviceId: string }[] | undefined, id: string | undefined) =>
+    id !== undefined && devices?.some((d) => d.deviceId === id) ? id : null;
+  return {
+    audioDeviceId: listed(list?.audioInputs, r.audioinput),
+    videoDeviceId: listed(list?.videoInputs, r.videoinput),
+    audioOutputId: listed(list?.audioOutputs, r.audiooutput),
+  };
+}
 
 /** How long a lost call keeps trying before it ends with Rejoin (AC-011). */
 export const RECONNECT_GIVE_UP_MS = 30_000;
@@ -236,6 +248,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
         camera: opts.camera,
         audioDeviceId: devices.audioDeviceId,
         videoDeviceId: devices.videoDeviceId,
+        audioOutputId: rememberedIn(deviceList).audioOutputId,
       });
       if (gen !== generation) {
         void m.disconnect();
@@ -367,6 +380,17 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       try {
         const e = await ensureEngine();
         deviceList = await e.listDevices();
+        // Spec 075 AC-003: start from the devices picked last time, where the browser still lists them.
+        const r = rememberedIn(deviceList);
+        if (view.kind === "prejoin" && callRoom(view) === roomId && (r.audioDeviceId || r.videoDeviceId))
+          step({
+            type: "choose",
+            devices: {
+              ...view.devices,
+              audioDeviceId: view.devices.audioDeviceId ?? r.audioDeviceId,
+              videoDeviceId: view.devices.videoDeviceId ?? r.videoDeviceId,
+            },
+          });
         emit();
       } catch {
         report("av.error", { kind: "engine_load" });
@@ -375,7 +399,13 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
 
     choose(devices) {
       if (view.kind !== "prejoin") return;
+      const before = view.devices;
       if (!step({ type: "choose", devices })) return;
+      // Spec 075 AC-003: a device picked here is the one for the next call too.
+      if (devices.audioDeviceId && devices.audioDeviceId !== before.audioDeviceId)
+        rememberDevice("audioinput", devices.audioDeviceId);
+      if (devices.videoDeviceId && devices.videoDeviceId !== before.videoDeviceId)
+        rememberDevice("videoinput", devices.videoDeviceId);
       if (devices.camera) void startPreview(devices.videoDeviceId);
       else if (preview) {
         stopPreview();
@@ -403,7 +433,21 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       else if (view.kind === "prejoin") controller.cancel();
       else if (view.kind !== "off") await controller.leave();
       sources.delete(roomId);
-      const devices: DeviceChoice = { ...ALL_OFF, mic: choice.mic, camera: choice.camera };
+      // Spec 075 AC-003: entering joins directly, with each remembered device the browser still lists.
+      try {
+        deviceList = await (await ensureEngine()).listDevices();
+      } catch {
+        deviceList = null;
+      }
+      if (view.kind !== "off") return; // something else started while the devices were listed
+      const r = rememberedIn(deviceList);
+      const devices: DeviceChoice = {
+        ...ALL_OFF,
+        mic: choice.mic,
+        camera: choice.camera,
+        audioDeviceId: r.audioDeviceId,
+        videoDeviceId: r.videoDeviceId,
+      };
       if (!step({ type: "open", roomId }) || !step({ type: "choose", devices }) || !step({ type: "join" })) return;
       await joined(roomId, devices);
     },
