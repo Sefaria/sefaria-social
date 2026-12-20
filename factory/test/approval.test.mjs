@@ -304,6 +304,26 @@ describe("approval: the plan hash", () => {
     expect(oldParseRecords(formatRecord(record()))).toEqual([record()]);
   });
 
+  it("a later approval that covers the plan wins over an earlier one that does not, whatever their order in the evidence", () => {
+    const first = comment();
+    const again = comment({
+      id: 12,
+      url: "https://example.test/pull/7#issuecomment-12",
+      created_at: "2026-01-03T10:00:00Z",
+      updated_at: "2026-01-03T10:00:00Z",
+    });
+    const later = { commit: "d".repeat(40), plan_hash: PLAN_HASH, source_id: 12 };
+    const recFirst = bot(formatRecord(record()), {
+      id: 98,
+      created_at: "2026-01-02T10:00:05Z",
+      updated_at: "2026-01-02T10:00:05Z",
+    });
+    const recLater = bot(formatRecord(record(later)), { created_at: "2026-01-03T10:00:05Z", updated_at: "2026-01-03T10:00:05Z" });
+    const want = { ok: true, by: "owner-one", url: again.url, commit: later.commit, plan_hash: PLAN_HASH };
+    expect(decide([first, again, recFirst, recLater])).toMatchObject(want);
+    expect(decide([first, again, recLater, recFirst])).toMatchObject(want);
+  });
+
   it("the approval answers with the record's commit and plan hash", () => {
     const r = decide([comment(), bot(formatRecord(record({ plan_hash: PLAN_HASH })))]);
     expect([r.ok, r.commit, r.plan_hash]).toEqual([true, "c".repeat(40), PLAN_HASH]);

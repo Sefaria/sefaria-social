@@ -259,6 +259,10 @@ export function approvalFromEvidence(evidence, o) {
   const reasons = [];
   let stale = null;
   let unrecorded = null;
+  // The first valid approval decides, as before; when valid records cover a plan, the newest of them (by the recorder's
+  // comment time, the later one in the evidence on a tie) is the one answered, so a re-approval after the plan counts.
+  let approved = null;
+  let planned = null;
   for (const pull of evidence.pulls ?? []) {
     const comments = pull.comments ?? [];
     const signals = [...comments, ...(pull.reviews ?? [])];
@@ -282,8 +286,8 @@ export function approvalFromEvidence(evidence, o) {
           continue;
         }
         const why = judgeSignal(source, ctx);
-        if (why.length === 0)
-          return {
+        if (why.length === 0) {
+          const ok = {
             ok: true,
             by: source.login,
             url: source.url,
@@ -291,6 +295,11 @@ export function approvalFromEvidence(evidence, o) {
             commit: rec.commit,
             plan_hash: rec.plan_hash ?? null,
           };
+          approved ??= ok;
+          const at = String(c.created_at ?? "");
+          if (ok.plan_hash !== null && (planned === null || at >= planned.at)) planned = { at, ok };
+          continue;
+        }
         reasons.push(...why);
       }
     }
@@ -303,6 +312,7 @@ export function approvalFromEvidence(evidence, o) {
       else unrecorded ??= s;
     }
   }
+  if (approved) return planned?.ok ?? approved;
   if (stale) reasons.unshift(`its content changed since the approval by ${stale.by} (recorded at ${stale.hash.slice(0, 19)}…)`);
   if (unrecorded)
     reasons.push(

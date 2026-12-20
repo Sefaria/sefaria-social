@@ -112,7 +112,8 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
   every other field is unchanged, so the gate and `present` on any base read old and new records alike; `parseRecords`
   keeps a well-formed `plan_hash` and drops a malformed one without dropping the record (guard `approval/plan-hash`).
 - `approvalFromEvidence` answers, when approved, also the matching record's `commit` and `plan_hash` (null: the approval
-  covers no plan). Whether a spec is approved still depends on `hash` alone: a changed `spec.md` or `acceptance.feature`
+  covers no plan); when several valid records cover a plan, the newest one answers, so a re-approval after the plan was
+  added counts. Whether a spec is approved still depends on `hash` alone: a changed `spec.md` or `acceptance.feature`
   ends the approval; a changed plan never does.
 - `planDrift(root, record, dir)` compares `plan.md` and `tasks.yaml` in the working tree with `git show <commit>:<path>`
   at the record's commit: `{ known: true, changed: [paths] }` (a file missing now or at the commit counts as changed), or
