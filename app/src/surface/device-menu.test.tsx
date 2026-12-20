@@ -249,10 +249,10 @@ describe("the Devices panel in a call (spec 075)", () => {
     await openPreJoin();
     await joinFromPreJoin();
     const call = t.engine.last();
+    await press('[data-action="devices"]');
     const switchNow = call.switchDevice.bind(call);
     const held: (() => void)[] = [];
     call.switchDevice = (kind, id) => new Promise<void>((go) => held.push(go)).then(() => switchNow(kind, id));
-    await press('[data-action="devices"]');
     call.failNextSwitch("audioinput", new MediaPermissionError("no-device"));
     await pick("audioinput", "mic-2");
     await pick("audioinput", "mic-1");
