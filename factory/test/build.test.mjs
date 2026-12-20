@@ -69,6 +69,10 @@ describe("build: globsShare", () => {
     ["a glob that matches the other", "app/src/**", "app/src/a.ts", true],
     ["the other way round", "app/src/a.ts", "app/src/*.ts", true],
     ["separate files", "app/src/a.ts", "app/src/b.ts", false],
+    ["two wildcards that may meet in one directory", "app/src/*.ts", "app/src/a*", true],
+    ["two wildcards, one directory inside the other", "app/**", "app/src/*.test.ts", true],
+    ["two wildcards in separate directories", "app/src/a/*.ts", "app/src/b/*.ts", false],
+    ["a wildcard and a file it does not match", "app/src/*.ts", "app/src/a.tsx", false],
   ])("%s", (_name, a, b, shared) => {
     expect(globsShare(a, b)).toBe(shared);
   });
@@ -340,5 +344,20 @@ describe("lib/gh: the one place that runs gh", () => {
       [`/commits/${planSha}/pulls`]: [{ number: 7 }, { number: 5 }],
     });
     expect(await specPulls(ghClient({ run: f.run }), root, "900", "HEAD")).toEqual([5, 7]);
+  });
+
+  it.each([
+    ["an answer that is not a list", { unexpected: true }],
+    ["a pull with no number", [{ title: "x" }]],
+    ["a pull number that is not a positive integer", [{ number: "5" }]],
+  ])("refuses %s from GitHub, naming the request", async (_name, answer) => {
+    const root = makeRepo();
+    const sha = commit(root, specFiles("900", { slug: "fixture" }), "spec 900");
+    const f = fakeGh({ [`/commits/${sha}/pulls`]: answer });
+    const caught = await specPulls(ghClient({ run: f.run }), root, "900", "HEAD").catch((e) => e);
+    expect([caught instanceof FactoryError, caught.message]).toEqual([
+      true,
+      `gh api /commits/${sha}/pulls did not answer a list of pull requests with positive integer numbers`,
+    ]);
   });
 });

@@ -142,11 +142,12 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
      fix is an owner's `approve spec NNN` on the pull request that holds the plan (guard `build/plan-covered`). The
      evidence is `--evidence <file>` (the JSON `approval check` reads, checked by `evidenceProblems`), or else read with
      `gh` from the pull requests of the commits that last changed the spec (`spec.md`, `acceptance.feature`) and its plan
-     (`plan.md`, `tasks.yaml`) (`specPulls`).
+     (`plan.md`, `tasks.yaml`) (`specPulls`; GitHub's answer is checked: a list of pull requests with positive integer numbers).
   3. The branch is `--branch`, else the local build branch, else `origin/<build branch>`, else none (nothing merged).
      `nextTasks` answers the first unmerged task in `tasks.yaml` order whose `depends_on` are all merged, then each further
      ready task while it and the first are `parallel: true` and no file glob is shared with a chosen task (the same text,
-     or one glob matching the other); `done` when every task is merged. No ready task and not all merged (a cycle, a
+     one glob matching the other, or two wildcard globs whose literal directories nest: taken as shared, never wrongly
+     run together); `done` when every task is merged. No ready task and not all merged (a cycle, a
      dependency on a task the plan lacks) is refused, naming each waiting task.
   - `--json` prints one object: `{ "spec", "state": "next" | "done" | "stopped" | "refused", "tasks": [ids], "merged":
 [ids], "stop"?: {...}, "reason"?: "..." }` (`merged` is empty when stopped or refused). Exit 0 for next and done.

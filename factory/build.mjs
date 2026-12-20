@@ -10,7 +10,7 @@ import { OWNERS_FILE, approvalFromEvidence, loadOwners } from "./approval.mjs";
 import { fetchEvidence } from "./approval-github.mjs";
 import { STOP_REASONS, evidenceProblems, stopProblems } from "./present.mjs";
 import { ghClient } from "./lib/gh.mjs";
-import { matchGlob } from "./lib/glob.mjs";
+import { globBase, matchGlob } from "./lib/glob.mjs";
 import { FactoryError, readJson, readText, trailers, tryGit } from "./lib/repo.mjs";
 import { loadSpec, loadTasks, normalizeId } from "./lib/spec.mjs";
 
@@ -62,8 +62,19 @@ export function mergedTasks(root, spec, { branch, since }) {
   return [...merged].sort();
 }
 
-/** Do two task file globs share a file: the same text, or one matching the other. */
-export const globsShare = (a, b) => a === b || matchGlob(a, b) || matchGlob(b, a);
+const WILD = /[*?{[]/;
+/** Is `a` the directory `b` or one of its ancestors (or the reverse)? "" is the repository root. */
+const nested = (a, b) => a === b || a === "" || b === "" || b.startsWith(`${a}/`) || a.startsWith(`${b}/`);
+
+/**
+ * Do two task file globs share a file? The same text, or one matching the other; and, since whether two wildcards meet
+ * cannot be told cheaply, two wildcard globs whose literal directories nest are taken to share (the build runs them one
+ * after the other, never wrongly together).
+ */
+export function globsShare(a, b) {
+  if (a === b || matchGlob(a, b) || matchGlob(b, a)) return true;
+  return WILD.test(a) && WILD.test(b) && nested(globBase(a), globBase(b));
+}
 
 /**
  * What to build next, from the plan's tasks (tasks.yaml order) and the merged ids. Pure.
@@ -127,7 +138,17 @@ export async function specPulls(gh, root, id, ref = "HEAD") {
   ]) {
     const sha = tryGit(root, ["log", "-1", "--format=%H", ref, "--", ...files.map((f) => `specs/${dir}/${f}`)])?.trim();
     if (!sha) continue;
-    for (const p of await gh.get(`/commits/${sha}/pulls`)) numbers.add(p.number);
+    const pulls = await gh.get(`/commits/${sha}/pulls`);
+    // GitHub's answer crosses a boundary: only a list of objects with positive integer numbers is read.
+    if (
+      !Array.isArray(pulls) ||
+      !pulls.every((p) => p !== null && typeof p === "object" && Number.isInteger(p.number) && p.number > 0)
+    )
+      throw new FactoryError(
+        `gh api /commits/${sha}/pulls did not answer a list of pull requests with positive integer numbers`,
+        "Pass the evidence as a file: --evidence <file>.",
+      );
+    for (const p of pulls) numbers.add(p.number);
   }
   return [...numbers].slice(0, MAX_PULLS);
 }
