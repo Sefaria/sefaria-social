@@ -218,6 +218,7 @@ describe("spec 091: --out never deletes or writes what is not the spec's page", 
     const root = repoWith({ ...BROKEN, "out/notes.html": "<p>keep me</p>\n" });
     const r = cli(root, ["present", "900", "--out", "out/notes.html"]);
     expect(r.code).toBe(1);
+    expect(exists(root, "out/notes.html")).toBe(true);
     expect(read(root, "out/notes.html")).toBe("<p>keep me</p>\n");
   });
 
@@ -228,6 +229,7 @@ describe("spec 091: --out never deletes or writes what is not the spec's page", 
     const other = read(root, "out/page.html").replace("factory:present 900", "factory:present 901");
     write(root, { ...BROKEN, "out/page.html": other });
     expect(cli(root, ["present", "900", "--out", "out/page.html"]).code).toBe(1);
+    expect(exists(root, "out/page.html")).toBe(true);
     expect(read(root, "out/page.html")).toBe(other);
   });
 
@@ -235,6 +237,7 @@ describe("spec 091: --out never deletes or writes what is not the spec's page", 
   it("removes the spec's own stale page at --out when the spec is refused", () => {
     const root = repoWith();
     expect(cli(root, ["present", "900", "--out", "out/page.html"]).code).toBe(0);
+    expect(read(root, "out/page.html").startsWith("<!doctype html>\n<!-- factory:present 900 -->\n")).toBe(true);
     write(root, BROKEN);
     expect(cli(root, ["present", "900", "--out", "out/page.html"]).code).toBe(1);
     expect(exists(root, "out/page.html")).toBe(false);
@@ -442,9 +445,12 @@ describe("spec 091: the result band", () => {
   it("shows the rest of the page exactly as the plan page does", () => {
     const root = repoWith({ ".factory/report.json": REPORT });
     const plan = page(root, []).html;
-    const res = page(root, ["--result", "--report", ".factory/report.json"]).html;
+    const res = page(root, ["--result", "--report", ".factory/report.json"]);
     const rest = (html) => html.slice(html.indexOf('<section id="criteria"'));
-    expect(rest(res)).toBe(rest(plan));
+    expect(res.code).toBe(0);
+    expect(res.html).toContain('<section id="band" class="band result">');
+    expect(rest(res.html)).toBe(rest(plan));
+    expect(rest(plan).length).toBeGreaterThan(1000);
   });
 
   // @ac 091/AC-005
