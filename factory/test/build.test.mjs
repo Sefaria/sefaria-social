@@ -1,18 +1,21 @@
-// Unit and guard tests for factory/build.mjs (`factory next`, `factory stop`) and factory/lib/gh.mjs. Guards are tagged
+// Unit and guard tests for factory/build.mjs (`factory next`, `stop`, `landable`, `report`) and factory/lib/gh.mjs. Guards are tagged
 // @guard build/<rule>; the end-to-end cases through the CLI are in acceptance-091.test.mjs. No test reaches the network:
 // the `gh` runner is a fake that answers the real `gh api` arguments.
 import { describe, expect, it } from "vitest";
 import path from "node:path";
 import { cli, commit, exists, git, makeRepo, read, specFiles, write } from "./helpers.mjs";
 import {
+  NOT_CHECKED,
   RULES,
   STOP_REASONS,
   buildBranch,
   factsProblems,
   globsShare,
   landable,
+  landing,
   mergedTasks,
   nextTasks,
+  protectionOf,
   pullFacts,
   readStop,
   runLandable,
@@ -32,7 +35,14 @@ const task = (id, o = {}) => ({ id, title: `Task ${id}`, acs: ["AC-001"], files:
 
 describe("build: rules and names", () => {
   it("exports its rule ids and the stop reasons from one place", () => {
-    expect(RULES).toEqual(["plan-covered", "stop-blocks", "main-is-human", "landable"]);
+    expect(RULES).toEqual([
+      "plan-covered",
+      "stop-blocks",
+      "main-is-human",
+      "landable",
+      "lands-when-finished",
+      "main-needs-pull-request",
+    ]);
     expect(STOP_REASONS).toBe(PRESENT_STOP_REASONS);
   });
 
@@ -749,6 +759,140 @@ describe("build: landable answers yes only on complete information", () => {
     write(root, { ".factory/facts.json": factsFor(head) });
     const r = cli(root, ["landable", "--pr", "13", "--facts", ".factory/facts.json"]);
     expect([r.code, r.out.includes("is the facts of pull request 12, not 13")]).toEqual([1, true]);
+  });
+});
+
+const MAIN_RULE =
+  "main does not require a pull request: add a rule that requires a pull request before merging to main (a ruleset or branch protection; docs/runbooks/setup-checklist.md)";
+/** The facts of a build's pull request into dev, over `o`. */
+const landingFacts = (head, o = {}) => ({
+  number: 20,
+  base_ref: "dev",
+  head_ref: "b/900-fixture",
+  head_sha: head,
+  result: "success",
+  default_protection: { pull_request: true },
+  ...o,
+});
+const noEvidence = () => {
+  throw new FactoryError("no evidence here");
+};
+
+describe("build: a finished build lands on dev only when it is finished", () => {
+  // @guard build/lands-when-finished
+  it("answers no when the head is not a spec's build branch, without reading a report", async () => {
+    const r = await landing(landingFacts("f".repeat(40), { head_ref: "feature/x" }), { root: makeRepo(), evidence: noEvidence });
+    expect(r).toEqual({
+      landable: false,
+      refused: false,
+      kind: "landing",
+      reasons: ["the head 'feature/x' is not the build branch of a spec (b/NNN-slug)"],
+      notices: [NOT_CHECKED],
+    });
+  });
+
+  // @guard build/lands-when-finished
+  it("answers no when the head is not the build branch's tip, and when the report cannot be made", async () => {
+    const { root, head, tip } = taskPullRepo();
+    const r = await landing(landingFacts(head), { root, evidence: noEvidence });
+    expect([r.landable, r.reasons]).toEqual([
+      false,
+      [
+        `the head ${head.slice(0, 7)} is not the tip of b/900-fixture (${tip.slice(0, 7)}): the build branch is what lands, as it stands`,
+        "the build's report cannot be made, so what it would list is not known: no evidence here",
+      ],
+    ]);
+  });
+
+  // @guard build/lands-when-finished
+  it("answers no when the stop file is malformed, a stop like any other", async () => {
+    const { root, tip } = taskPullRepo();
+    write(root, { [`${DIR}/stop.json`]: "{" });
+    git(root, "checkout", "-q", "b/900-fixture");
+    const r = await landing(landingFacts(tip), { root, evidence: noEvidence });
+    expect([r.landable, r.reasons.map((x) => x.split(" (")[0])]).toEqual([false, [`stopped: ${DIR}/stop.json is malformed`]]);
+  });
+
+  // @guard build/lands-when-finished
+  it("never answers for a base that is not the landing branch, and refuses main first", async () => {
+    const caught = await landing(landingFacts("f".repeat(40), { base_ref: "b/900-fixture" }), {
+      root: makeRepo(),
+      evidence: noEvidence,
+    }).catch((e) => e);
+    const main = await landing(landingFacts("f".repeat(40), { base_ref: "main" }), {
+      root: "/nonexistent",
+      evidence: noEvidence,
+    });
+    expect([caught instanceof FactoryError, caught.message, main.refused]).toEqual([
+      true,
+      "the base 'b/900-fixture' is not the landing branch 'dev'",
+      true,
+    ]);
+  });
+
+  it("refuses more than one --review-root for a task's pull request as a usage error", () => {
+    const { root, head } = taskPullRepo();
+    write(root, { ".factory/facts.json": factsFor(head) });
+    const r = cli(root, ["landable", "--pr", "12", "--facts", ".factory/facts.json", "--review-root", ".", "--review-root", "."]);
+    expect([r.code, r.out.includes("a task's pull request is read with one --review-root")]).toEqual([2, true]);
+  });
+});
+
+describe("build: no landing while the default branch does not require a pull request", () => {
+  // @guard build/main-needs-pull-request
+  it("answers no, naming the missing rule, when default_protection is false", async () => {
+    const facts = landingFacts("f".repeat(40), { head_ref: "feature/x", default_protection: { pull_request: false } });
+    const r = await landing(facts, { root: makeRepo(), evidence: noEvidence });
+    expect(r.reasons).toEqual([MAIN_RULE, "the head 'feature/x' is not the build branch of a spec (b/NNN-slug)"]);
+  });
+
+  // @guard build/main-needs-pull-request
+  it("reads only a validated pull request rule as protected: rulesets, then classic protection", async () => {
+    const asked = async (routes) => protectionOf(ghClient({ run: fakeGh(routes).run }), "main");
+    expect([
+      await asked({ "/rules/branches/main": [{ type: "deletion" }, { type: "pull_request", parameters: {} }] }),
+      await asked({ "/rules/branches/main": [{ type: "deletion" }] }),
+      await asked({ "/rules/branches/main": {}, "/branches/main/protection": { required_pull_request_reviews: {} } }),
+      await asked({ "/branches/main/protection": { required_pull_request_reviews: null } }),
+      await asked({ "/branches/main/protection": "pull_request" }),
+      await asked({}),
+    ]).toEqual([
+      { pull_request: true },
+      { pull_request: false },
+      { pull_request: true },
+      { pull_request: false },
+      { pull_request: false },
+      { pull_request: false },
+    ]);
+  });
+
+  // @guard build/main-needs-pull-request
+  it("asks for the default branch's protection only for a pull request into the landing branch", async () => {
+    const sha = "e".repeat(40);
+    const runs = {
+      check_runs: [{ id: 1, name: "result", status: "completed", conclusion: "success", app: { slug: "github-actions" } }],
+    };
+    const routes = (base) => ({
+      "/pulls/20": { number: 20, state: "open", base: { ref: base }, head: { ref: "b/900-fixture", sha } },
+      [`/commits/${sha}/check-runs?check_name=result&per_page=100`]: runs,
+      "/rules/branches/main": [{ type: "pull_request" }],
+    });
+    const dev = await pullFacts(ghClient({ run: fakeGh(routes("dev")).run }), 20, { landing: "dev", home: "main" });
+    const task = await pullFacts(ghClient({ run: fakeGh(routes("b/900-fixture")).run }), 20, { landing: "dev", home: "main" });
+    expect([dev.default_protection, task.default_protection]).toEqual([{ pull_request: true }, undefined]);
+  });
+
+  // @guard build/main-needs-pull-request
+  it("refuses facts whose default_protection is in another shape", () => {
+    expect([
+      factsProblems(landingFacts("f".repeat(40), { default_protection: { pull_request: "yes" } })),
+      factsProblems(landingFacts("f".repeat(40), { default_protection: true })),
+      factsProblems(landingFacts("f".repeat(40), { default_protection: null })),
+    ]).toEqual([
+      ["default_protection must be { pull_request: true|false } or null"],
+      ["default_protection must be { pull_request: true|false } or null"],
+      [],
+    ]);
   });
 });
 

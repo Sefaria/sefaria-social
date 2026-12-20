@@ -189,13 +189,16 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
   The value after an option is taken as given, even when it begins with `--` (`--detail "--force was needed"`). The file
   is committed on the build branch without a `Task:` trailer and pushed, so every later session in any checkout sees it;
   clearing it is deleting it there, by a person or at a person's word.
-- `npm run factory -- landable --pr <n> [--facts <file>] [--review-root <dir>] [--json]` (AC-009): may this task pull
-  request merge into the build branch? It prints `landable: yes`, or `landable: no` with one line per reason, and exits 0
+- `npm run factory -- landable --pr <n> [--facts <file>] [--evidence <file>] [--review-root <dir>]… [--json]` (AC-009;
+  spec 092 AC-002 to AC-004): may this task pull request merge into the build branch, or this finished build's pull
+  request into the landing branch? It prints `landable: yes`, or `landable: no` with one line per reason, and exits 0
   only for yes. It prints the full head commit it checked (`head_sha: <40 hex>`; `--json` gives `head_sha` too), so the
   merge is pinned to it: `gh pr merge <n> --merge --match-head-commit <head_sha>`. It never merges anything; the
-  orchestrating skill runs that merge only after a yes. In this order:
-  1. A base that is the default branch (`branches.json`, `main`) is refused (`landable: no (refused)`) with "a human merges to main"
-     before anything else is read (guard `build/main-is-human`). **Branch protection on main is the real guarantee;
+  orchestrating skill runs that merge only after a yes. The base chooses the kind of pull request, in this order: the
+  default branch is refused (1); a build branch is a task's pull request (2 to 4, one `--review-root` at most); the
+  landing branch is a finished build's (below); any other base is a no that names it (2). In this order:
+  1. A base that is the default branch (`branches.json`, `main`) is refused (`landable: no (refused)`) with "a human merges to main",
+     naming the head (`dev` too), before anything else is read (guard `build/main-is-human`). **Branch protection on main is the real guarantee;
      `landable` is the agent's own check.**
   2. The base must be the build branch (`b/<spec folder>`) of a spec this repository has.
   3. CI's `result` must be `success` on the head commit: every check run named exactly `result` whose `app.slug` is
@@ -208,11 +211,26 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
      itself or a commit inside the pull request, so the review read the pull request's whole diff. No state, no review,
      another task's review, a stale, blocking or not-run review, or a pass from another base is each a no with its reason
      (guard `build/landable`: anything missing is a no, never a yes).
-  - The facts are `{ number, base_ref, head_ref, head_sha, result }` (`result` the conclusion, or null), from `--facts
+  - **A finished build into the landing branch** (`landing`, spec 092): the head must be a spec's build branch, exactly
+    its tip as the build reads it (`buildRef`: origin's when it exists). Yes only when all of these hold; each that does
+    not is printed as `  x <reason>: <detail>` (guard `build/lands-when-finished`): `task not merged` (every task of the
+    plan, from `report`); `stopped` (a stop wherever `next` reads one, a malformed one included); `result did not pass`
+    (as in 3); `file outside every task`, `criterion without a test`, `review finding open` (an open CRITICAL or HIGH
+    finding, or a task whose review is not known) and `task dropped` (also when the approved plan cannot be read, so a
+    dropped task is not known), each one of `report`'s differences; and the default branch requires a pull request (guard
+    `build/main-needs-pull-request`; the reason names the missing rule). A changed plan, an added or a reordered task is
+    printed as `  notice:` and does not block. The report is `report`'s own: the approval evidence from `--evidence` or
+    `gh`, the checkout at the build branch's tip, every `--review-root` read. A report that cannot be made is a no with
+    its reason. The output says once that who may merge to main is the owner's ruleset and is not checked here.
+  - The facts are `{ number, base_ref, head_ref, head_sha, result, default_protection? }` (`result` the conclusion, or
+    null; `default_protection` `{ pull_request: true|false }`, or null or absent when not read, which is a no for a
+    landing), from `--facts
 <file>` (checked field by field by `factsProblems`; a malformed file, or one for another `--pr`, exits 1 naming the
     field) or read with `gh`: `/pulls/<n>`, which must be `open` (a closed or merged pull request exits 1), and
     `/commits/<sha>/check-runs?check_name=result` (`pullFacts`; both answers are checked before use, each run's `app.slug`
-    included). `--facts` exists for tests; the build never passes it.
+    included), and, for a pull request into the landing branch, the default branch's rules (`protectionOf`:
+    `/rules/branches/<default>`, then `/branches/<default>/protection`; only a rule of type `pull_request`, or a
+    `required_pull_request_reviews` object, counts; a 404, an error or another shape is `{ pull_request: false }`). `--facts` exists for tests; the build never passes it.
 - `npm run factory -- report NNN [--json] [--evidence <file>] [--branch <ref>] [--pull-url <url>] [--review-root <dir>]…`
   (AC-010): without an approval that covers a plan it refuses as `next` does (exit 1). The spec itself (its criteria, the
   hash checked against the approval) is read from the checkout, which `loadSpec` alone can read, so when there is a build
