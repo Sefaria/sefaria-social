@@ -324,6 +324,19 @@ describe("approval: the plan hash", () => {
     expect(decide([first, again, recLater, recFirst])).toMatchObject(want);
   });
 
+  // @guard approval/plan-hash
+  it.each([{}, "9999-later", 20260104, null])(
+    "a recorder comment time that is not a UTC timestamp never makes its record the newest: %j",
+    (created_at) => {
+      const first = comment();
+      const again = comment({ id: 12, url: "https://example.test/pull/7#issuecomment-12" });
+      const at = (t) => ({ created_at: t, updated_at: t });
+      const older = bot(formatRecord(record({ plan_hash: PLAN_HASH })), { id: 98, ...at("2026-01-02T10:00:05Z") });
+      const forged = bot(formatRecord(record({ plan_hash: OTHER, source_id: 12, commit: "e".repeat(40) })), at(created_at));
+      expect(decide([first, again, older, forged])).toMatchObject({ ok: true, plan_hash: PLAN_HASH, commit: "c".repeat(40) });
+    },
+  );
+
   it("the approval answers with the record's commit and plan hash", () => {
     const r = decide([comment(), bot(formatRecord(record({ plan_hash: PLAN_HASH })))]);
     expect([r.ok, r.commit, r.plan_hash]).toEqual([true, "c".repeat(40), PLAN_HASH]);

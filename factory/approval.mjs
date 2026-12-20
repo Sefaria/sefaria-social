@@ -34,6 +34,8 @@ const MARKER = /<!--\s*factory:spec-approval\s+(\{[^\n]*?\})\s*-->/g;
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const SHA256 = /^sha256:[0-9a-f]{64}$/;
 const HEX_COMMIT = /^[0-9a-f]{7,40}$/;
+/** GitHub's comment time: fixed width, so two of them compare as strings in time order. */
+const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 /** The files a plan hash covers, in the order they are hashed. */
 export const PLAN_FILES = ["plan.md", "tasks.yaml"];
 
@@ -296,7 +298,8 @@ export function approvalFromEvidence(evidence, o) {
             plan_hash: rec.plan_hash ?? null,
           };
           approved ??= ok;
-          const at = String(c.created_at ?? "");
+          // A time that is not GitHub's UTC form counts as the oldest, so it can never make its record the newest.
+          const at = typeof c.created_at === "string" && UTC_TIME.test(c.created_at) ? c.created_at : "";
           if (ok.plan_hash !== null && (planned === null || at >= planned.at)) planned = { at, ok };
           continue;
         }
