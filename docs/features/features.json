@@ -2178,10 +2178,16 @@
       "description": "`factory promotion` prints the specs on the landing branch that the default branch lacks and whether the promotion is ready; it merges nothing. A task trailer names its spec (`Task: NNN/T-xxx`), so the gate judges each task against its own spec's work order.",
       "status": "built",
       "spec": "092",
-      "acs": ["092/AC-007", "092/AC-008", "092/AC-009"],
+      "acs": [
+        "092/AC-007",
+        "092/AC-008",
+        "092/AC-009"
+      ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-092.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-092.test.mjs"
+      ],
       "since": null,
       "changed": [
         {
@@ -3499,6 +3505,31 @@
       "tests": [
         "app/src/features/session/room-beside.test.tsx"
       ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-082",
+      "area": "sess",
+      "name": "Choose the microphone, camera and speaker from the call, mid-call, and keep the choice",
+      "description": "",
+      "status": "planned",
+      "spec": "075",
+      "acs": [
+        "075/AC-001",
+        "075/AC-002",
+        "075/AC-003",
+        "075/AC-004",
+        "075/AC-005",
+        "075/AC-006",
+        "075/AC-007",
+        "075/AC-008"
+      ],
+      "surfaces": [
+        "call"
+      ],
+      "depends_on": {},
+      "tests": [],
       "since": null,
       "changed": []
     },
