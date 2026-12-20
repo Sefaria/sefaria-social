@@ -194,16 +194,17 @@ export function stopOf(root, spec, given) {
 const PLAN_COMMITS = 20;
 
 /**
- * The pull requests that may hold the approval of spec `id`: those of the latest PLAN_COMMITS commits that changed its spec,
- * then of those that changed its plan, newest first. Not only the last: a task's commit that later changes tasks.yaml must
- * not hide the pull request that carried the approved plan.
+ * The pull requests that may hold the approval of spec `id`: those of the latest PLAN_COMMITS commits that changed its spec
+ * and of those that changed its plan, newest first, taken in turn from the two histories. Not only the last: a task's commit
+ * that later changes tasks.yaml must not hide the pull request that carried the approved plan. In turn: a long history of
+ * one must not push the newest of the other past MAX_PULLS.
  */
 export async function specPulls(gh, root, id, ref = "HEAD") {
   const dir = (tryGit(root, ["ls-tree", "-d", "--name-only", `${ref}:specs`]) ?? "")
     .split("\n")
     .find((d) => d.startsWith(`${id}-`));
   if (!dir) return [];
-  const numbers = new Set();
+  const groups = [];
   for (const files of [
     ["spec.md", "acceptance.feature"],
     ["plan.md", "tasks.yaml"],
@@ -213,9 +214,13 @@ export async function specPulls(gh, root, id, ref = "HEAD") {
     )
       .split("\n")
       .filter(Boolean);
+    const numbers = new Set();
     for (const sha of shas) await pullsOf(gh, sha, numbers);
+    groups.push([...numbers]);
   }
-  return [...numbers].slice(0, MAX_PULLS);
+  const longest = Math.max(...groups.map((g) => g.length));
+  const inTurn = Array.from({ length: longest }, (_, k) => groups.flatMap((g) => g.slice(k, k + 1))).flat();
+  return [...new Set(inTurn)].slice(0, MAX_PULLS);
 }
 
 /** Add to `numbers` the pull requests of commit `sha`, validating GitHub's answer. */

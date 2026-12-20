@@ -520,6 +520,19 @@ describe("lib/gh: the one place that runs gh", () => {
     expect(await specPulls(ghClient({ run: f.run }), root, "900", "HEAD")).toEqual([5, 9, 7]);
   });
 
+  it("keeps the newest plan pull request when the spec's history alone would fill the list", async () => {
+    const root = makeRepo();
+    const first = commit(root, specFiles("900", { slug: "fixture" }), "spec 900");
+    const later = Array.from({ length: 10 }, (_, k) => commit(root, { [`${DIR}/spec.md`]: `# Spec ${k}\n` }, `spec ${k}`));
+    const planSha = commit(root, { [`${DIR}/plan.md`]: "# Plan\n" }, "plan 900");
+    const f = fakeGh({
+      ...Object.fromEntries([first, ...later].map((s, k) => [`/commits/${s}/pulls`, [{ number: 100 + k }]])),
+      [`/commits/${planSha}/pulls`]: [{ number: 7 }],
+    });
+    const pulls = await specPulls(ghClient({ run: f.run }), root, "900", "HEAD");
+    expect([pulls.length, pulls.slice(0, 2)]).toEqual([10, [110, 7]]);
+  });
+
   it("reads at most the latest 20 commits that changed the plan", async () => {
     const root = makeRepo();
     const specSha = commit(root, specFiles("900", { slug: "fixture" }), "spec 900");
