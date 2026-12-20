@@ -128,6 +128,22 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
 - `approval check NNN --evidence <file>`, when approved, prints one `notice:` line per plan file that differs from the
   approved plan, or that the approval covers no plan, or why the plan cannot be compared, and still exits 0.
 
+## A task trailer that names its spec (`Task: NNN/T-xxx`, spec 092)
+
+- The build skill writes `--trailer "Spec: NNN" --trailer "Task: NNN/T-xxx"`. `doctor`'s `qualified-trailer` check
+  (`checkBuildTrailer`) fails when `.claude/skills/build-task/SKILL.md` shows a bare `Task: T-xxx` or no qualified trailer
+  (guard `doctor/qualified-trailer`). A bare `Task: T-xxx` is still read when one spec is named.
+- `gate`: a qualified task resolves to that spec's task only, so each changed file is judged against the globs of the
+  tasks named, each its own spec's; a `notice: named tasks: …` line says how many changed files each covers. A bare task
+  that several named specs have fails (`task-exists`), and the fix spells it for each spec:
+  `Write it as Task: 123/T-001 or Task: 124/T-001, the spec whose task it is.`
+- Approval evidence (`approval evidence`, `candidatePulls`): the current pull request first, then each named spec's pull
+  requests taken in turn (every spec's first, then every spec's second, …), at most 20, so one spec's many pull requests
+  never push another spec's out. GitHub's answer is checked to be a list of numbered pull requests.
+- `next`, `landable` and `report` read the trailer through `mergedTasks`: `Task: 092/T-004` with `Spec: 092` is T-004 of
+  092; a qualified trailer naming another spec is not this spec's task. `prove-red` reads `@ac` tags, not trailers: a pull
+  request with tests for several specs runs each tagged test on the merge base the same way.
+
 ## The branch names (`branches.json`, spec 092)
 
 - `factory/branches.json` is `{ "default": "main", "landing": "dev" }` (schema `schemas/branches.schema.json`): the default

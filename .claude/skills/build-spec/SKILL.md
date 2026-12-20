@@ -36,7 +36,8 @@ argument-hint: "NNN"
    from `origin/<build branch>`.
 2. Build ONE task: start one builder (a subagent on a cheaper model) that runs the `build-task` skill unchanged for
    `NNN/T-xxx`, on a task branch cut from `origin/<build branch>`, with its pull request against the build branch.
-3. When the builder reports, check its claims: the commits and changed files on its branch, and wait for CI's `result` on
+3. When the builder reports, check its claims: the commits (each with `Spec: NNN` and `Task: NNN/T-xxx` trailers) and
+   changed files on its branch, and wait for CI's `result` on
    the pull request's head commit.
 4. Run `npm run factory -- landable --pr <n>` (with `--review-root <dir>` for a builder in another worktree). It prints
    `landable: yes` or no, and the `head_sha` it checked. On no, send the builder back with the reasons; a red `result` at

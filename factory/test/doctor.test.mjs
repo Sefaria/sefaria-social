@@ -8,6 +8,7 @@ import {
   checkAgents,
   checkApprovalWorkflow,
   checkBuildReview,
+  checkBuildTrailer,
   checkBranches,
   checkBuildSpec,
   checkClaudeMd,
@@ -316,6 +317,42 @@ describe("doctor: the build skill runs the independent review (spec 088)", () =>
   // @guard doctor/build-review-step
   it("fails when the skill file is missing", () => {
     expect(checkBuildReview(makeRepo())).toEqual([`${SKILL} is missing, so no build runs the independent review`]);
+  });
+});
+
+describe("doctor: the build skill writes the task trailer with its spec number (spec 092)", () => {
+  const SKILL = ".claude/skills/build-task/SKILL.md";
+  const rule = (trailer) =>
+    `3. Every commit carries trailers: \`git commit -m "x" --trailer "Spec: NNN" --trailer "${trailer}"\`.\n`;
+  const problemsOf = (skill) => {
+    const root = makeRepo();
+    write(root, { [SKILL]: skill });
+    return checkBuildTrailer(root);
+  };
+
+  it("the real repository's build-task skill passes, and so does a rule that writes Task: NNN/T-xxx", () => {
+    expect(checkBuildTrailer(REPO)).toEqual([]);
+    expect(problemsOf(rule("Task: NNN/T-xxx"))).toEqual([]);
+  });
+
+  // @guard doctor/qualified-trailer
+  it("fails a commit rule that writes Task: T-xxx without the spec number, naming what it found", () => {
+    expect(problemsOf(rule("Task: T-xxx"))).toEqual([
+      `${SKILL} writes the task trailer without its spec number ('Task: T-xxx'); write it as --trailer "Task: NNN/T-xxx"`,
+    ]);
+  });
+
+  // @guard doctor/qualified-trailer
+  it("fails a bare Task: T-003 in an example even when the rule itself is qualified", () => {
+    expect(problemsOf(`${rule("Task: NNN/T-xxx")}For example --trailer "Task: T-003".\n`)).toEqual([
+      `${SKILL} writes the task trailer without its spec number ('Task: T-003'); write it as --trailer "Task: NNN/T-xxx"`,
+    ]);
+  });
+
+  // @guard doctor/qualified-trailer
+  it("fails a skill with no task trailer at all, and a missing skill", () => {
+    expect(problemsOf("3. Commit your work.\n")).toEqual([`${SKILL} has no commit rule that writes --trailer "Task: NNN/T-xxx"`]);
+    expect(checkBuildTrailer(makeRepo())).toEqual([`${SKILL} is missing, so no build is told how to write the task trailer`]);
   });
 });
 

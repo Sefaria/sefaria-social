@@ -12,7 +12,8 @@ import { loadOwners, phraseSpec, recordSignal, specHashAt } from "./approval.mjs
 const API_VERSION = "2022-11-28";
 /** The workflow whose failed jobs are re-run after an approval, so `result` is re-evaluated with no new commit. */
 export const CI_WORKFLOW = "ci.yml";
-const MAX_PULLS = 10;
+/** At most this many pull requests are read for approval evidence: room for several specs' (spec 092 names three). */
+const MAX_PULLS = 20;
 
 /** A client for one repository. `fetch` is injectable; a non-2xx answer is an error naming the request. */
 export function client({ token, repo, api = "https://api.github.com", fetch = globalThis.fetch }) {
@@ -105,7 +106,8 @@ export async function fetchEvidence(gh, numbers) {
 
 /**
  * The pull requests where a spec this change builds on may have been approved: the current one, and the one that brought in
- * the commit that last changed each named spec's spec.md or acceptance.feature (a spec that is already on the base).
+ * the commit that last changed each named spec's spec.md or acceptance.feature (a spec that is already on the base). The
+ * current one first, then the specs' in turn, at most MAX_PULLS.
  */
 export async function candidatePulls(gh, root, { pr, base, head = "HEAD" }) {
   const numbers = new Set(pr ? [Number(pr)] : []);
@@ -121,6 +123,7 @@ export async function candidatePulls(gh, root, { pr, base, head = "HEAD" }) {
       if (m) ids.add(m[1]);
     }
   }
+  const groups = [];
   for (const id of [...ids].sort()) {
     const found = specHashAt(root, headSha, id);
     if (!found) continue;
@@ -134,8 +137,22 @@ export async function candidatePulls(gh, root, { pr, base, head = "HEAD" }) {
       `${found.dir}/acceptance.feature`,
     ]);
     if (!sha) continue;
-    for (const p of await gh.get(`/commits/${sha.trim()}/pulls`)) numbers.add(p.number);
+    const pulls = await gh.get(`/commits/${sha.trim()}/pulls`);
+    // GitHub's answer crosses a boundary: only a list of objects with positive integer numbers is read.
+    if (
+      !Array.isArray(pulls) ||
+      !pulls.every((p) => p !== null && typeof p === "object" && Number.isInteger(p.number) && p.number > 0)
+    )
+      throw new FactoryError(
+        `GitHub's answer to GET /commits/${sha.trim()}/pulls is not a list of pull requests`,
+        "Re-run the job; if it persists, check the API.",
+      );
+    groups.push(pulls.map((p) => p.number));
   }
+  // The specs in turn (each one's first, then each one's second, …), so one spec's many pull requests never push
+  // another spec's out past the limit.
+  const longest = Math.max(0, ...groups.map((g) => g.length));
+  for (let k = 0; k < longest; k++) for (const g of groups) if (k < g.length) numbers.add(g[k]);
   return [...numbers].slice(0, MAX_PULLS);
 }
 

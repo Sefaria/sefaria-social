@@ -1,7 +1,7 @@
 // Acceptance tests for spec 092 (a finished build is merged into dev; a person promotes dev to main).
 // CLI only, so they load on the merge base and fail there on an assertion, not on a missing import.
 import { describe, expect, it } from "vitest";
-import { REPO, cli, commit, git, makeRepo, specFiles, write } from "./helpers.mjs";
+import { REPO, cli, commit, git, makeRepo, read, specFiles, write } from "./helpers.mjs";
 
 const BRANCHES = "factory/branches.json";
 const CI = ".github/workflows/ci.yml";
@@ -400,6 +400,61 @@ describe("spec 092: doctor checks the branches file and that CI runs on the land
     expect([r.code, r.lines]).toEqual([
       1,
       [`  x [landing-branch] ${BRANCHES} is malformed: the default and the landing branch are both 'main'; they must differ`],
+    ]);
+  });
+});
+
+/** Specs 123 and 124, approved and compiled on the pull request's branch, each with a T-001 that owns one file. */
+function twoSpecs() {
+  const root = makeRepo();
+  for (const [id, file] of [
+    ["123", "app/src/a.ts"],
+    ["124", "app/src/b.ts"],
+  ]) {
+    const tasks = `- id: T-001\n  title: Build ${id}\n  acs: [AC-001]\n  files: ["${file}"]\n  depends_on: []\n  verify: ["npm test"]\n`;
+    write(root, specFiles(id, { slug: `fixture-${id}`, features: [`HOST-${id}`], tasks }));
+    expect(cli(root, ["approve", id, "--by", "owner@example.org"]).code).toBe(0);
+    expect(cli(root, ["compile", id]).code).toBe(0);
+  }
+  return root;
+}
+const BOTH_FILES = { "app/src/a.ts": "export const a = 1;\n", "app/src/b.ts": "export const b = 1;\n" };
+
+describe("spec 092: a task trailer names its spec", () => {
+  // @ac 092/AC-008
+  it("passes a pull request naming 123/T-001 and 124/T-001, and says which task covers how many changed files", () => {
+    const root = twoSpecs();
+    commit(root, BOTH_FILES, "feat: both\n\nSpec: 123\nSpec: 124\nTask: 123/T-001\nTask: 124/T-001");
+    const r = cli(root, ["gate", "--base", "main"]);
+    // Passing is not new (the gate read NNN/T-xxx before); the coverage line, task by task, is.
+    expect([r.code, r.stdout.split("\n").filter((l) => l.includes("covers"))]).toEqual([
+      0,
+      ["  notice: named tasks: 123/T-001 covers 1 changed file(s); 124/T-001 covers 1 changed file(s)"],
+    ]);
+  });
+
+  // @ac 092/AC-008
+  it("fails 'Task: T-001' when both named specs have it, and the fix spells the trailer for each spec", () => {
+    const root = twoSpecs();
+    commit(root, BOTH_FILES, "feat: both\n\nSpec: 123\nSpec: 124\nTask: T-001");
+    const r = cli(root, ["gate", "--base", "main"]);
+    // Failing is not new; naming each qualified trailer in the fix is.
+    expect([r.code, r.stderr.split("\n").filter((l) => l.includes("Write it as"))]).toEqual([
+      1,
+      ["    fix: Write it as Task: 123/T-001 or Task: 124/T-001, the spec whose task it is."],
+    ]);
+  });
+
+  // @ac 092/AC-009
+  it("fails doctor and names the rule when the build skill's commit rule writes 'Task: T-xxx' without the spec number", () => {
+    const skill = read(REPO, ".claude/skills/build-task/SKILL.md").replaceAll("Task: NNN/T-xxx", "Task: T-xxx");
+    const root = makeRepo({ ".claude/skills/build-task/SKILL.md": skill });
+    const r = cli(root, ["doctor", "--skip-tests"]);
+    expect([r.code, r.out.split("\n").filter((l) => /^ {2}(ok |x \[)qualified-trailer\b/.test(l))]).toEqual([
+      1,
+      [
+        "  x [qualified-trailer] .claude/skills/build-task/SKILL.md writes the task trailer without its spec number ('Task: T-xxx'); write it as --trailer \"Task: NNN/T-xxx\"",
+      ],
     ]);
   });
 });

@@ -145,7 +145,7 @@ export function evaluateGate(root, opts) {
     fail(
       "trailers",
       "no 'Spec:' trailer on any commit in this PR",
-      "Build from a work order: run /build-task (it adds 'Spec: NNN' and 'Task: T-xxx' trailers), or add them: git commit --amend --trailer 'Spec: NNN' --trailer 'Task: T-001'. No spec yet? Shape one with /shape-spec.",
+      "Build from a work order: run /build-task (it adds 'Spec: NNN' and 'Task: NNN/T-xxx' trailers), or add them: git commit --amend --trailer 'Spec: NNN' --trailer 'Task: NNN/T-001'. No spec yet? Shape one with /shape-spec.",
       notTrivial,
     );
     return result("full");
@@ -154,7 +154,7 @@ export function evaluateGate(root, opts) {
     fail(
       "trailers",
       "no 'Task:' trailer on any commit in this PR",
-      "Add the task: git commit --amend --trailer 'Task: T-001' (one per task built).",
+      "Add the task with its spec: git commit --amend --trailer 'Task: NNN/T-001' (one per task built).",
       notTrivial,
     );
 
@@ -264,14 +264,20 @@ export function evaluateGate(root, opts) {
         fail(
           "task-exists",
           `Task: ${ref} is not a task of spec ${[...specs.keys()].join(", ")}`,
-          "Use a task id from the work order (Task: T-001, or Task: NNN/T-001 when several specs are named).",
+          "Use a task id from the work order, with its spec: Task: NNN/T-001.",
         );
     } else if (found.length > 1) {
-      fail("task-exists", `Task: ${ref} is ambiguous (several named specs have it)`, "Write it as Task: NNN/T-001.");
+      fail(
+        "task-exists",
+        `Task: ${ref} is ambiguous (several named specs have it)`,
+        `Write it as ${found.map(({ spec }) => `Task: ${spec.id}/${m[2]}`).join(" or ")}, the spec whose task it is.`,
+      );
     } else tasks.push(found[0]);
   }
 
-  // Coverage: every changed governed file matches a glob of a named task.
+  // Coverage: every changed governed file matches a glob of a named task. A task is its own spec's (a qualified
+  // `Task: NNN/T-xxx` resolved above), so it covers only what that spec's task names.
+  const covers = (task, f) => matchAny(task.files, f.path) || (f.oldPath && matchAny(task.files, f.oldPath));
   const bootstrap = readAtRef(root, mb, "factory/gate.mjs") === null;
   const uncovered = [];
   let exempt = 0;
@@ -280,9 +286,14 @@ export function evaluateGate(root, opts) {
       exempt++;
       continue;
     }
-    if (!tasks.some(({ task }) => matchAny(task.files, f.path) || (f.oldPath && matchAny(task.files, f.oldPath))))
-      uncovered.push(f.path);
+    if (!tasks.some(({ task }) => covers(task, f))) uncovered.push(f.path);
   }
+  if (tasks.length)
+    notices.push(
+      `named tasks: ${tasks
+        .map(({ spec, task }) => `${spec.id}/${task.id} covers ${governed.filter((f) => covers(task, f)).length} changed file(s)`)
+        .join("; ")}`,
+    );
   if (exempt)
     notices.push(
       `bootstrap: the base has no factory/gate.mjs, so this PR introduces the factory; ${exempt} non-product file(s) are exempt from task coverage this once`,

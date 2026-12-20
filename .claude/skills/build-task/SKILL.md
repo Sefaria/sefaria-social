@@ -12,7 +12,9 @@ argument-hint: "NNN/T-xxx"
    edits outside the active task's file globs; do not work around it (no shell redirects into product files).
 2. Test first. Write the AC's test, tag it `// @ac NNN/AC-xxx` (and `// @feature AREA-NNN <name exactly as in the atlas>`),
    run it, and see it fail on an assertion. Then write the code.
-3. Every commit carries trailers: `git commit -m "<type>(<scope>): <summary>" --trailer "Spec: NNN" --trailer "Task: T-xxx"`.
+3. Every commit carries trailers, the task with its spec number, so a pull request that names several specs is judged task
+   by task: `git commit -m "<type>(<scope>): <summary>" --trailer "Spec: NNN" --trailer "Task: NNN/T-xxx"` (for 012/T-003:
+   `--trailer "Spec: 012" --trailer "Task: 012/T-003"`).
 4. If the task completes a feature: set its atlas entry to `built`, list the tagged test files in `tests`, and add a line to
    `docs/features/CHANGELOG.md`, in the same PR.
 5. Finish with the `verify` skill. No PR on FAIL. Never flip a work-order AC to `passes: true` without CI evidence.

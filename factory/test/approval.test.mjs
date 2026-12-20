@@ -555,6 +555,26 @@ describe("approval-github: reading", () => {
     expect(await candidatePulls(gh, root, { pr: "7", base: "main" })).toEqual([7, 3]);
     expect(calls.map((c) => c.key)).toEqual([`GET /commits/${specCommit}/pulls`]);
   });
+
+  // @ac 092/AC-008
+  it("keeps every pull request of three named specs, each with four, taking the specs in turn", async () => {
+    const root = makeRepo(OWNERS);
+    const routes = {};
+    for (const [id, first] of [
+      ["900", 11],
+      ["901", 21],
+      ["902", 31],
+    ]) {
+      const sha = commit(root, specFiles(id, { slug: `fixture-${id}` }), `spec ${id}`);
+      routes[`GET /commits/${sha}/pulls`] = [0, 1, 2, 3].map((k) => ({ number: first + k }));
+    }
+    commit(root, { "app/src/existing.ts": "export const v = 2;\n" }, "feat: build\n\nSpec: 900, 901, 902\nTask: 900/T-001");
+    const { gh } = fakeGitHub(routes);
+    // On the base the limit of 10 cut spec 902's pull requests after the first; each spec's first now comes early.
+    expect(await candidatePulls(gh, root, { pr: "7", base: "main" })).toEqual([
+      7, 11, 21, 31, 12, 22, 32, 13, 23, 33, 14, 24, 34,
+    ]);
+  });
 });
 
 describe("approval-github: events", () => {
