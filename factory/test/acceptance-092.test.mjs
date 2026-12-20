@@ -3,6 +3,107 @@
 import { describe, expect, it } from "vitest";
 import { REPO, cli, commit, git, makeRepo, read, specFiles, write } from "./helpers.mjs";
 
+const PAGE_URL = "https://claude.ai/artifact/fixture-result-page";
+/**
+ * Spec 123 on its build branch b/123-fixture-notify, with its result page's address in page.json, and `dev` as origin has
+ * it. `landed`: origin's dev holds the build branch's tip. `stop`: a stop recorded in the spec's folder.
+ */
+function notifyBuild({ landed = false, stop = null } = {}) {
+  const dir = "specs/123-fixture-notify";
+  const root = makeRepo({
+    ...specFiles("123", { slug: "fixture-notify", title: "Notify fixture" }),
+    [`${dir}/page.json`]: { url: PAGE_URL, slug: "fixture-result-page" },
+  });
+  git(root, "update-ref", "refs/remotes/origin/dev", "main");
+  git(root, "checkout", "-q", "-b", "b/123-fixture-notify");
+  commit(root, { "app/src/hello.ts": "export const hello = 1;\n" }, "build T-001\n\nSpec: 123\nTask: 123/T-001");
+  if (landed) git(root, "update-ref", "refs/remotes/origin/dev", "HEAD");
+  if (stop) write(root, { [`${dir}/stop.json`]: stop });
+  const r = cli(root, ["report", "123", "--notify"]);
+  return { code: r.code, lines: r.stdout.split("\n").filter(Boolean), stderr: r.stderr };
+}
+
+describe("spec 092: the message to the owner when a build lands or stops", () => {
+  // @ac 092/AC-006
+  it("prints three plain lines for a landed build: the spec, 'landed on dev' and the result page's address", () => {
+    expect(notifyBuild({ landed: true })).toEqual({
+      code: 0,
+      lines: ["spec 123: Notify fixture", "landed on dev", `result page: ${PAGE_URL}`],
+      stderr: "",
+    });
+  });
+
+  // @ac 092/AC-006
+  it("prints three plain lines for a stopped build: the spec, the stop with its reason and task, and the address", () => {
+    const stop = { spec: "123", reason: "ci-red", task: "T-001", detail: "red twice", at: "2026-01-04T10:00:00.000Z" };
+    expect(notifyBuild({ stop })).toEqual({
+      code: 0,
+      lines: ["spec 123: Notify fixture", "stopped: ci-red at T-001", `result page: ${PAGE_URL}`],
+      stderr: "",
+    });
+  });
+});
+
+/**
+ * A repository whose origin/main is at the base and whose origin/dev holds the commits `onDev` (each a message with
+ * trailers), with CI's `result` on dev's head as `result`. `mainAhead`: main gets a commit dev does not contain.
+ */
+function promotionOf({ onDev, result = "success", mainAhead = false }) {
+  const root = makeRepo();
+  git(root, "checkout", "-q", "-b", "dev", "main");
+  onDev.forEach((message, k) => commit(root, { [`app/src/dev${k}.ts`]: `export const dev${k} = ${k};\n` }, message));
+  if (mainAhead) {
+    git(root, "checkout", "-q", "main");
+    commit(root, { "app/src/hotfix.ts": "export const hotfix = 1;\n" }, "fix: on main only");
+  }
+  git(root, "update-ref", "refs/remotes/origin/main", "main");
+  git(root, "update-ref", "refs/remotes/origin/dev", "dev");
+  const head = git(root, "rev-parse", "dev").trim();
+  const main = git(root, "rev-parse", "main").trim();
+  write(root, { ".factory/facts.json": { branch: "dev", head_sha: head, result } });
+  const r = cli(root, ["promotion", "--facts", ".factory/facts.json"]);
+  return { code: r.code, lines: r.out.split("\n").filter(Boolean), head, main };
+}
+
+describe("spec 092: factory promotion says what dev would carry to main", () => {
+  // @ac 092/AC-007
+  // @feature OPS-104 A person promotes dev to main, and a pull request may carry several specs
+  it("prints specs 123 and 124 with their tasks and exits zero when result passed and dev contains main", () => {
+    const r = promotionOf({
+      onDev: ["build 123 T-001\n\nSpec: 123\nTask: 123/T-001", "build 124 T-001\n\nSpec: 124\nTask: T-001"],
+    });
+    expect([r.code, r.lines.filter((l) => l.startsWith("promotion") || l.startsWith("  spec "))]).toEqual([
+      0,
+      ["promotion: ready (dev to main)", "  spec 123: T-001", "  spec 124: T-001"],
+    ]);
+  });
+
+  // @ac 092/AC-007
+  // @feature OPS-104 A person promotes dev to main, and a pull request may carry several specs
+  it("says main has a commit dev does not contain, with what to do, and exits non-zero", () => {
+    const r = promotionOf({ onDev: ["build 123 T-001\n\nSpec: 123\nTask: 123/T-001"], mainAhead: true });
+    expect([r.code, r.lines[0], r.lines.filter((l) => l.startsWith("  x "))]).toEqual([
+      1,
+      "promotion: not ready (dev to main)",
+      [
+        `  x dev does not contain main's head ${r.main.slice(0, 7)}: merge main into dev (the build skill does it at the start of the next build), then run promotion again`,
+      ],
+    ]);
+  });
+
+  // @ac 092/AC-007
+  // @feature OPS-104 A person promotes dev to main, and a pull request may carry several specs
+  it("says result did not pass on dev's head and exits non-zero", () => {
+    const r = promotionOf({ onDev: ["build 123 T-001\n\nSpec: 123\nTask: 123/T-001"], result: "failure" });
+    expect([r.code, r.lines.filter((l) => l.startsWith("  x "))]).toEqual([
+      1,
+      [
+        `  x result did not pass on dev's head ${r.head.slice(0, 7)} ('failure'): fix dev until CI's result passes on its head, then run promotion again`,
+      ],
+    ]);
+  });
+});
+
 /** Specs 123 and 124, approved and compiled on the pull request's branch, each with a T-001 that owns one file. */
 function twoSpecs() {
   const root = makeRepo();
@@ -21,6 +122,7 @@ const BOTH_FILES = { "app/src/a.ts": "export const a = 1;\n", "app/src/b.ts": "e
 
 describe("spec 092: a task trailer names its spec", () => {
   // @ac 092/AC-008
+  // @feature OPS-104 A person promotes dev to main, and a pull request may carry several specs
   it("passes a pull request naming 123/T-001 and 124/T-001, and says which task covers how many changed files", () => {
     const root = twoSpecs();
     commit(root, BOTH_FILES, "feat: both\n\nSpec: 123\nSpec: 124\nTask: 123/T-001\nTask: 124/T-001");
@@ -33,6 +135,7 @@ describe("spec 092: a task trailer names its spec", () => {
   });
 
   // @ac 092/AC-008
+  // @feature OPS-104 A person promotes dev to main, and a pull request may carry several specs
   it("fails 'Task: T-001' when both named specs have it, and the fix spells the trailer for each spec", () => {
     const root = twoSpecs();
     commit(root, BOTH_FILES, "feat: both\n\nSpec: 123\nSpec: 124\nTask: T-001");
@@ -45,6 +148,7 @@ describe("spec 092: a task trailer names its spec", () => {
   });
 
   // @ac 092/AC-009
+  // @feature OPS-104 A person promotes dev to main, and a pull request may carry several specs
   it("fails doctor and names the rule when the build skill's commit rule writes 'Task: T-xxx' without the spec number", () => {
     const skill = read(REPO, ".claude/skills/build-task/SKILL.md").replaceAll("Task: NNN/T-xxx", "Task: T-xxx");
     const root = makeRepo({ ".claude/skills/build-task/SKILL.md": skill });

@@ -15,10 +15,15 @@ import {
   landing,
   mergedTasks,
   nextTasks,
+  notifyLines,
+  oneLine,
+  pageAddress,
   protectionOf,
   pullFacts,
   readStop,
+  resultOf,
   runLandable,
+  runReport,
   runStop,
   specPulls,
 } from "../build.mjs";
@@ -42,6 +47,7 @@ describe("build: rules and names", () => {
       "landable",
       "lands-when-finished",
       "main-needs-pull-request",
+      "promotion-ready",
     ]);
     expect(STOP_REASONS).toBe(PRESENT_STOP_REASONS);
   });
@@ -1009,5 +1015,113 @@ describe("build: report", () => {
   it("refuses a --pull-url that is not a GitHub pull request as a usage error", () => {
     const r = cli(approvedRepo({}), ["report", "900", "--pull-url", "https://example.com/x"]);
     expect([r.code, r.out.includes("--pull-url must be a GitHub pull request URL")]).toEqual([2, true]);
+  });
+});
+
+describe("build: report --notify, the owner's message (spec 092)", () => {
+  const NDIR = "specs/123-notify";
+  const URL_OK = "https://claude.ai/artifact/fixture";
+  /** Spec 123 with `page` as page.json (null: none), on the branch "pr" (no build branch unless `build`). */
+  function notifyRepo({ page = { url: URL_OK }, title = "Notify fixture", build = false, devAt = null } = {}) {
+    const root = makeRepo({
+      ...specFiles("123", { slug: "notify", title }),
+      ...(page === null ? {} : { [`${NDIR}/page.json`]: page }),
+    });
+    if (build) {
+      git(root, "checkout", "-q", "-b", "b/123-notify");
+      commit(root, { "app/src/hello.ts": "export const x = 1;\n" }, "build\n\nSpec: 123\nTask: 123/T-001");
+    }
+    if (devAt) git(root, "update-ref", "refs/remotes/origin/dev", devAt);
+    return root;
+  }
+
+  it("makes any text one plain line", () => {
+    expect([oneLine("a\nb\r\n\tc\u2028d\u0007"), oneLine("  x  ")]).toEqual(["a b c d", "x"]);
+  });
+
+  it("reads the page's address only when page.json is an object with an https url", () => {
+    const answers = [
+      { url: URL_OK },
+      { url: "http://claude.ai/artifact/x" },
+      { url: "https://claude.ai/a b" },
+      { url: 7 },
+      ["https://claude.ai/x"],
+      "{ nope",
+      null,
+    ].map((page) => pageAddress(notifyRepo({ page }), NDIR));
+    expect(answers).toEqual([
+      { url: URL_OK },
+      { missing: `${NDIR}/page.json has no https address in url` },
+      { missing: `${NDIR}/page.json has no https address in url` },
+      { missing: `${NDIR}/page.json has no url` },
+      { missing: `${NDIR}/page.json has no url` },
+      { missing: `${NDIR}/page.json is not valid JSON` },
+      { missing: `${NDIR}/page.json is missing` },
+    ]);
+  });
+
+  it("says there is no result page, and prints a title with a newline as one line", () => {
+    const root = notifyRepo({ page: null, title: '"Two\\nlines"' });
+    expect(notifyLines(root, "123")).toEqual([
+      "spec 123: Two lines",
+      "not landed: there is no build branch b/123-notify yet",
+      `no result page: ${NDIR}/page.json is missing`,
+    ]);
+  });
+
+  it("says where a build stands that has not landed: origin's dev missing, or the tip not on it", () => {
+    const noDev = notifyRepo({ build: true });
+    const behind = notifyRepo({ build: true, devAt: "main" });
+    const tip = git(behind, "rev-parse", "HEAD").trim().slice(0, 7);
+    expect([notifyLines(noDev, "123")[1], notifyLines(behind, "123")[1]]).toEqual([
+      "not landed: origin/dev is not in this repository (git fetch origin)",
+      `not landed: b/123-notify (${tip}) is not on origin/dev yet`,
+    ]);
+  });
+
+  it("says a stop before a landing, and a malformed stop as a stop", () => {
+    const stopped = notifyRepo({ build: true, devAt: "HEAD" });
+    write(stopped, {
+      [`${NDIR}/stop.json`]: { spec: "123", reason: "review-limit", task: "T-001", detail: "x", at: "2026-01-01T00:00:00.000Z" },
+    });
+    const malformed = notifyRepo({ build: true, devAt: "HEAD" });
+    write(malformed, { [`${NDIR}/stop.json`]: "{" });
+    expect([notifyLines(stopped, "123")[1], notifyLines(malformed, "123")[1]]).toEqual([
+      "stopped: review-limit at T-001",
+      `stopped: ${NDIR}/stop.json is malformed`,
+    ]);
+  });
+
+  it("prints the lines and exits 0, refusing --notify with another option as usage", async () => {
+    const root = notifyRepo({ build: true, devAt: "HEAD" });
+    const log = [];
+    const err = [];
+    const out = { log: (x) => log.push(x), err: (x) => err.push(x) };
+    const ok = await runReport(root, ["123", "--notify"], out);
+    const bad = await runReport(root, ["123", "--notify", "--json"], out);
+    expect([ok, log, bad, err[0].split("\n")[0]]).toEqual([
+      0,
+      [["spec 123: Notify fixture", "landed on dev", `result page: ${URL_OK}`].join("\n")],
+      2,
+      "report: --notify takes no other option (got --json)",
+    ]);
+  });
+});
+
+describe("build: resultOf reads CI's result on one commit through gh (spec 092)", () => {
+  const sha = "c".repeat(40);
+  const runsPath = `/commits/${sha}/check-runs?check_name=result&per_page=100`;
+  const cr = (status, conclusion, slug = "github-actions") => ({ id: 1, name: "result", status, conclusion, app: { slug } });
+
+  it("answers success, a failure's conclusion, null while running, and null for another app's run", async () => {
+    const answers = [];
+    for (const runs of [
+      [cr("completed", "success")],
+      [cr("completed", "success"), cr("completed", "timed_out")],
+      [cr("in_progress", null)],
+      [cr("completed", "success", "other-app")],
+    ])
+      answers.push(await resultOf(ghClient({ run: fakeGh({ [runsPath]: { check_runs: runs } }).run }), sha));
+    expect(answers).toEqual(["success", "timed_out", null, null]);
   });
 });
