@@ -136,9 +136,9 @@ const connectedWith = (engine: FakeEngine) => {
 /** The notice about what happened to a device, and the live region it is in. */
 const notice = () => [$("[data-device-notice]")?.getAttribute("role"), $("[data-device-notice]")?.textContent];
 /** Play the browser: this device disappears from its list (unplugged), and the call hears that the devices changed. */
-const unplug = async (engine: FakeEngine, deviceId: string) => {
+const unplug = async (engine: FakeEngine, deviceId: string, opts: { switchedFirst?: boolean } = {}) => {
   expect(typeof engine.unplug, "the fake engine plays unplugging").toBe("function");
-  await act(async () => engine.unplug(deviceId));
+  await act(async () => engine.unplug(deviceId, opts));
 };
 /** Play the browser: the next switch of this kind is refused, as blocked by the browser or as a busy device. */
 const refuseNextSwitch = (engine: FakeEngine, kind: "audioinput" | "videoinput", how: "blocked" | "busy") => {
@@ -192,6 +192,57 @@ describe("when a device goes away or the browser refuses it (spec 075)", () => {
     await joinFromPreJoin();
     await unplug(t.engine, "cam-2");
     await vi.waitFor(() => expect(notice()).toEqual(["status", "המצלמה נותקה. משתמשים במצלמת ברירת המחדל."]));
+  });
+
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
+  // @ac 075/AC-004
+  it("says so when the microphone in use is unplugged after LiveKit has already moved to another one", async () => {
+    // LiveKit lists again and switches away from a device that is gone before it says the devices changed.
+    const t = await mounted({ engine: createFakeEngine({ canChooseSpeaker: true, activeFirst: true }) });
+    await openPreJoin();
+    await joinFromPreJoin();
+    await press('[data-action="devices"]');
+    expect(selected("audioinput")).toBe("mic-1");
+    await unplug(t.engine, "mic-1", { switchedFirst: true });
+    await vi.waitFor(() =>
+      expect(notice()).toEqual(["status", "Your microphone was disconnected. Using the default microphone."]),
+    );
+    expect([options("audioinput"), selected("audioinput")]).toEqual([["Headset"], "mic-2"]);
+  });
+
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
+  // @ac 075/AC-004
+  it("says no other microphone could be used when the last one is unplugged, and reports only that", async () => {
+    const t = await mounted();
+    await openPreJoin();
+    await pickInPreJoin("audio", "mic-2");
+    await joinFromPreJoin();
+    await unplug(t.engine, "mic-1");
+    await unplug(t.engine, "mic-2");
+    await vi.waitFor(() =>
+      expect(notice()).toEqual(["status", "Your microphone was disconnected, and no other microphone could be used."]),
+    );
+    expect([t.engine.last().switches, t.calls.view().kind]).toEqual([[], "in-call"]);
+    expect(t.fake.calls.report.filter((r) => r.name === "av.error")).toEqual([
+      { kind: "error", name: "av.error", data: { kind: "device_audioinput_lost" } },
+    ]);
+  });
+
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
+  // @ac 075/AC-004
+  it("says no other camera could be used when switching to the default fails after an unplug", async () => {
+    const t = await mounted();
+    await openPreJoin();
+    await pickInPreJoin("video", "cam-2");
+    await joinFromPreJoin();
+    refuseNextSwitch(t.engine, "videoinput", "busy");
+    await unplug(t.engine, "cam-2");
+    await vi.waitFor(() =>
+      expect(notice()).toEqual(["status", "Your camera was disconnected, and no other camera could be used."]),
+    );
+    expect(t.fake.calls.report.filter((r) => r.name === "av.error")).toEqual([
+      { kind: "error", name: "av.error", data: { kind: "device_videoinput_lost" } },
+    ]);
   });
 
   // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice

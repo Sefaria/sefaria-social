@@ -12,6 +12,8 @@ controller's `switchDevice`, which calls LiveKit's `switchActiveDevice(kind, id,
 reconnect; a switch that fails keeps the device in use. A broadcast's view-only viewer gets the speaker only, listed when the
 panel opens. When the browser's devices change (`onDevicesChanged`, LiveKit's `MediaDevicesChanged`) the controller lists them
 again; a device in use that is gone gives way to the browser's default of its kind (or the first listed), not remembered, so the
-one picked is still tried next time. What happened to a device is the controller's `deviceNotice()` (`unplugged`, `denied`:
-the browser blocks it, `unavailable`: busy or gone), shown by `DeviceMenu.tsx` in a live region above the controls. A failed
-switch is reported as `{ kind: "device_<kind>_<reason>" }` only: no device name or id, in reports or logs.
+one picked is still tried next time. "In use" is the device the controller knew before the change, since LiveKit may already
+have moved off one that went away when it emits the event. What happened to a device is the controller's `deviceNotice()`
+(`unplugged`; `lost`: no other device of the kind could be used; `denied`: the browser blocks it; `unavailable`: busy or gone),
+shown by `DeviceMenu.tsx` in a live region above the controls. A failed switch is reported as `{ kind: "device_<kind>_<reason>" }`
+only: no device name or id, in reports or logs.

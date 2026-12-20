@@ -239,6 +239,11 @@ const STRINGS = {
         videoinput: "Your camera was disconnected. Using the default camera.",
         audiooutput: "Your speaker was disconnected. Using the default speaker.",
       },
+      lost: {
+        audioinput: "Your microphone was disconnected, and no other microphone could be used.",
+        videoinput: "Your camera was disconnected, and no other camera could be used.",
+        audiooutput: "Your speaker was disconnected, and no other speaker could be used.",
+      },
       denied: {
         audioinput:
           "Your browser is blocking the microphone. To allow it, open the site settings (the icon beside the address), allow the microphone, then choose it again.",
@@ -685,6 +690,11 @@ const STRINGS = {
         audioinput: "המיקרופון נותק. משתמשים במיקרופון ברירת המחדל.",
         videoinput: "המצלמה נותקה. משתמשים במצלמת ברירת המחדל.",
         audiooutput: "הרמקול נותק. משתמשים ברמקול ברירת המחדל.",
+      },
+      lost: {
+        audioinput: "המיקרופון נותק, ולא ניתן היה להשתמש במיקרופון אחר.",
+        videoinput: "המצלמה נותקה, ולא ניתן היה להשתמש במצלמה אחרת.",
+        audiooutput: "הרמקול נותק, ולא ניתן היה להשתמש ברמקול אחר.",
       },
       denied: {
         audioinput:

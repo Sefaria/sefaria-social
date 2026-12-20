@@ -40,12 +40,12 @@ function rememberedIn(list: DeviceList | null) {
 
 /**
  * Spec 075: what last happened to a device, for the viewer. `unplugged`: the one in use went away and the default took over
- * (AC-004); `denied`: the browser blocks that kind of device; `unavailable`: the device picked could not be opened, busy or
+ * (AC-004); `lost`: it went away and no other device of its kind could be used; `denied`: the browser blocks that kind of device; `unavailable`: the device picked could not be opened, busy or
  * gone (AC-005). In both failures the device in use stays.
  */
 export interface DeviceNotice {
   kind: DeviceKind;
-  reason: "unplugged" | "denied" | "unavailable";
+  reason: "unplugged" | "lost" | "denied" | "unavailable";
 }
 
 /** How long a lost call keeps trying before it ends with Rejoin (AC-011). */
@@ -229,7 +229,9 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   }
 
   function watch(m: CallMedia, roomId: string) {
+    seen = {};
     const count = () => {
+      learnDevices();
       peak = Math.max(peak, m.participants().length);
       const self = m.participants().find((p) => p.local);
       if (
@@ -306,6 +308,17 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   let speaker: string | null = null;
   const switching = new Map<DeviceKind, Promise<void>>(); // the latest switch of each kind, settled or not
   let deviceNotice: DeviceNotice | null = null;
+  // Spec 075 AC-004: the device of each kind this call is known to use, learned from the call and set by the switches made
+  // here, never by LiveKit moving on its own, so an unplug is noticed even after LiveKit has already moved off the device.
+  let seen: Partial<Record<DeviceKind, string>> = {};
+
+  /** Learn the device of each kind not yet known (a call joined on the defaults reports its devices once they open). */
+  function learnDevices() {
+    for (const kind of ["audioinput", "videoinput", "audiooutput"] as const) {
+      const active = seen[kind] === undefined ? controller.activeDevice(kind) : null;
+      if (active !== null) seen[kind] = active;
+    }
+  }
 
   /** One switch of a kind at a time, through any going back after a failure, so the last one asked for is the one in use. */
   function enqueue(kind: DeviceKind, work: () => Promise<void>): Promise<void> {
@@ -343,6 +356,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
     }
     if (media !== m) return; // the call ended or reconnected meanwhile
     using(kind, deviceId);
+    seen[kind] = deviceId;
     rememberDevice(kind, deviceId);
     if (deviceNotice?.kind === kind) deviceNotice = null;
     emit();
@@ -369,22 +383,36 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       ["audiooutput", list.audioOutputs],
     ];
     for (const [kind, devices] of lists) {
-      const inUse = controller.activeDevice(kind);
-      if (!devices || inUse === null || inUse === "default" || devices.some((d) => d.deviceId === inUse)) continue;
+      // The device known to be in use before the change: LiveKit may already have moved off one that went away
+      // (`selectDefaultDevices` runs before it emits `MediaDevicesChanged`), so what it reports now is not enough.
+      const inUse = seen[kind] ?? controller.activeDevice(kind);
+      if (!devices || inUse == null || inUse === "default" || devices.some((d) => d.deviceId === inUse)) continue;
       const fallback = devices.find((d) => d.deviceId === "default")?.deviceId ?? devices[0]?.deviceId ?? null;
       void enqueue(kind, () => fallBack(m, kind, inUse, fallback));
     }
     emit();
   }
 
-  /** The device in use went away: use the default (not remembered: the one picked is still the one for next time). */
+  /**
+   * The device in use went away: use the default (not remembered: the one picked is still the one for next time). Only a
+   * switch that worked is announced as "using the default"; with nothing left to use, or a default that cannot be opened,
+   * the notice says so and the report names the kind of device only.
+   */
   async function fallBack(m: CallMedia, kind: DeviceKind, gone: string, fallback: string | null) {
     // A switch that ran meanwhile already moved off the device that went away.
-    if (media !== m || controller.activeDevice(kind) !== gone) return;
-    if (fallback !== null) await m.switchDevice?.(kind, fallback).catch(() => undefined);
+    if (media !== m || seen[kind] !== gone) return;
+    let switched = false;
+    if (fallback !== null && m.switchDevice)
+      switched = await m.switchDevice(kind, fallback).then(
+        () => true,
+        () => false,
+      );
     if (media !== m) return;
     using(kind, null);
-    deviceNotice = { kind, reason: "unplugged" };
+    if (switched && fallback !== null) seen[kind] = fallback;
+    else delete seen[kind];
+    deviceNotice = { kind, reason: switched ? "unplugged" : "lost" };
+    if (!switched) report("av.error", { kind: `device_${kind}_lost` }); // AC-008: the kind only
     emit();
   }
 
