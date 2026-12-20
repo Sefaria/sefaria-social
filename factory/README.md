@@ -51,10 +51,19 @@ Spec 091. `npm run factory -- present NNN [--out <file>]` renders one self-conta
   `esc()`; the figures file is the only thing inserted as it is, after its check.
 - Refused (exit 1, nothing written, the missing thing named): no `plan.md`; no `tasks.yaml` or no task in it; a `spec.md`
   or `tasks.yaml` that fails its schema; no `## Risks` table; a task that names a criterion the spec does not have; a
-  criterion that no task names; a figures file with `<script`, an `on…=` attribute, `<iframe`, `<object`, `<embed`,
-  `<link`, `<meta`, `<base`, `@import`, `image-set(`, `javascript:`, an animated `href`, a backslash or a character reference other
-  than `&amp;` `&lt;` `&gt;` `&quot;` `&apos;` `&nbsp;` (either can spell new text past the check), or any `href`, `src`,
-  `xlink:href`, `srcset` candidate or `url(…)` that is not a `#fragment`.
+  criterion that no task names; a task that depends on a task `tasks.yaml` does not have; a figures file that the
+  allowlist below does not accept.
+- The figures check is a small tokenizer and an allowlist, not a list of bad patterns. It reads the file as text, tags and
+  quoted attributes, in order, and refuses, naming the element or attribute:
+  - any element but `svg g defs marker path rect circle ellipse line polyline polygon text tspan title desc figure
+figcaption div p span code b i em strong br` (so `script`, `style`, `iframe`, `object`, `embed`, `link`, `img`,
+    `image`, `use`, `foreignObject`, `a`, `animate`, `set`, … are refused by name);
+  - any attribute but the presentation and geometry ones listed in `present.mjs` (no `style`, no `href`, `src` or
+    `srcset`, nothing starting with `on`); `xmlns` other than `http://www.w3.org/2000/svg`; a value with `url(` that is not
+    exactly `url(#id)`; a value with a backslash or a character reference other than `&amp;` `&lt;` `&gt;` `&quot;`
+    `&apos;`;
+  - anything it cannot read for certain: an unquoted or malformed attribute, a `<` that starts no tag, a comment, CDATA,
+    a doctype or a processing instruction.
 - Guards: `present/page-complete` and `present/figures-safe` (`test/present.test.mjs`).
 - The band under the header (`<!-- band -->`) is empty for now; the approval band and the result band come next.
 

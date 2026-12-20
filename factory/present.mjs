@@ -33,48 +33,90 @@ export function markdownTable(text) {
   return { header: cells(block[0]), rows: block.slice(2).map(cells) };
 }
 
-const URL_ATTR =
-  /(?:^|[\s"'/])(xlink:href|href|src|srcset|action|formaction|poster|background|data)\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/gi;
-const CSS_URL = /url\(\s*("([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi;
-const REFUSED = [
-  [/<script/i, "<script"],
-  [/\bon[a-z]+\s*=/i, "an on…= event attribute"],
-  [/<iframe/i, "<iframe"],
-  [/<object/i, "<object"],
-  [/<embed/i, "<embed"],
-  [/<link/i, "<link"],
-  [/<meta/i, "<meta"],
-  [/<base/i, "<base"],
-  [/@import/i, "@import"],
-  [/image-set\(/i, "image-set( (its candidates are URLs)"],
-  [/javascript:/i, "javascript:"],
-  [/attributeName\s*=\s*["']?\s*(xlink:)?href/i, "an element that animates an href"],
-  [/\\/, "a backslash (a CSS escape can spell url( or @import)"],
+/** Elements a figure may use: inline SVG shapes and text, and a few HTML elements to frame them. Nothing else. */
+const ELEMENTS = new Set(
+  "svg g defs marker path rect circle ellipse line polyline polygon text tspan title desc figure figcaption div p span code b i em strong br".split(
+    " ",
+  ),
+);
+/** Attributes a figure may use: presentation and geometry only. No style, no URL attribute, no event handler. */
+const ATTRIBUTES = new Map(
   [
-    /&(?!(?:amp|lt|gt|quot|apos|nbsp);)/i,
-    "a character reference other than &amp; &lt; &gt; &quot; &apos; &nbsp; (a reference can spell a URL or a script)",
-  ],
-];
+    "class id role aria-label aria-hidden viewBox xmlns width height x y x1 y1 x2 y2 cx cy r rx ry d points dx dy",
+    "transform fill stroke stroke-width stroke-dasharray stroke-linecap stroke-linejoin opacity fill-opacity",
+    "stroke-opacity font-size font-weight font-family text-anchor dominant-baseline marker-start marker-mid marker-end",
+    "markerWidth markerHeight refX refY orient markerUnits preserveAspectRatio",
+  ]
+    .join(" ")
+    .split(" ")
+    .map((a) => [a.toLowerCase(), a]),
+);
+const SVG_NS = "http://www.w3.org/2000/svg";
+const NAME = /[A-Za-z][A-Za-z0-9-]*/y;
+const ATTR = /([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
+const SPACE = /\s*/y;
+
+/** Match `re` (sticky) at `i` in `s`: the match, or null. */
+const at = (re, s, i) => {
+  re.lastIndex = i;
+  return re.exec(s);
+};
+
+/** The problems with one attribute value, beyond its name: a namespace, a url( that is not url(#id), decoding tricks. */
+function valueProblems(attr, value, where) {
+  const problems = [];
+  if (attr === "xmlns" && value !== SVG_NS) problems.push(`attribute "xmlns" on ${where} must be ${SVG_NS}`);
+  if (/url\(/i.test(value) && !/^url\(#[A-Za-z_][\w.-]*\)$/.test(value.trim()))
+    problems.push(`attribute "${attr}" on ${where} holds a url( that is not exactly url(#id)`);
+  if (value.includes("\\")) problems.push(`attribute "${attr}" on ${where} holds a backslash`);
+  if (/&(?!(?:amp|lt|gt|quot|apos);)/i.test(value))
+    problems.push(`attribute "${attr}" on ${where} holds a character reference that could spell new text`);
+  return problems;
+}
 
 /**
- * What makes a figures file unsafe to insert as it is: scripts, event attributes, embedding, and any URL but a #fragment.
- * The checks read the raw text, so anything that decodes into new text (CSS escapes, character references other than the
- * five markup ones and &nbsp;) is refused outright: what is checked is what the browser parses.
+ * What makes a figures file unsafe to insert as it is. A small tokenizer reads it as text, tags and their quoted
+ * attributes, in order, and allows only the elements and attributes above. Anything it cannot read for certain (a
+ * comment, CDATA, a doctype, a processing instruction, an unquoted or malformed attribute, a `<` that starts no tag) is
+ * refused, and reading stops there, so what is checked is what a browser parses.
  */
 export function figureProblems(html) {
-  const problems = REFUSED.filter(([re]) => re.test(html)).map(([, what]) => `holds ${what}`);
-  for (const m of html.matchAll(URL_ATTR)) {
-    const value = (m[3] ?? m[4] ?? m[5] ?? "").trim();
-    if (!value.startsWith("#")) problems.push(`holds ${m[1].toLowerCase()} "${value}", which is not a #fragment`);
-    if (m[1].toLowerCase() !== "srcset") continue;
-    // Each srcset candidate is a URL and an optional descriptor, separated by commas: every URL must be a #fragment.
-    for (const candidate of value.split(",").map((c) => c.trim().split(/\s+/)[0]))
-      if (candidate && !candidate.startsWith("#"))
-        problems.push(`holds srcset candidate "${candidate}", which is not a #fragment`);
-  }
-  for (const m of html.matchAll(CSS_URL)) {
-    const value = (m[2] ?? m[3] ?? m[4] ?? "").trim();
-    if (!value.startsWith("#")) problems.push(`holds url("${value}"), which is not a #fragment`);
+  const s = String(html);
+  const problems = [];
+  let i = 0;
+  while ((i = s.indexOf("<", i)) >= 0) {
+    if (s.startsWith("<!--", i)) return [...problems, `holds a comment at offset ${i}`];
+    if (/^<!\[CDATA\[/i.test(s.slice(i, i + 9))) return [...problems, `holds a CDATA section at offset ${i}`];
+    if (s.startsWith("<!", i)) return [...problems, `holds a doctype or declaration at offset ${i}`];
+    if (s.startsWith("<?", i)) return [...problems, `holds a processing instruction at offset ${i}`];
+    const closing = s[i + 1] === "/";
+    const name = at(NAME, s, i + (closing ? 2 : 1));
+    if (!name) return [...problems, `holds a "<" that does not start a well-formed tag at offset ${i}`];
+    const where = `<${closing ? "/" : ""}${name[0]}>`;
+    if (!ELEMENTS.has(name[0].toLowerCase())) problems.push(`holds element ${where}, which is not allowed`);
+    let j = NAME.lastIndex;
+    for (;;) {
+      j = at(SPACE, s, j) ? SPACE.lastIndex : j;
+      if (s.startsWith("/>", j) && !closing) {
+        j += 2;
+        break;
+      }
+      if (s[j] === ">") {
+        j += 1;
+        break;
+      }
+      const attr = closing ? null : at(ATTR, s, j);
+      if (!attr || (j > 0 && !/\s/.test(s[j - 1])))
+        return [...problems, `holds a malformed or unquoted attribute in ${where} at offset ${j}`];
+      j = ATTR.lastIndex;
+      const attrName = attr[1];
+      const value = attr[2] ?? attr[3];
+      if (/^on/i.test(attrName)) problems.push(`holds attribute "${attrName}" on ${where}: event handlers are not allowed`);
+      else if (!ATTRIBUTES.has(attrName.toLowerCase()))
+        problems.push(`holds attribute "${attrName}" on ${where}, which is not allowed`);
+      else problems.push(...valueProblems(attrName, value, where).map((p) => `holds ${p}`));
+    }
+    i = j;
   }
   return problems;
 }
@@ -125,10 +167,14 @@ export function pageModel(root, id) {
     t.acs.filter((a) => !known.has(a)).map((a) => `${t.id || "a task"} names ${a}, which the spec does not have`),
   );
   const unplaced = spec.acs.filter((a) => !named.has(a.id)).map((a) => `${a.id} is named by no task`);
-  if (unknown.length || unplaced.length)
+  const ids = new Set(tasks.map((t) => t.id));
+  const dangling = tasks.flatMap((t) =>
+    t.depends_on.filter((d) => !ids.has(d)).map((d) => `${t.id} depends on ${d}, which tasks.yaml does not have`),
+  );
+  if (unknown.length || unplaced.length || dangling.length)
     throw new FactoryError(
-      `spec ${nnn}'s page cannot place every criterion: ${[...unknown, ...unplaced].join("; ")}`,
-      `Make ${tasksRel} name only criteria in ${spec.specRel}, and every one of them at least once.`,
+      `spec ${nnn}'s page cannot place every criterion and task: ${[...unknown, ...unplaced, ...dangling].join("; ")}`,
+      `Make ${tasksRel} name only criteria in ${spec.specRel}, every one of them at least once, and depend only on its own tasks.`,
     );
 
   const figuresRel = `${spec.dir}/figures.html`;
@@ -138,7 +184,7 @@ export function pageModel(root, id) {
     if (problems.length)
       throw new FactoryError(
         `${figuresRel} is not safe to put in the page: it ${problems.join("; ")}`,
-        "Figures are inline SVG and HTML only: no script, no event attributes, no embedding, and no URL but a #fragment.",
+        "Figures are inline SVG with a few HTML frames: only the elements and attributes factory/present.mjs allows, quoted, and no URL but url(#id).",
       );
   }
 

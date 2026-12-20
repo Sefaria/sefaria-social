@@ -106,57 +106,82 @@ describe("present: pageModel", () => {
     ).toMatch(/spec\.md frontmatter \/risk/);
   });
 
-  it("refuses an unsafe figures file, naming it", () => {
-    expect(refusal(repoWith({ [`${DIR}/figures.html`]: "<svg onload=x></svg>" }))?.message).toMatch(
-      /specs\/900-fixture\/figures\.html .*on…= event attribute/,
+  it("refuses an unsafe figures file, naming the file and the attribute", () => {
+    expect(refusal(repoWith({ [`${DIR}/figures.html`]: '<svg onload="x()"></svg>' }))?.message).toMatch(
+      /specs\/900-fixture\/figures\.html .*attribute "onload" on <svg>/,
+    );
+  });
+
+  // @guard present/page-complete
+  it("refuses a task that depends on a task tasks.yaml does not have", () => {
+    const tasks = TASKS().replace("depends_on: []", "depends_on: [T-999]");
+    expect(refusal(repoWith({ [`${DIR}/tasks.yaml`]: tasks }))?.message).toMatch(
+      /T-001 depends on T-999, which tasks\.yaml does not have/,
     );
   });
 });
 
+const FIGURE =
+  '<figure><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60" role="img" aria-label="T-001 then T-002">' +
+  '<defs><marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto" markerUnits="strokeWidth">' +
+  '<path d="M0,0 L6,3 L0,6 z" fill="currentColor"/></marker></defs>' +
+  '<g class="task"><rect x="4" y="10" width="60" height="30" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/>' +
+  '<text x="34" y="30" text-anchor="middle" font-size="12">T-001</text></g>' +
+  '<path d=\'M64,25 L130,25\' stroke="currentColor" marker-end="url(#ar)"/>' +
+  '<text x="134" y="30"><tspan>depends on = T-001 &amp; &lt;T-002&gt;</tspan></text></svg>' +
+  "<figcaption>The build &amp; its <b>order</b></figcaption></figure>\n";
+
 describe("present: figureProblems", () => {
   // @guard present/figures-safe
   it.each([
-    ["a script element", "<svg><script>x()</script></svg>", "<script"],
-    ["a script element in capitals", "<SCRIPT src=#a></SCRIPT>", "<script"],
-    ["an event attribute", '<svg><rect onclick="x()"/></svg>', "on…= event attribute"],
-    ["an event attribute after a slash", "<svg/onload=x>", "on…= event attribute"],
-    ["an iframe", '<iframe srcdoc="x"></iframe>', "<iframe"],
-    ["an object", "<object></object>", "<object"],
-    ["an embed", "<embed>", "<embed"],
-    ["a link element", '<link rel="stylesheet">', "<link"],
-    ["a meta element", '<meta http-equiv="refresh">', "<meta"],
-    ["a base element", "<base>", "<base"],
-    ["an @import", "<style>@import 'x.css';</style>", "@import"],
-    ["a javascript: URL", '<a href="#a" title="javascript:x">', "javascript:"],
-    ["an external href", '<a href="https://example.test/">x</a>', 'href "https://example.test/"'],
-    ["a relative href", "<a href=page.html>x</a>", 'href "page.html"'],
-    ["an xlink:href", "<use xlink:href='other.svg#a'/>", 'xlink:href "other.svg#a"'],
-    ["an image src", '<img src="pic.png">', 'src "pic.png"'],
-    ["a srcset", '<img srcset="pic.png 2x">', 'srcset "pic.png 2x"'],
-    [
-      "an external URL in a later srcset candidate",
-      '<img srcset="#a 1x, https://example.test/p.png 2x">',
-      'srcset candidate "https://example.test/p.png"',
-    ],
-    ["a css image-set()", "<rect style='fill:image-set(\"https://example.test/p.png\" 1x)'/>", "image-set("],
-    ["a css -webkit-image-set()", "<style>a{background:-webkit-image-set('p.png' 1x)}</style>", "image-set("],
-    ["a css url()", '<rect style="fill:url(https://example.test/p)"/>', 'url("https://example.test/p")'],
-    ["a quoted css url()", "<style>a{background:url( 'x.png' )}</style>", 'url("x.png")'],
-    ["an animated href", '<set attributeName="href" to="https://example.test/"/>', "animates an href"],
-    ["a css escape", "<style>a{background:\\75rl(x.png)}</style>", "backslash"],
-    ["a numeric character reference", '<rect style="background:u&#114;l(https://example.test/p)"/>', "character reference"],
-    ["an animated href spelt with a reference", '<set attributeName="h&#114;ef" to="java&#115;cript:x"/>', "character reference"],
-    ["a named reference that spells punctuation", '<a href="javascript&colon;x">', "character reference"],
-    ["an escaped @import", '<style>@\\import "https://example.test/x.css";</style>', "backslash"],
+    ["a script element", "<svg><script>x()</script></svg>", "<script>"],
+    ["a script element in capitals", "<SCRIPT>x()</SCRIPT>", "<SCRIPT>"],
+    ["an event attribute", '<svg><rect onclick="x()"/></svg>', 'attribute "onclick" on <rect>'],
+    ["an event attribute after a slash", "<svg/onload=x>", "malformed"],
+    ["an iframe", '<iframe srcdoc="x"></iframe>', "<iframe>"],
+    ["an object", "<object></object>", "<object>"],
+    ["an embed", "<embed>", "<embed>"],
+    ["a link element", '<link rel="stylesheet">', "<link>"],
+    ["a meta element", '<meta http-equiv="refresh">', "<meta>"],
+    ["a base element", "<base>", "<base>"],
+    ["a style element with an @import", "<style>@import 'x.css';</style>", "<style>"],
+    ["an escaped @import", '<style>@\\import "https://example.test/x.css";</style>', "<style>"],
+    ["a css image-set() in a style element", "<style>a{background:-webkit-image-set('p.png' 1x)}</style>", "<style>"],
+    ["a style attribute", '<rect style="fill:url(https://example.test/p)"/>', 'attribute "style" on <rect>'],
+    ["a style attribute with image-set()", "<rect style='fill:image-set(\"https://example.test/p.png\" 1x)'/>", '"style"'],
+    ["a link", '<a href="https://example.test/">x</a>', "<a>"],
+    ["an href on an allowed element", '<rect href="https://example.test/"/>', 'attribute "href" on <rect>'],
+    ["an xlink:href", "<svg><use xlink:href='other.svg#a'/></svg>", "<use>"],
+    ["an image", '<img src="pic.png">', "<img>"],
+    ["an svg image", '<svg><image href="pic.png"/></svg>', "<image>"],
+    ["a srcset with a later external candidate", '<img srcset="#a 1x, https://example.test/p.png 2x">', "<img>"],
+    ["a src on an allowed element", '<rect src="https://example.test/p.png"/>', 'attribute "src" on <rect>'],
+    ["an animated href", '<svg><set attributeName="href" to="https://example.test/"/></svg>', "<set>"],
+    ["an animation", '<svg><animate attributeName="x" values="0;1"/></svg>', "<animate>"],
+    ["a foreignObject", "<svg><foreignObject><p>x</p></foreignObject></svg>", "<foreignObject>"],
+    ["an external url() in a presentation attribute", '<rect fill="url(https://example.test/p)"/>', "url(#id)"],
+    ["a fragment url() followed by another", '<rect fill="url(#a) url(https://example.test/p)"/>', "url(#id)"],
+    ["a backslash in a value", '<text font-family="\\75rl">x</text>', "backslash"],
+    ["a numeric character reference", '<rect fill="u&#114;l(https://example.test/p)"/>', "character reference"],
+    ["a named reference that spells punctuation", '<rect fill="url&lpar;https://example.test/p&rpar;"/>', "character reference"],
+    ["nested quotes", `<img title="src='#" src="https://example.test/p.png" alt="'">`, "<img>"],
+    ["nested quotes on an allowed element", `<rect class="src='#" src="https://example.test/p.png" id="'"/>`, '"src"'],
+    ["an unquoted attribute", "<rect width=10/>", "malformed"],
+    ["an attribute with no value", "<rect hidden/>", "malformed"],
+    ["a tag that never ends", '<rect width="10"', "malformed"],
+    ["a comment", "<svg><!-- x --></svg>", "comment"],
+    ["a CDATA section", "<svg><![CDATA[x]]></svg>", "CDATA"],
+    ["a doctype", "<!doctype html><svg></svg>", "doctype"],
+    ["a processing instruction", '<?xml version="1.0"?><svg></svg>', "processing instruction"],
+    ["a stray <", "<p>a < b</p>", "well-formed tag"],
+    ["a foreign namespace", '<svg xmlns="http://www.w3.org/1999/xhtml"></svg>', 'attribute "xmlns" on <svg>'],
+    ["a closing tag of a refused element", "</script>", "</script>"],
   ])("refuses %s", (_name, html, named) => {
     expect(figureProblems(html).join("\n")).toContain(named);
   });
 
-  it("accepts inline SVG whose links are fragments", () => {
-    const svg =
-      '<figure><svg viewBox="0 0 10 10"><defs><marker id="m"/></defs><use href="#m"/><use xlink:href="#m"/>' +
-      '<path marker-end="url(#m)" style="fill:url( \'#g\' )"/><text>depends on = T-001 &amp; &lt;T-002&gt; &quot;a&quot;&nbsp;b</text></svg></figure>';
-    expect(figureProblems(svg)).toEqual([]);
+  it("accepts a realistic figure: svg with a marker, shapes, text and a caption", () => {
+    expect(figureProblems(FIGURE)).toEqual([]);
   });
 });
 
