@@ -18,6 +18,8 @@ const USAGE = `usage: npm run factory -- <command> [args]   (global: --root <dir
   atlas [--base <ref>]         feature atlas checks (tags, names, built => tested; with --base: PR checks)
   atlas:build [--out <file>]   render docs/features/features.json to one HTML page
   present NNN [--out <file>]   render the spec's plan page from its files (default .factory/pages/NNN/index.html)
+       [--evidence <file>] [--pull-url <url>]   the approval band: approved by whom, or the button to approve
+       [--result --report <file>]   the result band instead, from the build report (factory report NNN --json)
 
   preflight <lane>             agent lanes: run or skip with a notice (review|qa|security|retro|holdout)
   metrics record|from-run …    append JSON lines to the factory-data branch (or --local <file>, --dry-run)

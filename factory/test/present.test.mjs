@@ -2,7 +2,19 @@
 // through the CLI are in acceptance-091.test.mjs.
 import { describe, expect, it } from "vitest";
 import { makeRepo, specFiles, write } from "./helpers.mjs";
-import { RULES, esc, figureProblems, markdownTable, pageModel, parseFigures, renderFigures, renderPage } from "../present.mjs";
+import {
+  COPY_SCRIPT,
+  RULES,
+  esc,
+  evidenceProblems,
+  figureProblems,
+  markdownTable,
+  pageModel,
+  parseFigures,
+  renderFigures,
+  renderPage,
+  reportProblems,
+} from "../present.mjs";
 import { FactoryError } from "../lib/repo.mjs";
 
 const DIR = "specs/900-fixture";
@@ -24,7 +36,7 @@ const model = (files) => () => pageModel(repoWith(files), "900");
 
 describe("present: rules", () => {
   it("exports its rule ids", () => {
-    expect(RULES).toEqual(["page-complete", "figures-safe"]);
+    expect(RULES).toEqual(["page-complete", "figures-safe", "report-valid", "evidence-valid"]);
   });
 });
 
@@ -264,16 +276,92 @@ describe("present: renderPage", () => {
     expect(html).toContain("<code>&lt;c&gt;</code>");
   });
 
-  it("writes the figures from their tree, and leaves the band's place right after the header", () => {
+  it("writes the figures from their tree, and the band right after the header", () => {
     const m = plain();
     m.figures = parseFigures("<svg><rect/></svg>").tree;
     const html = renderPage(m);
     expect(html).toContain('<section id="figures"><h2>Figures</h2>\n<svg><rect/></svg>\n</section>');
-    expect(html.indexOf("<!-- band -->")).toBeGreaterThan(html.indexOf("</header>"));
-    expect(html.indexOf("<!-- band -->")).toBeLessThan(html.indexOf('id="criteria"'));
+    expect(html.indexOf('<section id="band"')).toBeGreaterThan(html.indexOf("</header>"));
+    expect(html.indexOf('<section id="band"')).toBeLessThan(html.indexOf('id="criteria"'));
+  });
+
+  it("starts with the doctype and then the marker that names the spec", () => {
+    expect(renderPage(plain()).startsWith("<!doctype html>\n<!-- factory:present 900 -->\n")).toBe(true);
+  });
+
+  it("writes the copy script as the fixed string, only in the band of a spec that is not approved", () => {
+    const m = plain();
+    expect(renderPage(m).split(COPY_SCRIPT).length).toBe(2);
+    m.band = { kind: "approved", by: "owner-one", commit: "abcdef0", url: "https://github.com/o/r/pull/1#issuecomment-1" };
+    expect(renderPage(m).includes("<script")).toBe(false);
+  });
+
+  it("escapes the approver and links only to a github.com URL", () => {
+    const m = plain();
+    m.band = { kind: "approved", by: "<b>x</b>", commit: "abcdef0", url: "javascript:alert(1)" };
+    const html = renderPage(m);
+    expect(html).toContain("@&lt;b&gt;x&lt;/b&gt;");
+    expect(html.includes("javascript:")).toBe(false);
+  });
+
+  it("links the result band's pull request only when it is a github.com URL", () => {
+    const m = plain();
+    const report = { spec: "900", tasks: [{ id: "T-001", state: "ready" }], differences: [] };
+    m.band = { kind: "result", report: { ...report, pull_url: "https://github.com/o/r/pull/3" } };
+    expect(renderPage(m)).toContain('<a href="https://github.com/o/r/pull/3">');
+    m.band = { kind: "result", report: { ...report, pull_url: null } };
+    expect(renderPage(m)).toContain("No pull request to main yet");
   });
 
   it("is the same string for the same model", () => {
     expect(renderPage(plain())).toBe(renderPage(plain()));
+  });
+});
+
+const REPORT = {
+  spec: "900",
+  tasks: [{ id: "T-001", state: "merged" }],
+  differences: [{ kind: "plan-changed", detail: "plan.md changed" }],
+  pull_url: "https://github.com/o/r/pull/3",
+  stop: { later: "a later task adds this" },
+};
+
+describe("present: the report a result page is rendered from", () => {
+  it("accepts a well-formed report, ignoring unknown top-level keys", () => {
+    expect(reportProblems(REPORT, "900")).toEqual([]);
+    expect(reportProblems({ ...REPORT, pull_url: null, differences: [] }, "900")).toEqual([]);
+  });
+
+  // @guard present/report-valid
+  it.each([
+    ["not an object", [], "the report must be a JSON object"],
+    ["a report for another spec", { ...REPORT, spec: "901" }, 'spec must be "900"'],
+    ["no tasks list", { ...REPORT, tasks: "T-001" }, "tasks must be a list"],
+    ["a task id that is not T-NNN", { ...REPORT, tasks: [{ id: "one", state: "merged" }] }, "tasks[0].id"],
+    ["an unknown task state", { ...REPORT, tasks: [{ id: "T-001", state: "done" }] }, "tasks[0].state"],
+    ["no differences list", { ...REPORT, differences: null }, "differences must be a list"],
+    ["an unknown difference kind", { ...REPORT, differences: [{ kind: "other", detail: "x" }] }, "differences[0].kind"],
+    ["a difference with no detail", { ...REPORT, differences: [{ kind: "plan-changed" }] }, "differences[0].detail"],
+    ["a pull_url on another host", { ...REPORT, pull_url: "https://example.test/o/r/pull/3" }, "pull_url"],
+    ["a pull_url that is missing", { ...REPORT, pull_url: undefined }, "pull_url"],
+  ])("refuses %s, naming the field", (_name, report, named) => {
+    expect(reportProblems(report, "900").join("\n")).toContain(named);
+  });
+});
+
+describe("present: the evidence the approval band reads", () => {
+  it("accepts the shape approval evidence writes", () => {
+    expect(evidenceProblems({ pulls: [{ url: "u", comments: [], reviews: [] }] })).toEqual([]);
+  });
+
+  // @guard present/evidence-valid
+  it.each([
+    ["not an object", "x", "the evidence must be a JSON object"],
+    ["no pulls list", {}, "pulls must be a list"],
+    ["a pull that is not an object", { pulls: [null] }, "pulls[0] must be an object"],
+    ["comments that are not a list", { pulls: [{ comments: {} }] }, "pulls[0].comments must be a list"],
+    ["a review that is not an object", { pulls: [{ reviews: [1] }] }, "pulls[0].reviews[0] must be an object"],
+  ])("refuses %s, naming the field", (_name, evidence, named) => {
+    expect(evidenceProblems(evidence).join("\n")).toContain(named);
   });
 });

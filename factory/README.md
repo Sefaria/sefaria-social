@@ -40,19 +40,22 @@ Agent lanes (F2; how to operate them: `docs/runbooks/agent-lanes.md`):
 
 ## The plan page (`present`)
 
-Spec 091. `npm run factory -- present NNN [--out <file>]` renders one self-contained HTML page for spec NNN, by default to
+Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--pull-url <url>]` renders one self-contained HTML page for spec NNN, by default to
 `.factory/pages/NNN/index.html` (ignored by git). Publishing it is the agent's act, not this command's.
 
 - Every fact comes from the spec's folder: the title and criteria (`spec.md`), each criterion's scenarios
   (`acceptance.feature`), every task with its criteria, files and dependencies (`tasks.yaml`), and the tables under
   `## Risks` (required) and `## Test strategy` (optional) in `plan.md`. The planner's figures are one optional file,
   `figures.html`: inline SVG and HTML only.
-- The page has its styles inline, no script and no request to another host. Every value from a file passes through one
-  `esc()`. The figures file is parsed and rewritten, never inserted: the page holds only what the renderer writes from the
+- The page has its styles inline and no request to another host. Every value from a file passes through one `esc()`. The figures file is parsed and rewritten, never inserted: the page holds only what the renderer writes from the
   parsed tree, never a substring of the file.
-- `--out` must name a file inside the repository and outside `specs/` and `.git/`. An unknown argument (including
-  `--out=<file>`), `--out` with no file, or anything but one spec number is a usage error (exit 2).
-- Refused (exit 1, nothing written, and a page left by an earlier run removed; the missing thing named): no `plan.md`;
+- `--out` must name an `.html` file inside the repository and outside `specs/` and `.git/`, checked after resolving the
+  symlinks of its nearest existing directory; an `--out` that is itself a symlink is refused. An unknown argument
+  (including `--out=<file>`), an option given twice or with no value, or anything but one spec number (1–3 digits) is a
+  usage error (exit 2), checked before anything is read or removed.
+- The page's first lines are `<!doctype html>` and the marker `<!-- factory:present NNN -->`. On a refusal the file at
+  `--out` is removed only when it starts with that marker for the same spec; any other file is left as it is.
+- Refused (exit 1, nothing written, and this spec's page left by an earlier run removed; the missing thing named): no `plan.md`;
   no `tasks.yaml` or no task in it; a `spec.md` or `tasks.yaml` that fails its schema; no `## Risks` table; a task that
   names a criterion the spec does not have; a criterion that no task names; a task that depends on a task `tasks.yaml`
   does not have; a figures file the parser below does not accept.
@@ -75,8 +78,24 @@ Spec 091. `npm run factory -- present NNN [--out <file>]` renders one self-conta
   Names are matched case-insensitively and written in the allowlist's spelling (`viewBox`, `markerWidth`, `refX`, …);
   values are written double-quoted and escaped.
 
-- Guards: `present/page-complete` and `present/figures-safe` (`test/present.test.mjs`).
-- The band under the header (`<!-- band -->`) is empty for now; the approval band and the result band come next.
+- The band under the header is chosen by the command's inputs, never by the page:
+  - The approval band (default). `--evidence <file>` is the JSON `approval check --evidence` reads; the decision is
+    `approvalFromEvidence` with the owners in `factory/owners.json`. Approved: `@login`, the short commit of the matching
+    record, and a link to the approval; no button, no script. Not approved (no evidence, or no valid owner approval of
+    the current content hash): the text `approve spec NNN`, a button that copies it, and a link to `--pull-url` (an
+    `https://github.com/<owner>/<repo>/pull/<n>` URL) when given. The button's script, `COPY_SCRIPT`, is a fixed string
+    with no value from a file in it, and the only script a page may hold.
+  - The result band: `--result --report <file>`. The report is what `factory report NNN --json` will print, checked by
+    `reportProblems`: `{ "spec": "NNN", "tasks": [{ "id": "T-001", "state": "merged" | "ready" | "waiting" }],
+"differences": [{ "kind": "task-added" | "task-dropped" | "task-reordered" | "plan-changed" | "file-outside-tasks" |
+"criterion-untested" | "finding-open", "detail": "<text>" }], "pull_url": "https://github.com/…/pull/<n>" | null }`;
+    other top-level keys are ignored. The band shows each task's state, each difference, and the pull request to main;
+    with no difference it says the spec was built as planned. A report for another spec, or one that fails the shape, is
+    refused (exit 1) naming the field. `--result` without `--report`, `--report` without `--result`, and `--result`
+    with `--evidence` or `--pull-url` are usage errors.
+  - A URL from the evidence or the report becomes a link only when it is a `https://github.com/` URL.
+- Guards: `present/page-complete`, `present/figures-safe`, `present/report-valid` and `present/evidence-valid`
+  (`test/present.test.mjs`).
 
 ## Independent review (`review run`)
 

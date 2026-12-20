@@ -2,7 +2,11 @@
 // CLI only, so they load on the merge base and fail there on an assertion. Spec 900 is an invented fixture.
 // @feature OPS-100 A plan page and a result page for every spec, rendered from its files
 import { describe, expect, it } from "vitest";
+import { symlinkSync } from "node:fs";
+import path from "node:path";
 import { cli, exists, makeRepo, read, specFiles, write } from "./helpers.mjs";
+import { formatRecord } from "../approval.mjs";
+import { contentHash } from "../lib/spec.mjs";
 
 const DIR = "specs/900-fixture";
 const PAGE = ".factory/pages/900/index.html";
@@ -56,6 +60,7 @@ function repoWith(files = {}) {
     ...specFiles("900", { slug: "fixture", title: TITLE, acs: ["AC-001", "AC-002", "AC-003"], tasks: TASKS }),
     [`${DIR}/plan.md`]: PLAN,
     [`${DIR}/figures.html`]: FIGURE,
+    "factory/owners.json": { owners: ["owner-one"] },
     ...files,
   });
   return root;
@@ -81,11 +86,12 @@ describe("spec 091: the plan page", () => {
   });
 
   // @ac 091/AC-001
-  it("loads nothing from outside itself: no script, no stylesheet link, no import, every link a fragment", () => {
+  it("loads nothing from outside itself: one script (the copy button's), no stylesheet link, no import, every link a fragment", () => {
     const root = repoWith();
     expect(cli(root, ["present", "900"]).code).toBe(0);
     const html = read(root, PAGE);
-    expect(html.match(/<script|<link|@import|<iframe|url\(/gi)).toBe(null);
+    expect(html.match(/<script/gi)).toEqual(["<script"]);
+    expect(html.match(/<link|@import|<iframe|url\(/gi)).toBe(null);
     expect(hrefs(html).filter((h) => !h.startsWith("#"))).toEqual([]);
     expect(html.match(/<style>/g)).toEqual(["<style>"]);
   });
@@ -192,7 +198,7 @@ describe("spec 091: present's arguments", () => {
     ["an --out under specs/", ["--out", "specs/900-fixture/page.html"], "--out must name a file outside specs/"],
     ["an --out with no file", ["--out"], "--out needs a file"],
     ["an --out=file form", ["--out=page.html"], "unknown argument '--out=page.html'"],
-    ["an unknown flag", ["--result"], "unknown argument '--result'"],
+    ["an unknown flag", ["--results"], "unknown argument '--results'"],
     ["a second spec number", ["901"], "give one spec number"],
   ])("refuses %s as a usage error, writing nothing", (_name, extra, named) => {
     const root = repoWith();
@@ -201,5 +207,280 @@ describe("spec 091: present's arguments", () => {
     expect(r.out).toContain(`present: ${named}`);
     expect(exists(root, PAGE)).toBe(false);
     expect(exists(root, "specs/900-fixture/page.html")).toBe(false);
+  });
+});
+
+describe("spec 091: --out never deletes or writes what is not the spec's page", () => {
+  const BROKEN = { [`${DIR}/tasks.yaml`]: TASKS.replace("acs: [AC-003]", "acs: [AC-003, AC-009]") };
+
+  // @ac 091/AC-003
+  it("leaves an existing file that the renderer did not write untouched when the spec is refused", () => {
+    const root = repoWith({ ...BROKEN, "out/notes.html": "<p>keep me</p>\n" });
+    const r = cli(root, ["present", "900", "--out", "out/notes.html"]);
+    expect(r.code).toBe(1);
+    expect(read(root, "out/notes.html")).toBe("<p>keep me</p>\n");
+  });
+
+  // @ac 091/AC-003
+  it("leaves another spec's page untouched when the spec is refused", () => {
+    const root = repoWith();
+    expect(cli(root, ["present", "900", "--out", "out/page.html"]).code).toBe(0);
+    const other = read(root, "out/page.html").replace("factory:present 900", "factory:present 901");
+    write(root, { ...BROKEN, "out/page.html": other });
+    expect(cli(root, ["present", "900", "--out", "out/page.html"]).code).toBe(1);
+    expect(read(root, "out/page.html")).toBe(other);
+  });
+
+  // @ac 091/AC-003
+  it("removes the spec's own stale page at --out when the spec is refused", () => {
+    const root = repoWith();
+    expect(cli(root, ["present", "900", "--out", "out/page.html"]).code).toBe(0);
+    write(root, BROKEN);
+    expect(cli(root, ["present", "900", "--out", "out/page.html"]).code).toBe(1);
+    expect(exists(root, "out/page.html")).toBe(false);
+  });
+
+  // @ac 091/AC-003
+  it("does not touch --out when the spec number is not a number", () => {
+    const root = repoWith();
+    const before = read(root, "package.json");
+    const r = cli(root, ["present", "not-a-number", "--out", "package.json"]);
+    expect(r.code).toBe(2);
+    expect(read(root, "package.json")).toBe(before);
+  });
+
+  // @ac 091/AC-003
+  it("refuses an --out through a symlinked directory that points into specs/", () => {
+    const root = repoWith();
+    symlinkSync(path.join(root, "specs"), path.join(root, "linked"), "dir");
+    const r = cli(root, ["present", "900", "--out", "linked/900-fixture/page.html"]);
+    expect(r.code).toBe(2);
+    expect(r.out).toContain("--out must name a file outside specs/");
+    expect(exists(root, "specs/900-fixture/page.html")).toBe(false);
+  });
+
+  // @ac 091/AC-003
+  it("refuses an --out that is itself a symlink", () => {
+    const root = repoWith({ "out/real.html": "<p>keep me</p>\n" });
+    symlinkSync(path.join(root, "out/real.html"), path.join(root, "out/link.html"));
+    const r = cli(root, ["present", "900", "--out", "out/link.html"]);
+    expect(r.code).toBe(2);
+    expect(r.out).toContain("--out must not be a symlink");
+    expect(read(root, "out/real.html")).toBe("<p>keep me</p>\n");
+  });
+
+  // @ac 091/AC-003
+  it("refuses an --out that does not end in .html", () => {
+    const root = repoWith();
+    const before = read(root, "package.json");
+    const r = cli(root, ["present", "900", "--out", "package.json"]);
+    expect(r.code).toBe(2);
+    expect(r.out).toContain("--out must name an .html file");
+    expect(read(root, "package.json")).toBe(before);
+  });
+});
+
+const PULL = "https://github.com/fixture/repo/pull/7";
+const COMMIT = "abcdef0123456789abcdef0123456789abcdef01";
+const BOT = "github-actions[bot]";
+const hashOf = (root) => contentHash(read(root, `${DIR}/spec.md`), read(root, `${DIR}/acceptance.feature`));
+
+/** Evidence as `approval evidence` writes it: one pull, an approval comment by `login` and the recorder's record of it. */
+const evidence = (root, { login = "owner-one", hash = hashOf(root) } = {}) => ({
+  pulls: [
+    {
+      number: 7,
+      url: PULL,
+      author: login,
+      reviews: [],
+      comments: [
+        {
+          kind: "comment",
+          id: 4101,
+          url: `${PULL}#issuecomment-4101`,
+          login,
+          type: "User",
+          via_app: null,
+          body: "approve spec 900",
+          created_at: "2026-01-02T10:00:00Z",
+          updated_at: "2026-01-02T10:00:00Z",
+        },
+        {
+          kind: "comment",
+          id: 4999,
+          url: `${PULL}#issuecomment-4999`,
+          login: BOT,
+          type: "Bot",
+          via_app: "github-actions",
+          body: formatRecord({ spec: "900", hash, by: login, source: "comment", source_id: 4101, commit: COMMIT }),
+          created_at: "2026-01-02T10:00:05Z",
+          updated_at: "2026-01-02T10:00:05Z",
+        },
+      ],
+    },
+  ],
+});
+
+/** Render the page with the given extra arguments; return the exit code and the page (or "" when none was written). */
+function page(root, extra) {
+  const r = cli(root, ["present", "900", ...extra]);
+  return { code: r.code, out: r.out, html: exists(root, PAGE) ? read(root, PAGE) : "" };
+}
+
+/** What the approval band shows: the copy text, the button, the script count, the approver and the commit. */
+const approvalBand = (html) => ({
+  button: /<button[^>]*data-copy="approve spec 900"/.test(html),
+  textShown: html.includes("<code>approve spec 900</code>"),
+  scripts: (html.match(/<script/gi) ?? []).length,
+  approver: html.includes("@owner-one"),
+  commit: html.includes(COMMIT.slice(0, 7)),
+});
+
+describe("spec 091: the approval band", () => {
+  // @ac 091/AC-002
+  it("shows a spec with no evidence as not approved: the copy button, the text itself and the pull request link", () => {
+    const root = repoWith();
+    const p = page(root, ["--pull-url", PULL]);
+    expect(p.code).toBe(0);
+    expect(approvalBand(p.html)).toEqual({ button: true, textShown: true, scripts: 1, approver: false, commit: false });
+    expect(hrefs(p.html).filter((h) => !h.startsWith("#"))).toEqual([PULL]);
+    expect(p.html).toContain("not approved");
+  });
+
+  // @ac 091/AC-002
+  it("shows who approved the spec and the short commit, with no button and no script, when an owner's approval is recorded", () => {
+    const root = repoWith();
+    write(root, { ".factory/evidence.json": evidence(root) });
+    const p = page(root, ["--evidence", ".factory/evidence.json"]);
+    expect(p.code).toBe(0);
+    expect(approvalBand(p.html)).toEqual({ button: false, textShown: false, scripts: 0, approver: true, commit: true });
+    expect(hrefs(p.html).filter((h) => !h.startsWith("#"))).toEqual([`${PULL}#issuecomment-4101`]);
+  });
+
+  // @ac 091/AC-002
+  it("shows the spec as not approved when the recorded approval is of other content", () => {
+    const root = repoWith();
+    write(root, { ".factory/evidence.json": evidence(root, { hash: `sha256:${"0".repeat(64)}` }) });
+    const p = page(root, ["--evidence", ".factory/evidence.json"]);
+    expect(p.code).toBe(0);
+    expect(approvalBand(p.html)).toEqual({ button: true, textShown: true, scripts: 1, approver: false, commit: false });
+  });
+
+  // @ac 091/AC-002
+  it("shows the spec as not approved when the approval is by someone who is not a code owner", () => {
+    const root = repoWith();
+    write(root, { ".factory/evidence.json": evidence(root, { login: "someone-else" }) });
+    const p = page(root, ["--evidence", ".factory/evidence.json"]);
+    expect(p.code).toBe(0);
+    expect(approvalBand(p.html)).toEqual({ button: true, textShown: true, scripts: 1, approver: false, commit: false });
+  });
+
+  // @ac 091/AC-002
+  it("keeps the script a fixed string: no value from a file is written into it", () => {
+    const a = page(repoWith(), []).html;
+    const other = specFiles("900", {
+      slug: "fixture",
+      title: "Other</script>",
+      acs: ["AC-001", "AC-002", "AC-003"],
+      tasks: TASKS,
+    });
+    const b = page(repoWith(other), []).html;
+    const script = (html) => html.slice(html.indexOf("<script"), html.indexOf("</script>"));
+    expect(script(a)).toBe(script(b));
+    expect(script(a).length).toBeGreaterThan(20);
+  });
+});
+
+const REPORT = {
+  spec: "900",
+  tasks: [
+    { id: "T-001", state: "merged" },
+    { id: "T-002", state: "merged" },
+  ],
+  differences: [],
+  pull_url: "https://github.com/fixture/repo/pull/12",
+};
+
+describe("spec 091: the result band", () => {
+  const result = (report) => {
+    const root = repoWith({ ".factory/report.json": report });
+    return page(root, ["--result", "--report", ".factory/report.json"]);
+  };
+
+  // @ac 091/AC-005
+  it("says the build went as planned, lists each task's state and links to the pull request to main", () => {
+    const p = result(REPORT);
+    expect(p.code).toBe(0);
+    expect(p.html).toContain("built as planned");
+    expect(p.html.match(/<li><b>T-00\d<\/b> merged<\/li>/g)).toEqual([
+      "<li><b>T-001</b> merged</li>",
+      "<li><b>T-002</b> merged</li>",
+    ]);
+    expect(hrefs(p.html).filter((h) => !h.startsWith("#"))).toEqual([REPORT.pull_url]);
+    expect(approvalBand(p.html)).toEqual({ button: false, textShown: false, scripts: 0, approver: false, commit: false });
+  });
+
+  // @ac 091/AC-005
+  it("lists every difference from the plan, escaped, and does not say the build went as planned", () => {
+    const p = result({
+      ...REPORT,
+      differences: [
+        { kind: "file-outside-tasks", detail: "app/src/extra.ts is changed and no task names it" },
+        { kind: "task-added", detail: "T-003 <img src=x>" },
+      ],
+    });
+    expect(p.code).toBe(0);
+    expect(p.html).toContain("app/src/extra.ts is changed and no task names it");
+    expect(p.html).toContain("file-outside-tasks");
+    expect(p.html).toContain("task-added");
+    expect(p.html).toContain("T-003 &lt;img src=x&gt;");
+    expect(p.html.includes("<img")).toBe(false);
+    expect(p.html.includes("built as planned")).toBe(false);
+  });
+
+  // @ac 091/AC-005
+  it("shows the rest of the page exactly as the plan page does", () => {
+    const root = repoWith({ ".factory/report.json": REPORT });
+    const plan = page(root, []).html;
+    const res = page(root, ["--result", "--report", ".factory/report.json"]).html;
+    const rest = (html) => html.slice(html.indexOf('<section id="criteria"'));
+    expect(rest(res)).toBe(rest(plan));
+  });
+
+  // @ac 091/AC-005
+  it("refuses a report for another spec, naming the field, and writes nothing", () => {
+    const p = result({ ...REPORT, spec: "901" });
+    expect(p.code).toBe(1);
+    expect(p.out).toContain("spec");
+    expect(p.out).toContain("901");
+    expect(p.html).toBe("");
+  });
+
+  // @ac 091/AC-005
+  it("refuses a report whose task state is not one it knows, naming the field", () => {
+    const p = result({ ...REPORT, tasks: [{ id: "T-001", state: "done" }] });
+    expect(p.code).toBe(1);
+    expect(p.out).toContain("tasks[0].state");
+    expect(p.html).toBe("");
+  });
+});
+
+describe("spec 091: the bands' arguments", () => {
+  // @ac 091/AC-002
+  // @ac 091/AC-005
+  it.each([
+    ["--result without --report", ["--result"], "--result needs --report"],
+    ["--report without --result", ["--report", "r.json"], "--report needs --result"],
+    ["--result with --evidence", ["--result", "--report", "r.json", "--evidence", "e.json"], "--result and --evidence"],
+    ["--result with --pull-url", ["--result", "--report", "r.json", "--pull-url", PULL], "--result and --pull-url"],
+    ["a --pull-url that is not a GitHub pull request", ["--pull-url", "https://example.test/pull/7"], "--pull-url must be"],
+    ["a --pull-url with a script scheme", ["--pull-url", "javascript:alert(1)"], "--pull-url must be"],
+    ["--evidence with no file", ["--evidence"], "--evidence needs a file"],
+  ])("refuses %s as a usage error, writing nothing", (_name, extra, named) => {
+    const root = repoWith();
+    const r = cli(root, ["present", "900", ...extra]);
+    expect(r.code).toBe(2);
+    expect(r.out).toContain(`present: ${named}`);
+    expect(exists(root, PAGE)).toBe(false);
   });
 });

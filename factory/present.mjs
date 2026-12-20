@@ -1,15 +1,19 @@
-// `factory present NNN [--out <file>]`: render a spec's plan page, one self-contained HTML file, from the spec's own files
-// (spec.md, acceptance.feature, plan.md's Risks and Test strategy tables, tasks.yaml and the optional figures.html).
-// Zero dependencies beyond the factory's loaders, like atlas-build.mjs. No script, no request to another host. Every value
-// taken from a file passes through esc(); the figures file is parsed into a tree of allowed elements and written back from
-// the tree, never inserted as it is.
+// `factory present NNN [--out <file>] [--evidence <file>] [--pull-url <url>] | [--result --report <file>]`: render a spec's
+// plan page, one self-contained HTML file, from the spec's own files (spec.md, acceptance.feature, plan.md's Risks and Test
+// strategy tables, tasks.yaml and the optional figures.html). Zero dependencies beyond the factory's loaders, like
+// atlas-build.mjs. No request to another host. Every value taken from a file passes through esc(); the figures file is parsed
+// into a tree of allowed elements and written back from the tree, never inserted as it is.
+// The band under the header is chosen by the command's inputs, never by the page: the approval band (from --evidence, the
+// JSON `approval check` reads) or the result band (from --report). The only script the page may hold is COPY_SCRIPT, a fixed
+// string, in the band of a spec that is not approved.
 // Publishing the page is the agent's act, not this command's.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { FactoryError, readText } from "./lib/repo.mjs";
+import { OWNERS_FILE, RECORDER, approvalFromEvidence, loadOwners, parseRecords } from "./approval.mjs";
+import { FactoryError, readJson, readText } from "./lib/repo.mjs";
 import { loadSpec, loadTasks, normalizeId, sections } from "./lib/spec.mjs";
 
-export const RULES = ["page-complete", "figures-safe"];
+export const RULES = ["page-complete", "figures-safe", "report-valid", "evidence-valid"];
 
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -295,6 +299,7 @@ export function pageModel(root, id) {
 
   return {
     id: nnn,
+    hash: spec.sha,
     dir: spec.dir,
     title: String(spec.frontmatter.title ?? ""),
     acs: spec.acs.map((a) => ({
@@ -314,13 +319,160 @@ const table = (t) =>
     .map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`)
     .join("\n")}\n</tbody></table></div>`;
 
+/** A GitHub pull request URL, the only kind --pull-url and a report's pull_url may be. */
+export const PULL_URL = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/\d+$/;
+/** A github.com URL that may be written into an href: no whitespace, quote, angle bracket or backslash. */
+const GITHUB_URL = /^https:\/\/github\.com\/[^\s"'<>\\`]*$/;
+/** A link to a github.com URL, or nothing when the URL is anything else. */
+const link = (url, text) => (typeof url === "string" && GITHUB_URL.test(url) ? `<a href="${esc(url)}">${text}</a>` : "");
+
 /**
- * The band under the header: the approval band before the build, the result band after it. Spec 091 T-002 fills this in;
- * until then the place is marked and empty.
+ * The only script a page may hold: the copy button of the approval band. A fixed string; no value from any file is ever
+ * written into it. It reads the text to copy from the button's data-copy attribute.
  */
-function band() {
-  return "<!-- band -->";
+export const COPY_SCRIPT =
+  '<script>document.querySelectorAll("button[data-copy]").forEach(function(b){b.addEventListener("click",function(){navigator.clipboard.writeText(b.getAttribute("data-copy")).then(function(){b.textContent="Copied"})})})</script>';
+
+export const TASK_STATES = ["merged", "ready", "waiting"];
+export const DIFFERENCE_KINDS = [
+  "task-added",
+  "task-dropped",
+  "task-reordered",
+  "plan-changed",
+  "file-outside-tasks",
+  "criterion-untested",
+  "finding-open",
+];
+
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * What is wrong with a build report (what `factory report NNN --json` prints) for spec `id`, each problem naming its field:
+ * { spec: "NNN", tasks: [{ id: "T-001", state: merged|ready|waiting }], differences: [{ kind, detail }],
+ *   pull_url: "https://github.com/<owner>/<repo>/pull/<n>" | null }. Other top-level keys are allowed and ignored.
+ */
+export function reportProblems(report, id) {
+  if (!isObject(report)) return ["the report must be a JSON object"];
+  const problems = [];
+  if (report.spec !== id)
+    problems.push(`spec must be "${id}", the spec being rendered (got ${JSON.stringify(report.spec) ?? "nothing"})`);
+  if (!Array.isArray(report.tasks)) problems.push("tasks must be a list of { id, state }");
+  else
+    report.tasks.forEach((t, i) => {
+      if (!isObject(t)) return problems.push(`tasks[${i}] must be an object { id, state }`);
+      if (typeof t.id !== "string" || !/^T-\d{3}$/.test(t.id)) problems.push(`tasks[${i}].id must be T-NNN`);
+      if (!TASK_STATES.includes(t.state)) problems.push(`tasks[${i}].state must be one of ${TASK_STATES.join(", ")}`);
+    });
+  if (!Array.isArray(report.differences)) problems.push("differences must be a list of { kind, detail }");
+  else
+    report.differences.forEach((d, i) => {
+      if (!isObject(d)) return problems.push(`differences[${i}] must be an object { kind, detail }`);
+      if (!DIFFERENCE_KINDS.includes(d.kind))
+        problems.push(`differences[${i}].kind must be one of ${DIFFERENCE_KINDS.join(", ")}`);
+      if (typeof d.detail !== "string" || d.detail === "") problems.push(`differences[${i}].detail must be a non-empty text`);
+    });
+  if (report.pull_url !== null && !(typeof report.pull_url === "string" && PULL_URL.test(report.pull_url)))
+    problems.push("pull_url must be a GitHub pull request URL (https://github.com/<owner>/<repo>/pull/<n>) or null");
+  return problems;
 }
+
+/** What is wrong with approval evidence (what `approval evidence` writes) that approvalFromEvidence could not read. */
+export function evidenceProblems(evidence) {
+  if (!isObject(evidence)) return ["the evidence must be a JSON object"];
+  if (!Array.isArray(evidence.pulls)) return ["pulls must be a list"];
+  const problems = [];
+  evidence.pulls.forEach((pull, i) => {
+    if (!isObject(pull)) return problems.push(`pulls[${i}] must be an object`);
+    for (const k of ["comments", "reviews"]) {
+      if (pull[k] === undefined) continue;
+      if (!Array.isArray(pull[k])) problems.push(`pulls[${i}].${k} must be a list`);
+      else pull[k].forEach((s, j) => isObject(s) || problems.push(`pulls[${i}].${k}[${j}] must be an object`));
+    }
+  });
+  return problems;
+}
+
+/** The short commit of the record behind an approval approvalFromEvidence accepted, or "" when the record names none. */
+function approvalCommit(evidence, id, hash, approval) {
+  const pull = evidence.pulls.find((p) => p.url === approval.pull);
+  const comments = pull?.comments ?? [];
+  const signals = [...comments, ...(pull?.reviews ?? [])];
+  for (const c of comments) {
+    if (c.login !== RECORDER.login || c.type !== RECORDER.type) continue;
+    for (const rec of parseRecords(c.body)) {
+      if (rec.spec !== id || rec.hash !== hash) continue;
+      const source = signals.find((s) => s.kind === rec.source && String(s.id) === String(rec.source_id));
+      if (source?.url === approval.url && /^[0-9a-f]{7,40}$/.test(rec.commit)) return rec.commit.slice(0, 7);
+    }
+  }
+  return "";
+}
+
+/** The approval band's facts: approved (by, commit, url) when the evidence holds an owner's approval of this content. */
+function approvalBand(root, evidenceRel, model, pullUrl) {
+  const pending = { kind: "pending", pullUrl: pullUrl ?? null };
+  if (!evidenceRel) return pending;
+  const evidence = readJson(root, evidenceRel, null);
+  if (evidence === null)
+    throw new FactoryError(`${evidenceRel} is missing`, "Write the evidence: npm run factory -- approval evidence …");
+  const problems = evidenceProblems(evidence);
+  if (problems.length)
+    throw new FactoryError(
+      `${evidenceRel} is not approval evidence: ${problems.join("; ")}`,
+      "Pass the JSON that `approval evidence` writes and `approval check --evidence` reads.",
+    );
+  const { owners, problems: ownerProblems } = loadOwners(root);
+  if (ownerProblems.length) throw new FactoryError(ownerProblems.join("; "), `List the owners' GitHub logins in ${OWNERS_FILE}.`);
+  const r = approvalFromEvidence(evidence, { id: model.id, hash: model.hash, owners });
+  if (!r.ok) return pending;
+  return { kind: "approved", by: r.by, url: r.url, commit: approvalCommit(evidence, model.id, model.hash, r) };
+}
+
+/** The result band's facts: the report, checked. */
+function resultBand(root, reportRel, id) {
+  const report = readJson(root, reportRel, null);
+  if (report === null) throw new FactoryError(`${reportRel} is missing`, `Write it: npm run factory -- report ${id} --json`);
+  const problems = reportProblems(report, id);
+  if (problems.length)
+    throw new FactoryError(
+      `${reportRel} is not a build report for spec ${id}: ${problems.join("; ")}`,
+      `Pass the JSON that npm run factory -- report ${id} --json prints.`,
+    );
+  return { kind: "result", report };
+}
+
+/** The band under the header: the approval band before the build, the result band after it. Pending when none is given. */
+function band(model) {
+  const b = model.band ?? { kind: "pending", pullUrl: null };
+  const id = esc(model.id);
+  if (b.kind === "approved")
+    return `<section id="band" class="band approved"><h2>Approval</h2>
+<p>Approved by <b>@${esc(b.by)}</b> ${
+      b.commit ? `at commit <code>${esc(b.commit)}</code>` : "at a commit the record does not name"
+    }. ${link(b.url, "The approval")}</p>
+</section>`;
+  if (b.kind === "result") {
+    const r = b.report;
+    const diffs = r.differences.length
+      ? `<p>${r.differences.length} difference(s) from the approved plan:</p>
+<ul class="diff">${r.differences.map((d) => `<li><b>${esc(d.kind)}</b> ${esc(d.detail)}</li>`).join("")}</ul>`
+      : `<p>Spec ${id} was built as planned: no difference from the approved plan.</p>`;
+    return `<section id="band" class="band result"><h2>Result</h2>
+${diffs}
+<ul class="states">${r.tasks.map((t) => `<li><b>${esc(t.id)}</b> ${esc(t.state)}</li>`).join("")}</ul>
+<p>${link(r.pull_url, "The pull request to main") || "No pull request to main yet."}</p>
+</section>`;
+  }
+  return `<section id="band" class="band pending"><h2>Approval</h2>
+<p>Spec ${id} is not approved. A code owner approves it by commenting exactly this on its pull request:</p>
+<p><code>approve spec ${id}</code> <button type="button" data-copy="approve spec ${id}">Copy</button></p>
+<p>${link(b.pullUrl, "The spec's pull request") || "The spec's pull request was not given (--pull-url)."}</p>
+</section>
+${COPY_SCRIPT}`;
+}
+
+/** The page's first lines: the doctype, then the marker that lets a later refusal know the file is this spec's page. */
+const pageHead = (id) => `<!doctype html>\n<!-- factory:present ${id} -->\n`;
 
 /** One self-contained HTML page for the model. Deterministic: the same model gives the same string. */
 export function renderPage(model) {
@@ -342,8 +494,7 @@ export function renderPage(model) {
 <ul class="files">${t.files.map((f) => `<li><code>${esc(f)}</code></li>`).join("")}</ul></section>`,
     )
     .join("\n");
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  return `${pageHead(esc(model.id))}<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spec ${esc(model.id)}: ${esc(model.title)}</title>
 <style>
 :root{--bg:#fff;--fg:#1a1a1a;--muted:#666;--line:#ddd;--box:#f6f6f6}
@@ -354,6 +505,8 @@ header p,.sc,.files{color:var(--muted)}h1{font-size:22px;margin:0 0 4px}h2{font-
 .files{margin:4px 0 0;padding-left:20px;font-size:13px}.sc{font-size:13px}
 .w{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
 code{font-size:13px}a{color:inherit}figure{margin:0}svg{max-width:100%;height:auto}
+.band{border:2px solid var(--line);border-radius:6px;padding:10px 12px;margin:16px 0}.band h2{margin:0 0 6px}
+.pending{border-color:#c80}.approved{border-color:#2a2}button{font:inherit}
 </style></head><body>
 <header><h1>Spec ${esc(model.id)}: ${esc(model.title)}</h1>
 <p>Rendered from <code>${esc(model.dir)}</code>: ${model.acs.length} criteria, ${model.tasks.length} task(s).</p></header>
@@ -373,27 +526,92 @@ ${model.testStrategy ? `<section id="test-strategy"><h2>Test strategy</h2>\n${ta
 `;
 }
 
-const USAGE = "usage: npm run factory -- present NNN [--out <file>]";
+const USAGE =
+  "usage: npm run factory -- present NNN [--out <file>] [--evidence <file>] [--pull-url <url>] | [--result --report <file>]";
+const VALUED = { "--out": "a file", "--evidence": "a file", "--pull-url": "a URL", "--report": "a file" };
 
-/** The arguments as { id, out }, or { usage } naming what is wrong with them. */
+/** The nearest path at or above `p` that exists (a dangling symlink counts as existing). */
+function nearestExisting(p) {
+  for (let d = p; ; d = path.dirname(d)) {
+    try {
+      lstatSync(d);
+      return d;
+    } catch {
+      if (path.dirname(d) === d) return d;
+    }
+  }
+}
+
+/** What is wrong with the output file, or null: an .html file inside the repository, outside specs/ and .git/, no symlink. */
+function outProblem(root, outFile, given) {
+  if (!outFile.endsWith(".html")) return `--out must name an .html file (got ${given})`;
+  let st = null;
+  try {
+    st = lstatSync(outFile);
+  } catch {
+    // Not there yet: it will be written.
+  }
+  if (st?.isSymbolicLink()) return `--out must not be a symlink (got ${given})`;
+  if (st && !st.isFile()) return `--out must name a file (got ${given})`;
+  const parent = nearestExisting(path.dirname(outFile));
+  let real;
+  try {
+    real = path.join(realpathSync(parent), path.relative(parent, outFile));
+  } catch {
+    return `--out must name a file inside the repository (got ${given}: ${path.relative(root, parent)} cannot be resolved)`;
+  }
+  const rel = path.relative(realpathSync(root), real);
+  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel))
+    return `--out must name a file inside the repository (got ${given})`;
+  const first = rel.split(path.sep)[0].toLowerCase();
+  if (first === "specs" || first === ".git") return `--out must name a file outside specs/ and .git/ (got ${given})`;
+  return null;
+}
+
+/** The arguments as { id, outFile, result, report, evidence, pullUrl }, or { usage } naming what is wrong with them. */
 function presentArgs(root, args) {
   const ids = [];
-  let out;
+  const opt = {};
+  let result = false;
   for (let k = 0; k < args.length; k++) {
-    if (args[k] === "--out") {
-      if (args[k + 1] === undefined || args[k + 1].startsWith("-")) return { usage: "--out needs a file" };
-      out = args[++k];
-    } else if (args[k].startsWith("-")) return { usage: `unknown argument '${args[k]}'` };
-    else ids.push(args[k]);
+    const a = args[k];
+    if (a in VALUED) {
+      if (opt[a] !== undefined) return { usage: `${a} is given twice` };
+      if (args[k + 1] === undefined || args[k + 1].startsWith("-")) return { usage: `${a} needs ${VALUED[a]}` };
+      opt[a] = args[++k];
+    } else if (a === "--result") result = true;
+    else if (a.startsWith("-")) return { usage: `unknown argument '${a}'` };
+    else ids.push(a);
   }
   if (ids.length !== 1) return { usage: "give one spec number" };
-  const outFile = path.resolve(root, out ?? `.factory/pages/${ids[0].padStart(3, "0")}/index.html`);
-  const rel = path.relative(root, outFile);
-  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel))
-    return { usage: `--out must name a file inside the repository (got ${out})` };
-  const first = rel.split(path.sep)[0];
-  if (first === "specs" || first === ".git") return { usage: `--out must name a file outside specs/ and .git/ (got ${out})` };
-  return { id: ids[0], outFile };
+  if (!/^\d{1,3}$/.test(ids[0])) return { usage: `'${ids[0]}' is not a spec number` };
+  if (result && opt["--report"] === undefined) return { usage: "--result needs --report <file>" };
+  if (!result && opt["--report"] !== undefined) return { usage: "--report needs --result" };
+  if (result && opt["--evidence"] !== undefined) return { usage: "--result and --evidence cannot be given together" };
+  if (result && opt["--pull-url"] !== undefined)
+    return { usage: "--result and --pull-url cannot be given together (the report holds the pull request)" };
+  if (opt["--pull-url"] !== undefined && !PULL_URL.test(opt["--pull-url"]))
+    return {
+      usage: `--pull-url must be a GitHub pull request URL, https://github.com/<owner>/<repo>/pull/<n> (got ${opt["--pull-url"]})`,
+    };
+  const id = ids[0].padStart(3, "0");
+  const given = opt["--out"];
+  const outFile = path.resolve(root, given ?? `.factory/pages/${id}/index.html`);
+  const problem = outProblem(root, outFile, given ?? path.relative(root, outFile));
+  if (problem) return { usage: problem };
+  return { id, outFile, result, report: opt["--report"], evidence: opt["--evidence"], pullUrl: opt["--pull-url"] };
+}
+
+/** Remove the page an earlier run wrote for spec `id` at `file`; anything else there (or a symlink) is left alone. */
+function removeStalePage(file, id) {
+  let text;
+  try {
+    if (!lstatSync(file).isFile()) return;
+    text = readFileSync(file, "utf8");
+  } catch {
+    return;
+  }
+  if (text.startsWith(pageHead(id))) rmSync(file);
 }
 
 export function runPresent(root, args, out) {
@@ -404,10 +622,13 @@ export function runPresent(root, args, out) {
   }
   let html;
   try {
-    html = renderPage(pageModel(root, a.id));
+    const model = pageModel(root, a.id);
+    model.band = a.result ? resultBand(root, a.report, model.id) : approvalBand(root, a.evidence, model, a.pullUrl);
+    html = renderPage(model);
   } catch (e) {
-    // A refusal writes nothing, and leaves no page from an earlier run that would show what can no longer be shown.
-    rmSync(a.outFile, { force: true });
+    // A refusal writes nothing, and leaves no page of this spec from an earlier run that would show what can no longer be
+    // shown. Only a file this command wrote for this spec is removed.
+    removeStalePage(a.outFile, a.id);
     throw e;
   }
   mkdirSync(path.dirname(a.outFile), { recursive: true });
