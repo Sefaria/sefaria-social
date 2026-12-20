@@ -48,7 +48,7 @@ const REFUSED = [
   [/@import/i, "@import"],
   [/javascript:/i, "javascript:"],
   [/attributeName\s*=\s*["']?\s*(xlink:)?href/i, "an element that animates an href"],
-  [/\\[0-9a-f]/i, "a CSS escape (it could spell a url)"],
+  [/\\/, "a backslash (a CSS escape can spell url( or @import)"],
 ];
 
 /** What makes a figures file unsafe to insert as it is: scripts, event attributes, embedding, and any URL but a #fragment. */
@@ -76,11 +76,17 @@ export function pageModel(root, id) {
   const tasksRel = `${spec.dir}/tasks.yaml`;
   if (readText(root, tasksRel) === null)
     throw new FactoryError(`spec ${nnn} has no tasks: ${tasksRel} is missing`, `Plan the spec first: /plan-spec ${nnn}.`);
-  const { tasks: raw } = loadTasks(root, spec.dir);
+  const { tasks: raw, problems: taskProblems } = loadTasks(root, spec.dir);
   if (!Array.isArray(raw) || raw.length === 0)
     throw new FactoryError(
       `spec ${nnn} has no tasks: ${tasksRel} lists none`,
       `List the tasks in ${tasksRel} (/plan-spec ${nnn}).`,
+    );
+  const problems = [...spec.problems, ...taskProblems];
+  if (problems.length)
+    throw new FactoryError(
+      `spec ${nnn}'s files do not match their schemas: ${problems.join("; ")}`,
+      `Fix ${spec.specRel} and ${tasksRel} (npm run factory -- compile ${nnn} --draft names the same problems).`,
     );
 
   const planSections = sections(plan.replace(/\r\n/g, "\n"));

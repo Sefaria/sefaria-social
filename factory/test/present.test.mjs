@@ -94,6 +94,18 @@ describe("present: pageModel", () => {
     expect(refusal(repoWith({ [`${DIR}/tasks.yaml`]: TASKS(["AC-001"]) }))?.fix).toBe("string");
   });
 
+  // @guard present/page-complete
+  it("refuses a tasks file or a spec that does not match its schema, naming the problem", () => {
+    expect(refusal(repoWith({ [`${DIR}/tasks.yaml`]: "- acs: [AC-001, AC-002]\n" }))?.message).toMatch(
+      /tasks\.yaml .*required property 'id'/,
+    );
+    expect(refusal(repoWith({ [`${DIR}/spec.md`]: "no frontmatter\n" }))?.message).toMatch(/spec\.md has no YAML frontmatter/);
+    expect(
+      refusal(repoWith(specFiles("900", { slug: "fixture", acs: ["AC-001", "AC-002"], tasks: TASKS(), fm: { risk: "huge" } })))
+        ?.message,
+    ).toMatch(/spec\.md frontmatter \/risk/);
+  });
+
   it("refuses an unsafe figures file, naming it", () => {
     expect(refusal(repoWith({ [`${DIR}/figures.html`]: "<svg onload=x></svg>" }))?.message).toMatch(
       /specs\/900-fixture\/figures\.html .*on…= event attribute/,
@@ -124,7 +136,8 @@ describe("present: figureProblems", () => {
     ["a css url()", '<rect style="fill:url(https://example.test/p)"/>', 'url("https://example.test/p")'],
     ["a quoted css url()", "<style>a{background:url( 'x.png' )}</style>", 'url("x.png")'],
     ["an animated href", '<set attributeName="href" to="https://example.test/"/>', "animates an href"],
-    ["a css escape", "<style>a{background:\\75rl(x.png)}</style>", "CSS escape"],
+    ["a css escape", "<style>a{background:\\75rl(x.png)}</style>", "backslash"],
+    ["an escaped @import", '<style>@\\import "https://example.test/x.css";</style>', "backslash"],
   ])("refuses %s", (_name, html, named) => {
     expect(figureProblems(html).join("\n")).toContain(named);
   });
