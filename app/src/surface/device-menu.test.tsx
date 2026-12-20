@@ -230,6 +230,54 @@ describe("when a device goes away or the browser refuses it (spec 075)", () => {
 
   // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
   // @ac 075/AC-004
+  it("says no other microphone could be used when the default one taken over is unplugged too", async () => {
+    const engine = createFakeEngine({ canChooseSpeaker: true });
+    engine.devices = {
+      ...engine.devices,
+      audioInputs: [
+        { deviceId: "default", label: "Default" },
+        { deviceId: "mic-2", label: "Headset" },
+      ],
+    };
+    const t = await mounted({ engine });
+    await openPreJoin();
+    await pickInPreJoin("audio", "mic-2");
+    await joinFromPreJoin();
+    await unplug(engine, "mic-2");
+    await vi.waitFor(() =>
+      expect(notice()).toEqual(["status", "Your microphone was disconnected. Using the default microphone."]),
+    );
+    await unplug(engine, "default");
+    await vi.waitFor(() =>
+      expect(notice()).toEqual(["status", "Your microphone was disconnected, and no other microphone could be used."]),
+    );
+    expect(t.engine.last().switches).toEqual([{ kind: "audioinput", deviceId: "default" }]);
+  });
+
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
+  // @ac 075/AC-004
+  it("tells a broadcast's viewer when their last speaker is unplugged", async () => {
+    const t = await mounted({ engine: createFakeEngine({ canChooseSpeaker: true, activeFirst: true }) });
+    const tokenSource = async () => ({
+      kind: "ok" as const,
+      url: "wss://livekit.test",
+      token: "bcast-token",
+      expiresAt: "2026-11-24T00:10:00Z",
+    });
+    await act(async () => t.calls.joinWith(`bcast_${ID}`, { tokenSource, viewer: true }));
+    await vi.waitFor(() => expect($('[data-social-call="in-call"]')).not.toBeNull());
+    await press('[data-action="devices"]');
+    await vi.waitFor(() => expect(kinds()).toEqual(["audiooutput"]));
+    await unplug(t.engine, "spk-2");
+    await unplug(t.engine, "spk-1");
+    await vi.waitFor(() =>
+      expect(notice()).toEqual(["status", "Your speaker was disconnected, and no other speaker could be used."]),
+    );
+    expect(devicesButton()).toBeNull();
+  });
+
+  // @feature SESS-082 Choose the microphone, camera and speaker from the call, mid-call, and keep the choice
+  // @ac 075/AC-004
   it("says no other camera could be used when switching to the default fails after an unplug", async () => {
     const t = await mounted();
     await openPreJoin();

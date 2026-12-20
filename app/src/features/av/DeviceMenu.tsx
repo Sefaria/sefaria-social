@@ -45,8 +45,9 @@ export function DeviceMenu({ controller, viewer }: { controller: CallController;
     if (shown) panel.current?.querySelector("select")?.focus();
   }, [shown]);
 
-  // A viewer has nothing to choose where the browser cannot route audio, or lists no speaker.
-  if (viewer && (!controller.canChooseSpeaker() || (list !== null && speakers.length === 0))) return null;
+  // A viewer has nothing to choose where the browser cannot route audio, or lists no speaker: no button, only the notices
+  // (their last speaker unplugged is still said).
+  const nothingToChoose = viewer && (!controller.canChooseSpeaker() || (list !== null && speakers.length === 0));
 
   const chooser = (kind: DeviceKind, label: string, unnamed: string, devices: Device[]) => {
     const active = controller.activeDevice(kind);
@@ -76,27 +77,29 @@ export function DeviceMenu({ controller, viewer }: { controller: CallController;
         button.current?.focus();
       }}
     >
-      <button
-        ref={button}
-        type="button"
-        data-action="devices"
-        aria-expanded={shown}
-        aria-controls={panelId}
-        className={styles.round}
-        title={t.devices}
-        onClick={() => {
-          if (!open) void controller.refreshDevices();
-          setOpen(!open);
-        }}
-      >
-        <DevicesIcon />
-        <span className={styles.label}>{t.devices}</span>
-      </button>
+      {!nothingToChoose && (
+        <button
+          ref={button}
+          type="button"
+          data-action="devices"
+          aria-expanded={shown}
+          aria-controls={panelId}
+          className={styles.round}
+          title={t.devices}
+          onClick={() => {
+            if (!open) void controller.refreshDevices();
+            setOpen(!open);
+          }}
+        >
+          <DevicesIcon />
+          <span className={styles.label}>{t.devices}</span>
+        </button>
+      )}
       {/* A live region that is always there, so a screen reader hears each notice as it appears; empty, it takes no room. */}
       <p role="status" data-device-notice={notice ? `${notice.kind}:${notice.reason}` : ""} className={styles.deviceNotice}>
         {notice ? t.deviceNotices[notice.reason][notice.kind] : ""}
       </p>
-      {shown && (
+      {shown && !nothingToChoose && (
         <div ref={panel} id={panelId} role="group" aria-label={t.devices} data-device-panel="" className={styles.devicePanel}>
           {!viewer && chooser("audioinput", t.microphoneDevice, t.microphone, list.audioInputs)}
           {!viewer && chooser("videoinput", t.cameraDevice, t.camera, list.videoInputs)}

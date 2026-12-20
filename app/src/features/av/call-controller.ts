@@ -376,17 +376,21 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       return;
     }
     if (media !== m) return;
+    const before = deviceList;
     deviceList = list;
-    const lists: [DeviceKind, { deviceId: string }[] | undefined][] = [
-      ["audioinput", list.audioInputs],
-      ["videoinput", list.videoInputs],
-      ["audiooutput", list.audioOutputs],
+    const lists: [DeviceKind, { deviceId: string }[] | undefined, number][] = [
+      ["audioinput", list.audioInputs, before?.audioInputs.length ?? 0],
+      ["videoinput", list.videoInputs, before?.videoInputs.length ?? 0],
+      ["audiooutput", list.audioOutputs, before?.audioOutputs?.length ?? 0],
     ];
-    for (const [kind, devices] of lists) {
+    for (const [kind, devices, listedBefore] of lists) {
       // The device known to be in use before the change: LiveKit may already have moved off one that went away
       // (`selectDefaultDevices` runs before it emits `MediaDevicesChanged`), so what it reports now is not enough.
       const inUse = seen[kind] ?? controller.activeDevice(kind);
-      if (!devices || inUse == null || inUse === "default" || devices.some((d) => d.deviceId === inUse)) continue;
+      if (!devices || inUse == null) continue;
+      // The browser's "default" follows whatever is plugged in, until nothing of its kind is left.
+      const lastGone = devices.length === 0 && listedBefore > 0;
+      if (!lastGone && (inUse === "default" || devices.some((d) => d.deviceId === inUse))) continue;
       const fallback = devices.find((d) => d.deviceId === "default")?.deviceId ?? devices[0]?.deviceId ?? null;
       void enqueue(kind, () => fallBack(m, kind, inUse, fallback));
     }
