@@ -2147,14 +2147,26 @@
       "area": "ops",
       "name": "A finished build is merged into dev when factory landable says yes",
       "description": "The branch names come from `factory/branches.json`. `factory landable` answers yes for a build branch's pull request into the landing branch only when every task is merged, no stop is recorded, CI's `result` passed, the report has no blocking difference and the default branch needs a pull request. A pull request into the default branch is always refused.",
-      "status": "planned",
+      "status": "built",
       "spec": "092",
-      "acs": [],
+      "acs": [
+        "092/AC-001",
+        "092/AC-002",
+        "092/AC-003",
+        "092/AC-004"
+      ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "factory/test/acceptance-092.test.mjs"
+      ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "092",
+          "date": "2026-12-20"
+        }
+      ]
     },
     {
       "id": "OPS-104",
