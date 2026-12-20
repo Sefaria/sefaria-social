@@ -137,7 +137,8 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   let generation = 0; // bumps on every leave or switch, so a late connect from an old attempt is dropped
   let role: "owner" | "member" | null = null;
   let notice: "muted-by-host" | null = null;
-  // Spec 075: a room entered directly whose devices are still being listed; leaving it (or disposing) drops the entry.
+  // Spec 075: a room entered directly whose devices are still being listed. Leaving that room, any change to the call
+  // (opening, cancelling, another entry) and disposing drop the entry.
   let entering: { roomId: string } | null = null;
   const sources = new Map<string, CallSource>();
 
@@ -145,6 +146,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   const step = (event: CallEvent) => {
     const r = transition(view, event);
     if (!r.ok) return false;
+    entering = null; // the viewer did something else with the call while a direct entry listed its devices
     view = r.state;
     emit();
     return true;

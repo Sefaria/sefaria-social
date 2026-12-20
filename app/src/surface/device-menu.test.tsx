@@ -218,6 +218,29 @@ describe("keeping the picked devices for the next call (spec 075)", () => {
     expect([engine.calls.connects.length, t.calls.view().kind]).toEqual([0, "off"]);
   });
 
+  it("does not join a room entered directly once another call was opened and cancelled while devices were listed", async () => {
+    const OTHER = "7a2b3c4d-5e6f-4a7b-8c9d-001122334466";
+    const engine = createFakeEngine();
+    const pending: (() => void)[] = [];
+    const t = await mounted({ engine });
+    engine.listDevices = () => new Promise((resolve) => pending.push(() => resolve(engine.devices)));
+
+    const entering = t.calls.enter(ID, { mic: true, camera: true });
+    await vi.waitFor(() => expect(pending.length).toBe(1));
+    const opening = t.calls.open(OTHER);
+    await vi.waitFor(() => expect(pending.length).toBe(2));
+    await act(async () => {
+      pending[1]!();
+      await opening;
+    });
+    await act(async () => t.calls.cancel());
+    await act(async () => {
+      pending[0]!();
+      await entering;
+    });
+    expect([engine.calls.connects.length, t.calls.view().kind]).toEqual([0, "off"]);
+  });
+
   it("treats storage that is not JSON as nothing remembered", async () => {
     localStorage.setItem(DEVICES_KEY, "{not json");
     const t = await mounted();
