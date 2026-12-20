@@ -29,12 +29,16 @@ The commands are `npm run factory -- <command>`; `npm run factory -- help` lists
 8. **CI**, then the merge. A task's PR targets the spec's build branch `b/NNN-slug` and is merged there by the orchestrating
    session (step 9) only when `factory landable` says yes. Only a person merges to main.
 9. **The whole build** (`/build-spec NNN`): after the one approval, one session works the spec to the end. It asks
-   `npm run factory -- next NNN` for the task to build, starts one builder per task (step 5, unchanged, on a branch cut
-   from the build branch), checks the builder's report against the repository, waits for CI's `result`, asks
-   `npm run factory -- landable --pr <n>` and merges into the build branch only on yes, and repeats. At `done` it opens one
+   `npm run factory -- next NNN` for the task to build after `git fetch origin` (it reads `origin/b/NNN-slug`, and refuses
+   a stale local build branch), starts one builder per task (step 5, unchanged, on a branch cut from the build branch),
+   checks the builder's report against the repository, waits for CI's `result`, asks `npm run factory -- landable --pr
+<n>` and, only on `landable: yes`, merges into the build branch with `gh pr merge <n> --merge --match-head-commit
+<head_sha>` (the head landable printed), and repeats. A stop is committed and pushed on the build branch, so every
+   later session sees it. At `done` it opens one
    PR from the build branch to main, runs `npm run factory -- report NNN --json` and renders the result page with
    `npm run factory -- present NNN --result --report <file>`, publishes it and tells the owner. A person reviews the result
-   page and merges that PR. `factory doctor` fails if the skill loses a step or a stop (`build-spec-steps`).
+   page and merges that PR. `factory doctor` fails if the skill loses a step, a stop or a protection: the fetch, the pinned
+   merge, a "never merge into the default branch" rule (`build-spec-steps`).
 
 ### End to end, and where a person acts
 

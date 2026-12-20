@@ -228,8 +228,13 @@ show <commit>:<path>`).
   order, a step naming `factory -- next`, a step that builds one task with the `build-task` skill, a step naming
   `factory -- landable` before the step that merges (`gh pr merge`, a separate later step), and after the merge a step
   naming `factory -- report` with `factory -- present … --result` at or after it; or when the file does not name every stop
-  reason of `STOP_REASONS` (`review-limit`, `ci-red`, `file-outside-task`, `spec-change`) and `factory -- stop`. One
-  problem line per missing or misordered item (guard `doctor/build-spec-steps`). The `build` module's rules are among
+  reason of `STOP_REASONS` (`review-limit`, `ci-red`, `file-outside-task`, `spec-change`) and `factory -- stop`. It also
+  fails when a protection is gone: the step naming `factory -- next` does not first run `` `git fetch origin` ``; more
+  than one step runs `gh pr merge`; the merge step lacks `--match-head-commit <head_sha>` or does not say it runs only on
+  `` `landable: yes` ``; the file names `--admin` anywhere; a backticked command in a step passes `--facts` or
+  `--evidence` (a critical rule saying never to pass them is allowed); or the critical rules (the text from "Critical
+  rules" to `## Steps`) do not say "never merge into the default branch" and "never proof". One problem line per missing
+  or misordered item (guard `doctor/build-spec-steps`). The `build` module's rules are among
   `allGuards()`, so each needs its `@guard build/<rule>` test.
 
 ## Independent review (`review run`)

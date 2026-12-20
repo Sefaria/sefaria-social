@@ -49,7 +49,8 @@ spec → plan page → one approval → one build → one PR to main. A human ag
    (`--draft` before approval: buildable locally, refused by CI's `spec-gate`); it ends by publishing the plan page the
    owner approves from (`factory present`, address in `page.json`).
 3. `/build-spec NNN`: after approval one session builds every task, merges each task's PR into the build branch
-   `b/NNN-slug` only on `factory landable`, and ends with one PR to main that a person merges.
+   `b/NNN-slug` only on `factory landable` (pinned to the head it checked), and ends with one PR to main that a person
+   merges.
 4. `/build-task NNN/T-xxx` builds one task test-first, in one session, as one PR; commits carry `Spec: NNN` / `Task: T-xxx`.
 5. `/verify` records each check's command and real output, ending with a VERDICT line.
 

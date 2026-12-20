@@ -11,36 +11,42 @@ argument-hint: "NNN"
 1. Every decision is a factory command's answer (`next`, `landable`, `report`), never your opinion.
 2. A builder's final message is a report to check against the repository and `factory report`, never proof.
 3. You never merge into the default branch, never approve a spec, never edit `spec.md`, `acceptance.feature` or
-   `specs/approvals.json`. You merge a task's pull request into the build branch only after `factory landable` says yes.
+   `specs/approvals.json`. You merge a task's pull request into the build branch only after `factory landable` says yes,
+   pinned to the commit it checked. Never bypass branch protection (gh's admin override).
+   You never pass `--facts` or `--evidence`: they exist for tests; the build reads the facts and the approval from GitHub.
 4. Stop when one of these holds, with its reason id exactly as `factory stop` takes it: `review-limit` (the independent
    review still blocks at its limit of three), `ci-red` (CI's `result` is red after two fixes), `file-outside-task` (a task
    needs a file outside its list), `spec-change` (the spec would have to change). On a stop: run
-   `npm run factory -- stop NNN --reason <id> --task T-xxx --detail "<what happened>"`, commit and push `stop.json` on the
-   build branch, render and publish the result page (step 7, without the pull request), tell the owner, and end. A person
-   clears a stop by deleting the file.
+   `npm run factory -- stop NNN --reason <id> --task T-xxx --detail "<what happened>"`, commit `stop.json` on the build
+   branch with no `Task:` trailer and push it, so a later session in any checkout sees it; render and publish the result
+   page (step 7, without the pull request), tell the owner, and end. A person clears a stop by deleting the file from the
+   build branch.
 5. If the independent reviewer cannot run at all (not installed, not signed in, usage limit), that is not a pass and not one
    of the four stops: pause, tell the owner why and when it can resume, and merge nothing unreviewed.
+6. Builders work one at a time in this checkout, so their review state (`.factory/review.json`) is here. When `next` hands
+   out several tasks, each extra builder works in its own git worktree with dependencies installed; pass that worktree as
+   `--review-root <dir>` to both `landable` and `report`.
 
 ## Steps
 
-1. Run `npm run factory -- next NNN --json`. `refused`: tell the owner what is missing and end. `stopped`: show the stop and
-   end. `done`: go to step 7. On the first task, create the build branch `b/<spec folder name>` from the approved commit and
-   push it.
+1. Run `git fetch origin`, then `npm run factory -- next NNN --json`; it reads `origin/<build branch>`. `refused`: tell the
+   owner what is missing and end. `stopped`: show the stop and end. `done`: go to step 7. On the first task, create the
+   build branch `b/<spec folder name>` from the approved commit and push it. Build from `origin/<build branch>`.
 2. Build ONE task: start one builder (a subagent on a cheaper model) that runs the `build-task` skill unchanged for
-   `NNN/T-xxx`, on a task branch cut from the build branch, with its pull request against the build branch. One builder at
-   a time in this checkout; when `next` handed out several tasks, each extra builder gets its own git worktree with
-   dependencies installed.
+   `NNN/T-xxx`, on a task branch cut from `origin/<build branch>`, with its pull request against the build branch.
 3. When the builder reports, check its claims: the commits and changed files on its branch, and wait for CI's `result` on
    the pull request's head commit.
-4. Run `npm run factory -- landable --pr <n>` (add `--review-root <dir>` when the builder worked in another worktree). On
-   no, send the builder back with the reasons; a red `result` at most twice, then stop with `ci-red`.
-5. Only when step 4 printed yes: `gh pr merge <n> --merge`, into the build branch.
+4. Run `npm run factory -- landable --pr <n>` (with `--review-root <dir>` for a builder in another worktree). It prints
+   `landable: yes` or no, and the `head_sha` it checked. On no, send the builder back with the reasons; a red `result` at
+   most twice, then stop with `ci-red`.
+5. Only when step 4 printed `landable: yes`: `gh pr merge <n> --merge --match-head-commit <head_sha>`, with the `head_sha`
+   step 4 printed, into the build branch. If GitHub refuses because the head moved, run step 4 again.
 6. Go back to step 1.
-7. At `done`: open ONE pull request from the build branch to the default branch, then run
-   `npm run factory -- report NNN --json --pull-url <its url>` into `.factory/report.json` and
-   `npm run factory -- present NNN --result --report .factory/report.json`. Publish the page as the plan page was published,
-   update `specs/NNN-slug/page.json`, and edit the pull request's body to link the result page and list the differences.
-   Tell the owner and end. A person merges it.
+7. At `done`: fetch, check out the build branch fast-forwarded to `origin/<build branch>`, open ONE pull request from it to
+   the default branch, then run `npm run factory -- report NNN --json --pull-url <its url>` (with each `--review-root`
+   step 4 used) into `.factory/report.json` and `npm run factory -- present NNN --result --report .factory/report.json`.
+   Publish the page as the plan page was published, update `specs/NNN-slug/page.json`, and edit the pull request's body to
+   link the result page and list the differences. Tell the owner and end. A person merges it.
 
 ## Start signal
 

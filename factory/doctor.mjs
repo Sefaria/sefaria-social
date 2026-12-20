@@ -596,6 +596,10 @@ const SPEC_SKILL = ".claude/skills/build-spec/SKILL.md";
  * `build-task` skill, the landable check (`factory -- landable`) in a step before the one that merges (`gh pr merge`), and at
  * the end the report (`factory -- report`) and the result page (`factory -- present` with `--result`). The file must name
  * every stop reason `factory stop` takes, and that command. An edit that drops or reorders one would go unnoticed otherwise.
+ * It must also keep its protections: the step asking for the next task first runs `git fetch origin`; exactly one step
+ * merges, pinned with `--match-head-commit` and only on `landable: yes`; no `--admin` anywhere; no `--facts` or
+ * `--evidence` in a command (a backticked span) of a step, though a rule may say never to pass them; and the critical
+ * rules say "never merge into the default branch" and "never proof".
  */
 export function checkBuildSpec(root) {
   const text = readText(root, SPEC_SKILL)?.replace(/\r\n/g, "\n");
@@ -643,6 +647,47 @@ export function checkBuildSpec(root) {
       problems.push(`${SPEC_SKILL} does not name the stop reason \`${id}\`, so the build cannot stop for it`);
   if (!/factory -- stop\b/.test(text))
     problems.push(`${SPEC_SKILL} does not say how to record a stop (\`npm run factory -- stop\`)`);
+  problems.push(...buildSpecProtections(text, steps, next));
+  return problems;
+}
+
+/** The protections of the build-spec skill (see checkBuildSpec); `next` is the index of the step naming `factory -- next`. */
+function buildSpecProtections(text, steps, next) {
+  const problems = [];
+  if (next !== -1) {
+    const step = steps[next];
+    const fetch = step.indexOf("`git fetch origin`");
+    if (fetch === -1 || fetch > step.search(/factory -- next\b/))
+      problems.push(
+        `${SPEC_SKILL}: the step that asks for the next task does not first run \`git fetch origin\`, so it could read a stale build branch`,
+      );
+  }
+  const merges = steps.filter((s) => /\bgh pr merge\b/.test(s));
+  if (merges.length > 1)
+    problems.push(
+      `${SPEC_SKILL}: ${merges.length} steps run \`gh pr merge\`; exactly one may, so every merge is the one checked by landable`,
+    );
+  if (merges.length > 0) {
+    if (!/--match-head-commit <head_sha>/.test(merges[0]))
+      problems.push(
+        `${SPEC_SKILL}: the step that merges (\`gh pr merge\`) does not pass \`--match-head-commit <head_sha>\`, so a commit pushed after the landable check could merge unchecked`,
+      );
+    if (!(/\bonly\b/i.test(merges[0]) && /`landable: yes`/.test(merges[0])))
+      problems.push(
+        `${SPEC_SKILL}: the step that merges (\`gh pr merge\`) does not say it runs only when landable printed \`landable: yes\``,
+      );
+  }
+  if (/--admin\b/.test(text))
+    problems.push(`${SPEC_SKILL} names \`--admin\`, which merges past branch protection; the build never uses it`);
+  const commands = steps.flatMap((s) => [...s.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]));
+  for (const flag of ["--facts", "--evidence"])
+    if (commands.some((c) => new RegExp(`(^|\\s)${flag}\\b`).test(c)))
+      problems.push(`${SPEC_SKILL}: a step's command passes \`${flag}\`, which exists for tests; the build reads it from GitHub`);
+  const head = text.split(/^## Steps[ \t]*$/m)[0];
+  const at = head.search(/critical rules/i);
+  const rules = (at === -1 ? "" : head.slice(at)).replace(/\s+/g, " ").toLowerCase();
+  for (const phrase of ["never merge into the default branch", "never proof"])
+    if (!rules.includes(phrase)) problems.push(`${SPEC_SKILL}: the critical rules do not say "${phrase}"`);
   return problems;
 }
 

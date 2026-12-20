@@ -377,11 +377,12 @@ describe("doctor: the planning skill ends with the page (spec 091)", () => {
 
 describe("doctor: the orchestrating skill names its steps in order and its stops (spec 091)", () => {
   const SKILL = ".claude/skills/build-spec/SKILL.md";
-  const STOPS = "Stops: `npm run factory -- stop NNN --reason <id>` with review-limit, ci-red, file-outside-task or spec-change.";
-  const NEXT = "Run `npm run factory -- next NNN --json`.";
+  const STOPS =
+    "**Critical rules**: never merge into the default branch; a builder's report is never proof. Stops: `npm run factory -- stop NNN --reason <id>` with review-limit, ci-red, file-outside-task or spec-change.";
+  const NEXT = "Run `git fetch origin`, then `npm run factory -- next NNN --json`.";
   const BUILD = "Start one builder that runs the `build-task` skill for one task.";
   const LANDABLE = "Run `npm run factory -- landable --pr <n>`.";
-  const MERGE = "On yes only, `gh pr merge <n> --merge`.";
+  const MERGE = "Only on `landable: yes`, `gh pr merge <n> --merge --match-head-commit <head_sha>`.";
   const REPORT = "Run `npm run factory -- report NNN --json`, then `npm run factory -- present NNN --result --report <file>`.";
   const steps = (...lines) =>
     ["# Build a spec", "", STOPS, "", "## Steps", "", ...lines.map((l, i) => `${i + 1}. ${l}`), ""].join("\n");
@@ -452,6 +453,86 @@ describe("doctor: the orchestrating skill names its steps in order and its stops
   // @guard doctor/build-spec-steps
   it("fails when the skill file is missing", () => {
     expect(checkBuildSpec(makeRepo())).toEqual([`${SKILL} is missing, so no session can build an approved spec to the end`]);
+  });
+});
+
+describe("doctor: the orchestrating skill keeps its protections (spec 091)", () => {
+  const SKILL = ".claude/skills/build-spec/SKILL.md";
+  const real = () => read(REPO, SKILL).replace(/\r\n/g, "\n");
+  /** The real skill with `from` replaced by `to` (it must be there exactly once): the problems doctor finds in it. */
+  const edited = (from, to) => {
+    const text = real();
+    expect(text.split(from).length).toBe(2);
+    const root = makeRepo();
+    write(root, { [SKILL]: text.replace(from, to) });
+    return checkBuildSpec(root);
+  };
+  const MERGE_STEP = "`gh pr merge <n> --merge --match-head-commit <head_sha>`";
+
+  it("the real skill passes, though its critical rules name --facts and --evidence in a never-pass rule", () => {
+    expect(real()).toContain("never pass `--facts` or `--evidence`");
+    expect(checkBuildSpec(REPO)).toEqual([]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when the merge drops --match-head-commit", () => {
+    expect(edited(MERGE_STEP, "`gh pr merge <n> --merge`")).toEqual([
+      `${SKILL}: the step that merges (\`gh pr merge\`) does not pass \`--match-head-commit <head_sha>\`, so a commit pushed after the landable check could merge unchecked`,
+    ]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when the merge step no longer says it runs only on landable: yes", () => {
+    expect(edited("Only when step 4 printed `landable: yes`:", "After step 4:")).toEqual([
+      `${SKILL}: the step that merges (\`gh pr merge\`) does not say it runs only when landable printed \`landable: yes\``,
+    ]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when a second step merges", () => {
+    expect(edited("6. Go back to step 1.", "6. If in doubt, `gh pr merge <n> --merge`, then go back to step 1.")).toEqual([
+      `${SKILL}: 2 steps run \`gh pr merge\`; exactly one may, so every merge is the one checked by landable`,
+    ]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when the file names gh's admin override", () => {
+    expect(edited(MERGE_STEP, "`gh pr merge <n> --merge --admin --match-head-commit <head_sha>`")).toEqual([
+      `${SKILL} names \`--admin\`, which merges past branch protection; the build never uses it`,
+    ]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when a step's command passes --facts", () => {
+    expect(
+      edited("`npm run factory -- landable --pr <n>`", "`npm run factory -- landable --pr <n> --facts .factory/facts.json`"),
+    ).toEqual([`${SKILL}: a step's command passes \`--facts\`, which exists for tests; the build reads it from GitHub`]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when a step's command passes --evidence", () => {
+    expect(edited("`npm run factory -- next NNN --json`", "`npm run factory -- next NNN --json --evidence e.json`")).toEqual([
+      `${SKILL}: a step's command passes \`--evidence\`, which exists for tests; the build reads it from GitHub`,
+    ]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when the critical rules no longer say never merge into the default branch", () => {
+    expect(edited("never merge into the default branch", "do not merge into main")).toEqual([
+      `${SKILL}: the critical rules do not say "never merge into the default branch"`,
+    ]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when the critical rules no longer say a builder's report is never proof", () => {
+    expect(edited("never proof", "not proof")).toEqual([`${SKILL}: the critical rules do not say "never proof"`]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when the step that asks for the next task no longer fetches origin first", () => {
+    expect(edited("Run `git fetch origin`, then `npm run factory -- next", "Run `npm run factory -- next")).toEqual([
+      `${SKILL}: the step that asks for the next task does not first run \`git fetch origin\`, so it could read a stale build branch`,
+    ]);
   });
 });
 
