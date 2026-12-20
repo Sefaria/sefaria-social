@@ -70,6 +70,7 @@ files are exempt from task coverage and the gate prints a `bootstrap` notice. Pr
 | P4 feed and cards                              | 015–018 |
 | P5 release                                     | 019–021 |
 | F2 factory specs (agent lanes, metrics, retro) | 080–089 |
+| F3 factory flow (plan page, automatic build)   | 091–099 |
 
 Factory specs touch protected paths (`factory/**`, `.github/**`, `.claude/**`), so they are `risk: high`.
 
