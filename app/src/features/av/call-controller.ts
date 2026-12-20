@@ -14,7 +14,15 @@ import { roomControllerFor } from "~/features/session/controller";
 import { roomSessionsFor } from "~/features/session/sessions";
 import { loadLiveKit } from "./load-livekit";
 import { INITIAL_CALL, callRoom, transition, type CallEvent, type CallView, type DeviceChoice } from "./machine";
-import { MediaPermissionError, type CallMedia, type DeviceList, type LoadEngine, type MediaEngine, type Preview } from "./media";
+import {
+  MediaPermissionError,
+  type CallMedia,
+  type DeviceKind,
+  type DeviceList,
+  type LoadEngine,
+  type MediaEngine,
+  type Preview,
+} from "./media";
 import { documentHostFor } from "~/features/host/document-host";
 import { rememberChoice, rememberDevice, rememberedDevices, type CallChoice } from "./device-memory";
 
@@ -98,6 +106,17 @@ export interface CallController {
   setMic(on: boolean): Promise<void>;
   setCamera(on: boolean): Promise<void>;
   setScreen(on: boolean): Promise<void>;
+  /** Spec 075: whether the call can be played through a chosen speaker (once the engine is loaded). */
+  canChooseSpeaker(): boolean;
+  /** Spec 075: the device of that kind the call uses (null: the browser's default, or not known). */
+  activeDevice(kind: DeviceKind): string | null;
+  /** Spec 075: list the browser's devices again (the Devices panel opening; a view-only viewer's first listing). */
+  refreshDevices(): Promise<void>;
+  /**
+   * Spec 075 AC-002: use this device from now on without leaving the call, and remember it for the next call and for a
+   * reconnect. A switch that fails keeps the call and the device in use.
+   */
+  switchDevice(kind: DeviceKind, deviceId: string): Promise<void>;
   confirmSwitch(): Promise<void>;
   cancelSwitch(): void;
   dismiss(): void;
@@ -175,6 +194,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   function teardown(): Promise<void> {
     generation++;
     clearTimers();
+    switching.clear(); // a new call never waits behind the old one's device switches
     offMedia.forEach((off) => off());
     offMedia = [];
     const m = media;
@@ -252,7 +272,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
         camera: opts.camera,
         audioDeviceId: devices.audioDeviceId,
         videoDeviceId: devices.videoDeviceId,
-        audioOutputId: rememberedIn(deviceList).audioOutputId,
+        audioOutputId: speaker,
       });
       if (gen !== generation) {
         void m.disconnect();
@@ -266,7 +286,30 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
     }
   }
 
+  // The devices the call uses, for a reconnect and for the Devices panel: what it joined with, then what was switched to
+  // (spec 075 AC-002). null: the browser's default.
   let lastDevices: DeviceChoice = ALL_OFF;
+  let speaker: string | null = null;
+  const switching = new Map<DeviceKind, Promise<void>>(); // the latest switch of each kind, settled or not
+
+  /** Spec 075 AC-002: one switch. A failed one keeps the call and the device in use (it never rejects). */
+  async function switchNow(m: CallMedia, kind: DeviceKind, deviceId: string) {
+    // `m` is the call the device was picked in: a switch queued behind another is dropped once that call has ended.
+    if (media !== m || view.kind !== "in-call" || !m.switchDevice) return;
+    try {
+      await m.switchDevice(kind, deviceId);
+    } catch {
+      // The select shows the device in use again.
+      emit();
+      return;
+    }
+    if (media !== m) return; // the call ended or reconnected meanwhile
+    if (kind === "audioinput") lastDevices = { ...lastDevices, audioDeviceId: deviceId };
+    else if (kind === "videoinput") lastDevices = { ...lastDevices, videoDeviceId: deviceId };
+    else speaker = deviceId;
+    rememberDevice(kind, deviceId);
+    emit();
+  }
 
   function reconnect(roomId: string) {
     offMedia.forEach((off) => off());
@@ -355,6 +398,8 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   async function joined(roomId: string, devices: DeviceChoice) {
     leaving = false;
     lastDevices = devices;
+    // The remembered speaker, where the devices were listed (a view-only viewer's are not when it joins, spec 043).
+    speaker = rememberedIn(deviceList).audioOutputId;
     startedAt = Date.now();
     peak = 0;
     release = sources.has(roomId) ? null : sessions.acquire(roomId, "call");
@@ -522,6 +567,32 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
         const self = media.participants().find((p) => p.local);
         step({ type: "toggle", screen: self?.screen ?? on });
       }
+    },
+
+    canChooseSpeaker: () => engine?.canChooseSpeaker?.() ?? false,
+    activeDevice(kind) {
+      const chosen =
+        kind === "audioinput" ? lastDevices.audioDeviceId : kind === "videoinput" ? lastDevices.videoDeviceId : speaker;
+      return chosen ?? media?.activeDevice?.(kind) ?? null;
+    },
+    async refreshDevices() {
+      try {
+        deviceList = await (await ensureEngine()).listDevices();
+        emit();
+      } catch {
+        report("av.error", { kind: "device_list" });
+      }
+    },
+    switchDevice(kind, deviceId) {
+      // One switch of a kind at a time, through any going back after a failure, so the last device picked is the one in use.
+      const m = media;
+      if (!m) return Promise.resolve();
+      const run = (switching.get(kind) ?? Promise.resolve()).then(() => switchNow(m, kind, deviceId));
+      switching.set(
+        kind,
+        run.catch(() => undefined),
+      );
+      return run;
     },
 
     async confirmSwitch() {

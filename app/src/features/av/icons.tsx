@@ -44,6 +44,17 @@ export const ScreenIcon = () =>
     </>,
   );
 
+/** Sliders: the call's devices (spec 075). */
+export const DevicesIcon = () =>
+  svg(
+    <>
+      <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" />
+      <circle cx="16" cy="6" r="2" />
+      <circle cx="10" cy="12" r="2" />
+      <circle cx="18" cy="18" r="2" />
+    </>,
+  );
+
 export const LeaveIcon = () => svg(<path d="M4 15c4-4 12-4 16 0l-2 3-3-1v-2a10 10 0 0 0-6 0v2l-3 1z" />);
 
 /** Up to two initials from a display name ("Avi Owner" → "AO", "רבקה" → "ר"). */
