@@ -376,17 +376,44 @@ export function reportProblems(report, id) {
   return problems;
 }
 
-/** What is wrong with approval evidence (what `approval evidence` writes) that approvalFromEvidence could not read. */
+const isText = (v) => typeof v === "string";
+const isFilledText = (v) => typeof v === "string" && v !== "";
+
+/** What is wrong with one comment or review of the evidence, each problem naming its field. */
+function signalProblems(s, where, kind) {
+  if (!isObject(s)) return [`${where} must be an object`];
+  const problems = [];
+  if (s.kind !== kind) problems.push(`${where}.kind must be "${kind}"`);
+  if (!(Number.isInteger(s.id) || isFilledText(s.id))) problems.push(`${where}.id must be a number or a non-empty text`);
+  if (!isFilledText(s.url)) problems.push(`${where}.url must be a non-empty text`);
+  if (!isText(s.login)) problems.push(`${where}.login must be a text`);
+  if (!isText(s.type)) problems.push(`${where}.type must be a text`);
+  if (!(s.via_app === null || isText(s.via_app))) problems.push(`${where}.via_app must be a text or null`);
+  if (!isText(s.body)) problems.push(`${where}.body must be a text`);
+  for (const k of ["created_at", "updated_at"]) if (!isFilledText(s[k])) problems.push(`${where}.${k} must be a non-empty text`);
+  if (kind === "review" && !isText(s.state)) problems.push(`${where}.state must be a text`);
+  return problems;
+}
+
+/**
+ * What is wrong with approval evidence (what `approval evidence` writes and approvalFromEvidence reads), each problem naming
+ * its field: { pulls: [{ url, author, comments: [signal], reviews: [signal] }] }, every signal with kind, id, url, login,
+ * type, via_app, body, created_at and updated_at, and a review with its state.
+ */
 export function evidenceProblems(evidence) {
   if (!isObject(evidence)) return ["the evidence must be a JSON object"];
   if (!Array.isArray(evidence.pulls)) return ["pulls must be a list"];
   const problems = [];
   evidence.pulls.forEach((pull, i) => {
     if (!isObject(pull)) return problems.push(`pulls[${i}] must be an object`);
-    for (const k of ["comments", "reviews"]) {
-      if (pull[k] === undefined) continue;
+    if (!isFilledText(pull.url)) problems.push(`pulls[${i}].url must be a text`);
+    if (!isText(pull.author)) problems.push(`pulls[${i}].author must be a text`);
+    for (const [k, kind] of [
+      ["comments", "comment"],
+      ["reviews", "review"],
+    ]) {
       if (!Array.isArray(pull[k])) problems.push(`pulls[${i}].${k} must be a list`);
-      else pull[k].forEach((s, j) => isObject(s) || problems.push(`pulls[${i}].${k}[${j}] must be an object`));
+      else pull[k].forEach((s, j) => problems.push(...signalProblems(s, `pulls[${i}].${k}[${j}]`, kind)));
     }
   });
   return problems;
@@ -530,35 +557,41 @@ const USAGE =
   "usage: npm run factory -- present NNN [--out <file>] [--evidence <file>] [--pull-url <url>] | [--result --report <file>]";
 const VALUED = { "--out": "a file", "--evidence": "a file", "--pull-url": "a URL", "--report": "a file" };
 
-/** The nearest path at or above `p` that exists (a dangling symlink counts as existing). */
-function nearestExisting(p) {
-  for (let d = p; ; d = path.dirname(d)) {
-    try {
-      lstatSync(d);
-      return d;
-    } catch {
-      if (path.dirname(d) === d) return d;
-    }
+/**
+ * The lstat of `p`, or null when nothing is there. Any other failure (no permission, an I/O error, a file where a directory
+ * should be) is a refusal naming the path and the error code.
+ */
+function lstatOrNull(root, p) {
+  try {
+    return lstatSync(p);
+  } catch (e) {
+    if (e?.code === "ENOENT") return null;
+    throw new FactoryError(
+      `${path.relative(root, p) || "."} cannot be examined (${e?.code ?? e})`,
+      "Fix the path's permissions, or pass another --out.",
+    );
   }
+}
+
+/** The nearest path at or above `p` that exists (a dangling symlink counts as existing). */
+function nearestExisting(root, p) {
+  let d = p;
+  while (lstatOrNull(root, d) === null && path.dirname(d) !== d) d = path.dirname(d);
+  return d;
 }
 
 /** What is wrong with the output file, or null: an .html file inside the repository, outside specs/ and .git/, no symlink. */
 function outProblem(root, outFile, given) {
   if (!outFile.endsWith(".html")) return `--out must name an .html file (got ${given})`;
-  let st = null;
-  try {
-    st = lstatSync(outFile);
-  } catch {
-    // Not there yet: it will be written.
-  }
+  const st = lstatOrNull(root, outFile);
   if (st?.isSymbolicLink()) return `--out must not be a symlink (got ${given})`;
   if (st && !st.isFile()) return `--out must name a file (got ${given})`;
-  const parent = nearestExisting(path.dirname(outFile));
+  const parent = nearestExisting(root, path.dirname(outFile));
   let real;
   try {
     real = path.join(realpathSync(parent), path.relative(parent, outFile));
-  } catch {
-    return `--out must name a file inside the repository (got ${given}: ${path.relative(root, parent)} cannot be resolved)`;
+  } catch (e) {
+    return `--out must name a file inside the repository (got ${given}: ${path.relative(root, parent)} cannot be resolved, ${e?.code ?? e})`;
   }
   const rel = path.relative(realpathSync(root), real);
   if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel))
@@ -603,15 +636,10 @@ function presentArgs(root, args) {
 }
 
 /** Remove the page an earlier run wrote for spec `id` at `file`; anything else there (or a symlink) is left alone. */
-function removeStalePage(file, id) {
-  let text;
-  try {
-    if (!lstatSync(file).isFile()) return;
-    text = readFileSync(file, "utf8");
-  } catch {
-    return;
-  }
-  if (text.startsWith(pageHead(id))) rmSync(file);
+function removeStalePage(root, file, id) {
+  const st = lstatOrNull(root, file);
+  if (!st?.isFile()) return;
+  if (readFileSync(file, "utf8").startsWith(pageHead(id))) rmSync(file);
 }
 
 export function runPresent(root, args, out) {
@@ -628,7 +656,7 @@ export function runPresent(root, args, out) {
   } catch (e) {
     // A refusal writes nothing, and leaves no page of this spec from an earlier run that would show what can no longer be
     // shown. Only a file this command wrote for this spec is removed.
-    removeStalePage(a.outFile, a.id);
+    removeStalePage(root, a.outFile, a.id);
     throw e;
   }
   mkdirSync(path.dirname(a.outFile), { recursive: true });

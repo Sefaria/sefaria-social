@@ -1,7 +1,9 @@
 // Unit and guard tests for factory/present.mjs (the plan page). Guards are tagged @guard present/<rule>; the end-to-end cases
 // through the CLI are in acceptance-091.test.mjs.
+import { chmodSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { makeRepo, specFiles, write } from "./helpers.mjs";
+import { cli, makeRepo, specFiles, write } from "./helpers.mjs";
 import {
   COPY_SCRIPT,
   RULES,
@@ -349,9 +351,27 @@ describe("present: the report a result page is rendered from", () => {
   });
 });
 
+const SIGNAL = {
+  kind: "comment",
+  id: 1,
+  url: "https://github.com/o/r/pull/7#issuecomment-1",
+  login: "owner-one",
+  type: "User",
+  via_app: null,
+  body: "approve spec 900",
+  created_at: "2026-01-02T10:00:00Z",
+  updated_at: "2026-01-02T10:00:00Z",
+};
+const REVIEW = { ...SIGNAL, kind: "review", id: 2, body: "", state: "APPROVED" };
+const PULL = { number: 7, url: "https://github.com/o/r/pull/7", author: "owner-one", comments: [SIGNAL], reviews: [REVIEW] };
+const withPull = (o) => ({ pulls: [{ ...PULL, ...o }] });
+const withComment = (o) => withPull({ comments: [{ ...SIGNAL, ...o }] });
+const omit = (obj, key) => Object.fromEntries(Object.entries(obj).filter(([k]) => k !== key));
+
 describe("present: the evidence the approval band reads", () => {
   it("accepts the shape approval evidence writes", () => {
-    expect(evidenceProblems({ pulls: [{ url: "u", comments: [], reviews: [] }] })).toEqual([]);
+    expect(evidenceProblems({ pulls: [PULL] })).toEqual([]);
+    expect(evidenceProblems({ pulls: [] })).toEqual([]);
   });
 
   // @guard present/evidence-valid
@@ -359,9 +379,34 @@ describe("present: the evidence the approval band reads", () => {
     ["not an object", "x", "the evidence must be a JSON object"],
     ["no pulls list", {}, "pulls must be a list"],
     ["a pull that is not an object", { pulls: [null] }, "pulls[0] must be an object"],
-    ["comments that are not a list", { pulls: [{ comments: {} }] }, "pulls[0].comments must be a list"],
-    ["a review that is not an object", { pulls: [{ reviews: [1] }] }, "pulls[0].reviews[0] must be an object"],
+    ["a pull with no url", { pulls: [omit(PULL, "url")] }, "pulls[0].url must be a text"],
+    ["a pull with no author", { pulls: [omit(PULL, "author")] }, "pulls[0].author must be a text"],
+    ["comments that are not a list", withPull({ comments: {} }), "pulls[0].comments must be a list"],
+    ["no reviews list", { pulls: [omit(PULL, "reviews")] }, "pulls[0].reviews must be a list"],
+    ["a review that is not an object", withPull({ reviews: [1] }), "pulls[0].reviews[0] must be an object"],
+    ["a comment of another kind", withComment({ kind: "review" }), 'pulls[0].comments[0].kind must be "comment"'],
+    ["a signal with no id", withPull({ comments: [omit(SIGNAL, "id")] }), "pulls[0].comments[0].id"],
+    ["a signal with no url", withPull({ comments: [omit(SIGNAL, "url")] }), "pulls[0].comments[0].url"],
+    ["a signal with no login", withPull({ comments: [omit(SIGNAL, "login")] }), "pulls[0].comments[0].login"],
+    ["a signal with no type", withPull({ comments: [omit(SIGNAL, "type")] }), "pulls[0].comments[0].type"],
+    ["a via_app that is not text or null", withComment({ via_app: 3 }), "pulls[0].comments[0].via_app"],
+    ["a signal with no body", withPull({ comments: [omit(SIGNAL, "body")] }), "pulls[0].comments[0].body"],
+    ["no created_at", withPull({ comments: [omit(SIGNAL, "created_at")] }), "pulls[0].comments[0].created_at"],
+    ["no updated_at", withPull({ comments: [omit(SIGNAL, "updated_at")] }), "pulls[0].comments[0].updated_at"],
+    ["a review with no state", withPull({ reviews: [omit(REVIEW, "state")] }), "pulls[0].reviews[0].state"],
   ])("refuses %s, naming the field", (_name, evidence, named) => {
     expect(evidenceProblems(evidence).join("\n")).toContain(named);
+  });
+});
+
+describe("present: --out is read with care", () => {
+  it("refuses, naming the error, when the output path cannot be examined", () => {
+    const root = repoWith({ "out/locked/keep.txt": "x\n" });
+    chmodSync(path.join(root, "out/locked"), 0o000);
+    const r = cli(root, ["present", "900", "--out", "out/locked/page.html"]);
+    chmodSync(path.join(root, "out/locked"), 0o755);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("present: FAIL");
+    expect(r.out).toContain("out/locked/page.html cannot be examined (EACCES)");
   });
 });
