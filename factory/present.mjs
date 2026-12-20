@@ -419,17 +419,27 @@ export function evidenceProblems(evidence) {
   return problems;
 }
 
-/** The short commit of the record behind an approval approvalFromEvidence accepted, or "" when the record names none. */
+/**
+ * The short commit of the record behind an approval approvalFromEvidence accepted. A matching record whose commit is not a
+ * hex commit is refused, naming the comment it is in.
+ */
 function approvalCommit(evidence, id, hash, approval) {
-  const pull = evidence.pulls.find((p) => p.url === approval.pull);
+  const i = evidence.pulls.findIndex((p) => p.url === approval.pull);
+  const pull = evidence.pulls[i];
   const comments = pull?.comments ?? [];
   const signals = [...comments, ...(pull?.reviews ?? [])];
-  for (const c of comments) {
+  for (const [j, c] of comments.entries()) {
     if (c.login !== RECORDER.login || c.type !== RECORDER.type) continue;
     for (const rec of parseRecords(c.body)) {
       if (rec.spec !== id || rec.hash !== hash) continue;
       const source = signals.find((s) => s.kind === rec.source && String(s.id) === String(rec.source_id));
-      if (source?.url === approval.url && /^[0-9a-f]{7,40}$/.test(rec.commit)) return rec.commit.slice(0, 7);
+      if (source?.url !== approval.url) continue;
+      if (typeof rec.commit !== "string" || !/^[0-9a-f]{7,40}$/.test(rec.commit))
+        throw new FactoryError(
+          `pulls[${i}].comments[${j}]: the approval record's commit must be a hex commit of 7 to 40 characters`,
+          "Pass the evidence the recording workflow's comments hold, unchanged.",
+        );
+      return rec.commit.slice(0, 7);
     }
   }
   return "";

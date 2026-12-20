@@ -81,7 +81,9 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
 - The band under the header is chosen by the command's inputs, never by the page:
   - The approval band (default). `--evidence <file>` is the JSON `approval check --evidence` reads; the decision is
     `approvalFromEvidence` with the owners in `factory/owners.json`. Approved: `@login`, the short commit of the matching
-    record, and a link to the approval; no button, no script. Not approved (no evidence, or no valid owner approval of
+    record, and a link to the approval; no button, no script. Evidence that fails its shape (`evidenceProblems`: every
+    pull's `url`, `author`, `comments`, `reviews`, every signal's fields), or a matching record whose commit is not a hex
+    commit, is refused (exit 1) naming the field. Not approved (no evidence, or no valid owner approval of
     the current content hash): the text `approve spec NNN`, a button that copies it, and a link to `--pull-url` (an
     `https://github.com/<owner>/<repo>/pull/<n>` URL) when given. The button's script, `COPY_SCRIPT`, is a fixed string
     with no value from a file in it, and the only script a page may hold.

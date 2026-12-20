@@ -3,7 +3,7 @@
 import { chmodSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { cli, makeRepo, specFiles, write } from "./helpers.mjs";
+import { cli, exists, makeRepo, specFiles, write } from "./helpers.mjs";
 import {
   COPY_SCRIPT,
   RULES,
@@ -408,5 +408,28 @@ describe("present: --out is read with care", () => {
     expect(r.code).toBe(1);
     expect(r.out).toContain("present: FAIL");
     expect(r.out).toContain("out/locked/page.html cannot be examined (EACCES)");
+  });
+});
+
+describe("present: the commit of the approval record", () => {
+  // @guard present/evidence-valid
+  it("refuses a matching record whose commit is not a hex commit, naming the field, and writes nothing", () => {
+    const root = repoWith({ "factory/owners.json": { owners: ["owner-one"] } });
+    const hash = pageModel(root, "900").hash;
+    const record = { v: 1, spec: "900", hash, by: "owner-one", source: "comment", source_id: 1, commit: 1234567 };
+    const recorder = {
+      ...SIGNAL,
+      id: 9,
+      url: "https://github.com/o/r/pull/7#issuecomment-9",
+      login: "github-actions[bot]",
+      type: "Bot",
+      via_app: "github-actions",
+      body: `Recorded.\n<!-- factory:spec-approval ${JSON.stringify(record)} -->`,
+    };
+    write(root, { ".factory/evidence.json": withPull({ comments: [SIGNAL, recorder], reviews: [] }) });
+    const r = cli(root, ["present", "900", "--evidence", ".factory/evidence.json", "--out", "out/page.html"]);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("pulls[0].comments[1]: the approval record's commit must be a hex commit of 7 to 40 characters");
+    expect(exists(root, "out/page.html")).toBe(false);
   });
 });
