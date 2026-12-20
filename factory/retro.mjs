@@ -2,13 +2,22 @@
 // The deterministic half of the weekly retro (plan 5.9): the numbers, the state of past action items, and recurring problems,
 // computed from the metrics store (factory-data `metrics/*.jsonl`), the last four retros and factory/quarantine.yaml. The retro
 // agent (retro.yml) then writes the narrative sections under the numbers; it never recomputes them.
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+//
+// Spec 088, for a session that writes the narrative outside Actions:
+//   retro pending [--ref <ref> | --retros <dir>] [--out <dir>]
+//       the oldest week whose published retro has numbers and an empty "Narrative"; --out copies it and the four before it.
+//   retro publish <file> [--numbers <file>] [--remote <name>] [--dry-run]
+//       publish a finished retro to factory-data, refused when it differs from the published numbers anywhere outside
+//       "Narrative" and "Action items".
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { readMetrics } from "./metrics.mjs";
+import { spawnSync } from "node:child_process";
+import { BRANCH, commitToDataBranch, readMetrics } from "./metrics.mjs";
+import { FactoryError, readAtRef, tryGit } from "./lib/repo.mjs";
 import { loadQuarantine } from "./test-health.mjs";
 
 /** Rule ids; each has a negative test tagged `@guard retro/<id>` (doctor checks). */
-export const RULES = ["metrics-valid", "action-items"];
+export const RULES = ["metrics-valid", "action-items", "pending", "numbers-unchanged"];
 
 /** ISO week of a date, e.g. "2026-W48". */
 export function isoWeek(d) {
@@ -190,11 +199,207 @@ export function buildRetro({ metricsDir, retrosDir, root, week, fixture = false,
   return { md, week: thisWeek, problems, stats: s };
 }
 
+/** The two sections a person or an agent writes. Every other part of a retro file is generated and never changes. */
+export const WRITTEN = ["Narrative", "Action items"];
+const WEEK_FILE = /^(\d{4}-W\d{2})\.md$/;
+
+/** A retro file as its parts, in order: the text above the first "## " heading (name ""), then one part per heading. */
+export function sections(text) {
+  const parts = [{ name: "", lines: [] }];
+  for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
+    const m = line.match(/^##\s+(.+?)\s*$/);
+    if (m) parts.push({ name: m[1], lines: [] });
+    else parts.at(-1).lines.push(line.trimEnd());
+  }
+  return parts.map((p) => ({ name: p.name, body: p.lines.join("\n").trim() }));
+}
+
+/** The numbers job's placeholder under "Narrative" (buildRetro writes it). Other italic lines are someone's writing. */
+const PLACEHOLDER = /^_Written by the retro agent\b.*_$/;
+/** A fetch of the data branch answers within this or is given up. */
+export const FETCH_TIMEOUT_MS = 60_000;
+
+/** True when the "Narrative" section holds nothing but blank lines and the numbers job's placeholder. */
+export function narrativeEmpty(text) {
+  const body = sections(text).find((s) => s.name === "Narrative")?.body ?? "";
+  return body.split("\n").every((l) => !l.trim() || PLACEHOLDER.test(l.trim()));
+}
+
+/** The oldest week whose retro has an empty narrative, from [{ week, text }]. */
+export function pendingWeek(retros) {
+  const sorted = [...retros].sort((a, b) => a.week.localeCompare(b.week));
+  return { pending: sorted.find((r) => narrativeEmpty(r.text))?.week ?? null, count: sorted.length, sorted };
+}
+
+/**
+ * Why a finished retro may not replace the published numbers: a list of problems, empty when it may. Only the two written
+ * sections may differ; the heading, every generated section and the order of the sections must be the same.
+ */
+export function publishProblems(numbersText, finishedText) {
+  const a = sections(numbersText);
+  const b = sections(finishedText);
+  const title = (s) => (s.name ? `section "${s.name}"` : "the heading above the first section");
+  const problems = [];
+  if (!narrativeEmpty(numbersText))
+    return ['section "Narrative" is already written in the published retro; a finished retro is never replaced'];
+  for (const s of a) {
+    const same = b.filter((x) => x.name === s.name);
+    if (same.length === 0) problems.push(`${title(s)} is missing; the published numbers have it`);
+    else if (same.length > 1) problems.push(`${title(s)} appears ${same.length} times`);
+    else if (!WRITTEN.includes(s.name) && same[0].body !== s.body)
+      problems.push(`${title(s)} differs from the published numbers`);
+  }
+  for (const s of b)
+    if (!a.some((x) => x.name === s.name))
+      problems.push(
+        `${title(s)} is not in the published numbers; write only under ${WRITTEN.map((w) => `"${w}"`).join(" and ")}`,
+      );
+  if (!problems.length && a.map((s) => s.name).join("\n") !== b.map((s) => s.name).join("\n"))
+    problems.push("the sections are in a different order from the published numbers");
+  if (!problems.length && narrativeEmpty(finishedText))
+    problems.push('section "Narrative" is empty; there is nothing to publish');
+  return problems;
+}
+
+/**
+ * The change `publish` commits, for commitToDataBranch: it runs in a fresh checkout of the branch's tip on every attempt, so
+ * the comparison is against the numbers that are about to be replaced, not against an earlier read. A refusal is not retried.
+ */
+export function publishChange(dest, finished) {
+  return (wt) => {
+    const full = path.join(wt, dest);
+    if (!existsSync(full)) throw new Error(`refused: ${BRANCH} no longer has ${dest}`);
+    const problems = publishProblems(readFileSync(full, "utf8"), finished);
+    if (problems.length) throw new Error(`refused: ${problems.join("; ")}`);
+    writeFileSync(full, finished);
+    return [dest];
+  };
+}
+
+function readRetros(root, opt) {
+  if (opt("--retros")) {
+    const dir = path.resolve(root, opt("--retros"));
+    if (!existsSync(dir))
+      throw new FactoryError(`${opt("--retros")} does not exist`, "Pass the folder that holds the retro files.");
+    return readdirSync(dir)
+      .filter((f) => WEEK_FILE.test(f))
+      .map((f) => ({ week: f.match(WEEK_FILE)[1], text: readFileSync(path.join(dir, f), "utf8") }));
+  }
+  const ref = opt("--ref") ?? `origin/${BRANCH}`;
+  const names = tryGit(root, ["ls-tree", "--name-only", ref, "retros/"]);
+  if (names === null)
+    throw new FactoryError(
+      `${ref} is not a ref in this repository`,
+      `Fetch the data branch first: git fetch origin ${BRANCH}:refs/remotes/origin/${BRANCH}`,
+    );
+  return names
+    .split("\n")
+    .map((n) => path.posix.basename(n))
+    .filter((f) => WEEK_FILE.test(f))
+    .map((f) => ({ week: f.match(WEEK_FILE)[1], text: readAtRef(root, ref, `retros/${f}`) ?? "" }));
+}
+
+function runPending(root, opt, out) {
+  const { pending, count, sorted } = pendingWeek(readRetros(root, opt));
+  if (!pending) {
+    out.log(`retro: NOTHING PENDING (${count} retro${count === 1 ? "" : "s"}, each with a narrative)`);
+    return 0;
+  }
+  if (opt("--out")) {
+    const dir = path.resolve(root, opt("--out"));
+    mkdirSync(path.join(dir, "past"), { recursive: true });
+    writeFileSync(path.join(dir, `${pending}.md`), sorted.find((r) => r.week === pending).text);
+    for (const r of sorted.filter((r) => r.week < pending).slice(-4))
+      writeFileSync(path.join(dir, "past", `${r.week}.md`), r.text);
+  }
+  out.log(
+    `retro: PENDING ${pending}${opt("--out") ? ` (numbers written to ${path.join(opt("--out"), `${pending}.md`)}; earlier retros in ${path.join(opt("--out"), "past")})` : ""}`,
+  );
+  return 0;
+}
+
+function runPublish(root, args, opt, out) {
+  const file = args[1];
+  const week = file && path.basename(file).match(WEEK_FILE)?.[1];
+  if (!week || !existsSync(path.resolve(root, file))) {
+    out.err(`${USAGE}\n  publish needs an existing file named <YYYY-Www>.md`);
+    return 2;
+  }
+  const remote = opt("--remote") ?? "origin";
+  const dest = `retros/${week}.md`;
+  const finished = readFileSync(path.resolve(root, file), "utf8");
+  let numbers;
+  if (opt("--numbers")) numbers = readFileSync(path.resolve(root, opt("--numbers")), "utf8");
+  else {
+    // The numbers as they are on the remote now, not as an earlier fetch left them.
+    const fetched = spawnSync("git", ["fetch", "--quiet", remote, `+refs/heads/${BRANCH}:refs/factory-data/tip`], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: FETCH_TIMEOUT_MS,
+      killSignal: "SIGKILL",
+    });
+    if (fetched.status !== 0)
+      throw new FactoryError(
+        fetched.error?.code === "ETIMEDOUT" || fetched.signal === "SIGKILL"
+          ? `fetching ${BRANCH} from ${remote} gave no answer within ${FETCH_TIMEOUT_MS / 1000} s`
+          : `could not fetch ${BRANCH} from ${remote}`,
+        `The branch must exist (CI creates it) and ${remote} must be reachable.`,
+      );
+    numbers = readAtRef(root, "refs/factory-data/tip", dest);
+  }
+  if (numbers == null) {
+    out.err(
+      `retro: REFUSED\n  x ${BRANCH} has no ${dest}; only a week whose numbers are published can be finished\n    fix: run retro pending to see which week is waiting.`,
+    );
+    return 1;
+  }
+  const problems = publishProblems(numbers, finished);
+  if (!(sections(finished)[0].body.split("\n")[0] === `# Retro ${week}`))
+    problems.unshift(`the file's first line is not "# Retro ${week}"`);
+  if (problems.length) {
+    out.err(
+      `retro: REFUSED\n${problems.map((p) => `  x ${p}`).join("\n")}\n    fix: restore everything outside ${WRITTEN.map((w) => `"${w}"`).join(" and ")} from the published numbers (retro pending --out <dir> writes them again); the numbers are computed and never edited.`,
+    );
+    return 1;
+  }
+  if (args.includes("--dry-run")) {
+    out.log(`retro: WOULD PUBLISH ${dest} (dry run; nothing was pushed)`);
+    return 0;
+  }
+  const r = commitToDataBranch(root, publishChange(dest, finished), {
+    branch: BRANCH,
+    remote,
+    message: `retro ${week}: narrative and action items`,
+  });
+  if (!r.ok && /^refused: /.test(r.error)) {
+    out.err(
+      `retro: REFUSED\n  x ${r.error.replace(/^refused: /, "")}\n    fix: the retro on ${BRANCH} changed while you wrote; run retro pending --out <dir> again. If it names this week, move your two sections into the new file; if not, someone else finished it and there is nothing to publish.`,
+    );
+    return 1;
+  }
+  if (!r.ok) {
+    out.err(
+      `retro: FAIL\n  x could not publish ${dest}: ${r.error}\n    fix: check that you can push to ${BRANCH} on ${remote}, then run it again.`,
+    );
+    return 1;
+  }
+  out.log(`retro: PUBLISHED ${dest} to ${BRANCH} on ${remote}`);
+  return 0;
+}
+
+const USAGE = [
+  "usage: retro --metrics <dir> [--retros <dir>] [--week YYYY-Www] [--out <file>] [--fixture]",
+  "       retro pending [--ref <ref> | --retros <dir>] [--out <dir>]",
+  "       retro publish <YYYY-Www.md> [--numbers <file>] [--remote <name>] [--dry-run]",
+].join("\n");
+
 export function runRetro(root, args, out) {
   const opt = (f) => (args.indexOf(f) >= 0 ? args[args.indexOf(f) + 1] : undefined);
+  if (args[0] === "pending") return runPending(root, opt, out);
+  if (args[0] === "publish") return runPublish(root, args, opt, out);
   const metricsDir = opt("--metrics");
   if (!metricsDir) {
-    out.err("usage: retro --metrics <dir> [--retros <dir>] [--week YYYY-Www] [--out <file>] [--fixture]");
+    out.err(USAGE);
     return 2;
   }
   const r = buildRetro({

@@ -26,6 +26,8 @@ const USAGE = `usage: npm run factory -- <command> [args]   (global: --root <dir
   flake <run.json> <run.json> … tests with mixed results across runs
   quarantine [--report <f>]    validate factory/quarantine.yaml; judge a report with quarantined tests not gating
   retro --metrics <dir> …      the weekly retro's numbers (docs/retros/ format)
+  retro pending               the oldest week whose published retro has no narrative (--ref, --retros, --out <dir>)
+  retro publish <file>         publish a finished retro; refused if anything but Narrative and Action items changed
   quality-score [--check]      generate docs/QUALITY_SCORE.md (or check it is current)
   holdout validate|score|issues …  holdout scenario format, satisfaction score, redacted issue bodies
   review run --base <ref>      the builder's last act: Codex reviews base..HEAD under the base's REVIEW.md (--out <file>)

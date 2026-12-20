@@ -50,6 +50,7 @@ export const RULES = [
   "owners",
   "approval-workflow",
   "build-review-step",
+  "scheduled-retro",
 ];
 
 export const CLAUDE_MD_MAX = 150;
@@ -536,6 +537,39 @@ export function checkBuildReview(root) {
   return problems;
 }
 
+const RETRO_PROMPT = "factory/prompts/scheduled-retro.md";
+const RETRO_SKILL = ".claude/skills/retro/SKILL.md";
+
+/**
+ * Spec 088: the weekly retro's narrative is written by a scheduled local session whose whole instruction is one prompt file
+ * plus the retro skill. Nothing else in the repository runs that file, so losing it, or a skill that tells the session it
+ * may not be used there, would end the retro silently.
+ */
+export function checkScheduledRetro(root) {
+  const problems = [];
+  const prompt = readText(root, RETRO_PROMPT);
+  if (prompt === null) problems.push(`${RETRO_PROMPT} is missing, so the scheduled retro has nothing to run`);
+  else
+    for (const [needle, why] of [
+      ["cli.mjs retro pending", "find the week to write"],
+      ["cli.mjs retro publish", "publish through the command that protects the numbers"],
+      ["origin/main", "run the default branch's code rather than whatever is checked out"],
+      [RETRO_SKILL, "follow the retro skill"],
+    ])
+      if (!prompt.includes(needle)) problems.push(`${RETRO_PROMPT} does not name '${needle}', so the session would not ${why}`);
+  const skill = readText(root, RETRO_SKILL);
+  const description = String((skill === null ? null : frontmatter(skill))?.description ?? "");
+  if (skill === null) problems.push(`${RETRO_SKILL} is missing, so the scheduled retro has no rules`);
+  else if (
+    !description.includes(RETRO_PROMPT) ||
+    /\bnot\s+(to\s+be\s+)?use[d]?\s+from\s+a\s+local\s+session\b/i.test(description)
+  )
+    problems.push(
+      `${RETRO_SKILL} does not allow a scheduled local session: its description must name ${RETRO_PROMPT} as a use, and must not say "Do not use from a local session"`,
+    );
+  return problems;
+}
+
 export function runChecks(root) {
   return [
     ["hooks-registered", checkHooks(root)],
@@ -554,6 +588,7 @@ export function runChecks(root) {
     ["owners", checkOwners(root)],
     ["approval-workflow", checkApprovalWorkflow(root)],
     ["build-review-step", checkBuildReview(root)],
+    ["scheduled-retro", checkScheduledRetro(root)],
   ];
 }
 
