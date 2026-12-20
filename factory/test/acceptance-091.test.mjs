@@ -471,26 +471,6 @@ describe("spec 091: the result band", () => {
   });
 });
 
-describe("spec 091: the bands' arguments", () => {
-  // @ac 091/AC-002
-  // @ac 091/AC-005
-  it.each([
-    ["--result without --report", ["--result"], "--result needs --report"],
-    ["--report without --result", ["--report", "r.json"], "--report needs --result"],
-    ["--result with --evidence", ["--result", "--report", "r.json", "--evidence", "e.json"], "--result and --evidence"],
-    ["--result with --pull-url", ["--result", "--report", "r.json", "--pull-url", PULL], "--result and --pull-url"],
-    ["a --pull-url that is not a GitHub pull request", ["--pull-url", "https://example.test/pull/7"], "--pull-url must be"],
-    ["a --pull-url with a script scheme", ["--pull-url", "javascript:alert(1)"], "--pull-url must be"],
-    ["--evidence with no file", ["--evidence"], "--evidence needs a file"],
-  ])("refuses %s as a usage error, writing nothing", (_name, extra, named) => {
-    const root = repoWith();
-    const r = cli(root, ["present", "900", ...extra]);
-    expect(r.code).toBe(2);
-    expect(r.out).toContain(`present: ${named}`);
-    expect(exists(root, PAGE)).toBe(false);
-  });
-});
-
 const PLAN_SKILL = ".claude/skills/plan-spec/SKILL.md";
 const EXAMPLE = ".claude/skills/plan-spec/references/plan-page-example.html";
 
@@ -566,5 +546,25 @@ describe("spec 091: the planning skill's worked example of a figures file", () =
     expect(r.out).toBe(`present: wrote ${PAGE}\n`);
     expect(r.code).toBe(0);
     expect(read(root, PAGE)).toContain('<marker id="arrow"');
+  });
+});
+
+describe("spec 091: the bands' arguments", () => {
+  // @ac 091/AC-002
+  // @ac 091/AC-005
+  it.each([
+    ["--result without --report", ["--result"], "--result needs --report"],
+    ["--report without --result", ["--report", "r.json"], "--report needs --result"],
+    ["--result with --evidence", ["--result", "--report", "r.json", "--evidence", "e.json"], "--result and --evidence"],
+    ["--result with --pull-url", ["--result", "--report", "r.json", "--pull-url", PULL], "--result and --pull-url"],
+    ["a --pull-url that is not a GitHub pull request", ["--pull-url", "https://example.test/pull/7"], "--pull-url must be"],
+    ["a --pull-url with a script scheme", ["--pull-url", "javascript:alert(1)"], "--pull-url must be"],
+    ["--evidence with no file", ["--evidence"], "--evidence needs a file"],
+  ])("refuses %s as a usage error, writing nothing", (_name, extra, named) => {
+    const root = repoWith();
+    const r = cli(root, ["present", "900", ...extra]);
+    expect(r.code).toBe(2);
+    expect(r.out).toContain(`present: ${named}`);
+    expect(exists(root, PAGE)).toBe(false);
   });
 });
