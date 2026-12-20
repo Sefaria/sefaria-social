@@ -289,6 +289,26 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   // (spec 075 AC-002). null: the browser's default.
   let lastDevices: DeviceChoice = ALL_OFF;
   let speaker: string | null = null;
+  const switching = new Map<DeviceKind, Promise<void>>(); // the latest switch of each kind, settled or not
+
+  /** Spec 075 AC-002: one switch. A failed one keeps the call and the device in use (it never rejects). */
+  async function switchNow(kind: DeviceKind, deviceId: string) {
+    const m = media;
+    if (view.kind !== "in-call" || !m?.switchDevice) return;
+    try {
+      await m.switchDevice(kind, deviceId);
+    } catch {
+      // The select shows the device in use again.
+      emit();
+      return;
+    }
+    if (media !== m) return; // the call ended or reconnected meanwhile
+    if (kind === "audioinput") lastDevices = { ...lastDevices, audioDeviceId: deviceId };
+    else if (kind === "videoinput") lastDevices = { ...lastDevices, videoDeviceId: deviceId };
+    else speaker = deviceId;
+    rememberDevice(kind, deviceId);
+    emit();
+  }
 
   function reconnect(roomId: string) {
     offMedia.forEach((off) => off());
@@ -562,22 +582,14 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
         report("av.error", { kind: "device_list" });
       }
     },
-    async switchDevice(kind, deviceId) {
-      const m = media;
-      if (view.kind !== "in-call" || !m?.switchDevice) return;
-      try {
-        await m.switchDevice(kind, deviceId);
-      } catch {
-        // The call and the device in use stay as they were; the select shows the device in use again.
-        emit();
-        return;
-      }
-      if (media !== m) return; // the call ended or reconnected meanwhile
-      if (kind === "audioinput") lastDevices = { ...lastDevices, audioDeviceId: deviceId };
-      else if (kind === "videoinput") lastDevices = { ...lastDevices, videoDeviceId: deviceId };
-      else speaker = deviceId;
-      rememberDevice(kind, deviceId);
-      emit();
+    switchDevice(kind, deviceId) {
+      // One switch of a kind at a time, through any going back after a failure, so the last device picked is the one in use.
+      const run = (switching.get(kind) ?? Promise.resolve()).then(() => switchNow(kind, deviceId));
+      switching.set(
+        kind,
+        run.catch(() => undefined),
+      );
+      return run;
     },
 
     async confirmSwitch() {

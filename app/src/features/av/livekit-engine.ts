@@ -187,17 +187,16 @@ function connected(room: Room): CallMedia & { attachExisting(): void } {
     async switchDevice(kind, deviceId) {
       // Spec 075 AC-002: exact, so a device that cannot be opened fails rather than quietly becoming another one. A published
       // track restarts on the new device; one that is off takes it from the room's capture defaults when turned on.
-      // LiveKit stops a published track before opening the new device, and does not reopen the old one when that fails: a
-      // failed switch goes back to the device in use (loosely, so the browser's default serves if it has gone), so the
-      // microphone or camera keeps working.
+      // LiveKit stops a published track before opening the new device, and does not reopen the old one when that fails; a
+      // speaker can fail on one participant's audio after others moved. A failed switch goes back to the device in use
+      // (loosely, so the browser's default serves if it has gone), so the microphone, camera and speaker keep working. The
+      // controller runs one switch of a kind at a time, so this never undoes a later one.
       const before = room.getActiveDevice(kind);
       const restore = () =>
-        kind === "audiooutput"
-          ? Promise.resolve()
-          : room.switchActiveDevice(kind, before ?? "default", false).then(
-              () => undefined,
-              () => undefined,
-            );
+        room.switchActiveDevice(kind, before ?? "default", false).then(
+          () => undefined,
+          () => undefined,
+        );
       let ok: boolean;
       try {
         ok = await room.switchActiveDevice(kind, deviceId, true);

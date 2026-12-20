@@ -243,6 +243,34 @@ describe("the Devices panel in a call (spec 075)", () => {
     expect(localStorage.getItem(DEVICES_KEY)).toBeNull();
   });
 
+  // @ac 075/AC-002
+  it("switches one device of a kind at a time, so the last one picked is the one in use", async () => {
+    const t = await mounted();
+    await openPreJoin();
+    await joinFromPreJoin();
+    const call = t.engine.last();
+    const switchNow = call.switchDevice.bind(call);
+    const held: (() => void)[] = [];
+    call.switchDevice = (kind, id) => new Promise<void>((go) => held.push(go)).then(() => switchNow(kind, id));
+    await press('[data-action="devices"]');
+    call.failNextSwitch("audioinput", new MediaPermissionError("no-device"));
+    await pick("audioinput", "mic-2");
+    await pick("audioinput", "mic-1");
+    expect(held.length).toBe(1);
+    await act(async () => held[0]!());
+    await vi.waitFor(() => expect(held.length).toBe(2));
+    await act(async () => held[1]!());
+    await vi.waitFor(() => expect(call.switches.length).toBe(2));
+    expect([call.switches, selected("audioinput"), localStorage.getItem(DEVICES_KEY)]).toEqual([
+      [
+        { kind: "audioinput", deviceId: "mic-2" },
+        { kind: "audioinput", deviceId: "mic-1" },
+      ],
+      "mic-1",
+      JSON.stringify({ audioinput: "mic-1" }),
+    ]);
+  });
+
   // @ac 075/AC-006
   it("names devices by number while the browser gives no names, never an empty option", async () => {
     const engine = createFakeEngine({ canChooseSpeaker: true });

@@ -35,6 +35,9 @@ export interface FakeCall extends CallMedia {
   setRecording(on: boolean): void;
   /** Play the owner muting one of the viewer's tracks through the server (spec 039). */
   muteByHost(source: "microphone" | "camera" | "screen_share"): void;
+  /** Spec 075: the fake always has the optional device members. */
+  switchDevice(kind: DeviceKind, deviceId: string): Promise<void>;
+  activeDevice(kind: DeviceKind): string | null;
   /** Spec 075: the device switches asked for, in order. */
   switches: { kind: DeviceKind; deviceId: string }[];
   /** Spec 075: the device a microphone or camera came from each time it was turned on (null: the browser's default). */
