@@ -13,6 +13,7 @@ import {
 import { z } from "zod";
 import {
   asPermissionError,
+  MediaPermissionError,
   type CallMedia,
   type CallParticipant,
   type ConnectionState,
@@ -183,6 +184,13 @@ function connected(room: Room): CallMedia & { attachExisting(): void } {
     recording: () => recordingOf(room.metadata),
     audioBlocked: () => !room.canPlaybackAudio,
     startAudio: () => room.startAudio(),
+    async switchDevice(kind, deviceId) {
+      // Spec 075 AC-002: exact, so a device that cannot be opened fails rather than quietly becoming another one. A published
+      // track restarts on the new device; one that is off takes it from the room's capture defaults when turned on.
+      const ok = await guard(room.switchActiveDevice(kind, deviceId, true));
+      if (!ok) throw new MediaPermissionError("no-device");
+    },
+    activeDevice: (kind) => room.getActiveDevice(kind) ?? null,
     async disconnect() {
       await room.disconnect(true); // stops every local track
     },

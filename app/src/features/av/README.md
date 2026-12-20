@@ -7,3 +7,7 @@ their names), validated on read; the controller starts the pre-join step and a r
 the browser still lists, and the default for one it does not. The chosen devices are the LiveKit room's capture and output
 defaults. `media.ts`'s device members (`audioOutputs`, `switchDevice`, `activeDevice`, `onDevicesChanged`, `canChooseSpeaker`,
 `audioOutputId`) are optional, so a fake that lacks them keeps working; `test-media.ts` is the fake engine the tests use.
+In a call, `DeviceMenu.tsx` (a disclosure in the control bar, not a modal) lists the devices and switches through the
+controller's `switchDevice`, which calls LiveKit's `switchActiveDevice(kind, id, exact)`, remembers the id and keeps it for a
+reconnect; a switch that fails keeps the device in use. A broadcast's view-only viewer gets the speaker only, listed when the
+panel opens.

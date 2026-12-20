@@ -90,8 +90,42 @@
 
 .controls {
   flex: none;
+  flex-wrap: wrap;
   justify-content: center;
   min-block-size: 40px;
+}
+
+/* Spec 075: the Devices panel opens on its own line above the control bar's buttons, in the flow, so the window never clips
+   it; the tiles give it the room. */
+.deviceMenu {
+  display: contents;
+}
+
+.devicePanel {
+  order: -1;
+  display: grid;
+  flex-basis: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--sefaria-space-2, 8px);
+  padding: var(--sefaria-space-2, 8px);
+  border: 1px solid var(--sefaria-color-border, #dddddd);
+  border-radius: var(--sefaria-radius-md, 8px);
+  background: var(--sefaria-color-surface, #ffffff);
+  color: var(--sefaria-color-text, inherit);
+}
+
+.deviceChooser {
+  display: grid;
+  gap: 4px;
+  color: var(--sefaria-color-text-muted, #6f6f6f);
+  font-size: 0.75rem;
+}
+
+.deviceChooser select {
+  min-inline-size: 0;
+  min-block-size: 32px;
+  font: inherit;
+  font-size: 0.8125rem;
 }
 
 .devices {

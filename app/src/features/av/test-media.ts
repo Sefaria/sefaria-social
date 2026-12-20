@@ -6,6 +6,7 @@ import {
   type CallParticipant,
   type ConnectOptions,
   type ConnectionState,
+  type DeviceKind,
   type DeviceList,
   type DisconnectReason,
   type MediaEngine,
@@ -34,6 +35,12 @@ export interface FakeCall extends CallMedia {
   setRecording(on: boolean): void;
   /** Play the owner muting one of the viewer's tracks through the server (spec 039). */
   muteByHost(source: "microphone" | "camera" | "screen_share"): void;
+  /** Spec 075: the device switches asked for, in order. */
+  switches: { kind: DeviceKind; deviceId: string }[];
+  /** Spec 075: the device a microphone or camera came from each time it was turned on (null: the browser's default). */
+  turnedOnWith: { kind: DeviceKind; deviceId: string | null }[];
+  /** Spec 075: the next switch of this kind fails like the browser would. */
+  failNextSwitch(kind: DeviceKind, error: Error): void;
 }
 
 export interface FakeEngine extends MediaEngine {
@@ -134,6 +141,13 @@ export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
       const listeners = new Set<() => void>();
       const connListeners = new Set<(s: ConnectionState, r?: DisconnectReason) => void>();
       const hostMuteListeners = new Set<(s: "microphone" | "camera" | "screen_share") => void>();
+      // Spec 075: the devices in use, like LiveKit's: the ones connected with, then the ones switched to.
+      const active: Partial<Record<DeviceKind, string>> = {
+        ...(options.audioDeviceId ? { audioinput: options.audioDeviceId } : {}),
+        ...(options.videoDeviceId ? { videoinput: options.videoDeviceId } : {}),
+        ...(options.audioOutputId ? { audiooutput: options.audioOutputId } : {}),
+      };
+      const switchFailures = new Map<DeviceKind, Error>();
       const emit = () => [...listeners].forEach((cb) => cb());
       const call: FakeCall = {
         options,
@@ -141,6 +155,22 @@ export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
         visible: [],
         attached: [],
         calls: { mic: [], camera: [], screen: [], startAudio: 0 },
+        switches: [],
+        turnedOnWith: [],
+        async switchDevice(kind, deviceId) {
+          call.switches.push({ kind, deviceId });
+          const failure = switchFailures.get(kind);
+          if (failure) {
+            switchFailures.delete(kind);
+            throw failure;
+          }
+          active[kind] = deviceId;
+          emit();
+        },
+        activeDevice: (kind) => active[kind] ?? null,
+        failNextSwitch(kind, error) {
+          switchFailures.set(kind, error);
+        },
         participants: () => [{ ...local }, ...remote.map((p) => ({ ...p }))],
         subscribe(cb) {
           listeners.add(cb);
@@ -163,12 +193,14 @@ export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
         },
         async setMicrophone(on) {
           call.calls.mic.push(on);
+          if (on) call.turnedOnWith.push({ kind: "audioinput", deviceId: active.audioinput ?? null });
           local.mic = on;
           emit();
         },
         async setCamera(on) {
           call.calls.camera.push(on);
           if (on && deny) throw new MediaPermissionError("denied");
+          if (on) call.turnedOnWith.push({ kind: "videoinput", deviceId: active.videoinput ?? null });
           local.camera = on;
           emit();
         },
