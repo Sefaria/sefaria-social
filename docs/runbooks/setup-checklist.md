@@ -290,3 +290,16 @@ These are proposals by the F2 worker for a human to rewrite and own. Once real, 
       merges to main; `factory landable` refusing a pull request into `main` is only the agent's own check. Agents merge task
       pull requests into a spec's build branch `b/NNN-slug`, which this rule must leave open to them, and never with
       `gh pr merge --admin`: give the orchestrating session's credentials no bypass of any ruleset.
+- [ ] **Create `dev`, the landing branch** (spec 092; the name is `landing` in `factory/branches.json`): create it from
+      `main` (`git push origin origin/main:refs/heads/dev`). Finished builds and spec pull requests target it; until it
+      exists `/build-spec` pushes the build branch, says so and opens no pull request.
+- [ ] **Require `result` on `dev`**: a ruleset on `dev` requiring the `result` status check, with no force pushes and no
+      deletion (no pull request rule: the agent's sync below is a push). `ci.yml` already runs on pushes to `dev`
+      (doctor's `landing-branch` checks it). `/build-spec` merges `main` into `dev` after each promotion by a direct push (a fast-forward when `dev` has not moved
+      since the promotion); if the ruleset refuses that push, the session says so and a person merges `main` into `dev`.
+- [ ] **Protect `main` with a pull request rule** (spec 092): `factory landable` answers no to every landing on `dev`
+      until the `main` ruleset (or branch protection) requires a pull request, and says which setting is missing. A person
+      promotes `dev` to `main`: run `npm run factory -- promotion`, then open and merge the pull request from `dev`.
+- [ ] **An identity for the agent** (spec 092): a machine account or a GitHub App for the orchestrating session that can
+      push branches, open pull requests and merge into `dev` and `b/*` build branches, and cannot merge or push to `main`
+      (not in `main`'s bypass list, no admin role). Sign the session's `gh` in as it, not as a person who may merge to `main`.

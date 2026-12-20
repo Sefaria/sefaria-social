@@ -299,8 +299,10 @@ result, contains, reasons }`. It merges nothing and opens nothing: a person open
   output is never printed (its standard error is read only to tell "not signed in"). A missing or signed-out `gh` is a
   refusal with a fix line, `ghClient({ fix })`'s: the default names `--evidence`; `landable` passes its own.
 
-- The orchestrating skill (AC-011): `/build-spec NNN` (`.claude/skills/build-spec/SKILL.md`) runs these commands from the
-  approval to the one pull request for main; the agent merges task pull requests into the build branch only, never to main.
+- The orchestrating skill (AC-011; spec 092 AC-005): `/build-spec NNN` (`.claude/skills/build-spec/SKILL.md`) runs these
+  commands from the approval to the build's merge into the landing branch: task pull requests into the build branch, then
+  the build's one pull request into the landing branch, each only on `landable: yes`; never to main, which a person
+  promotes to with `promotion` as the report.
   `doctor`'s `build-spec-steps` check (`checkBuildSpec`) fails when the skill is missing; when its Steps lack, in this
   order, a step naming `factory -- next`, a step that builds one task with the `build-task` skill, a step naming
   `factory -- landable` before the step that merges (`gh pr merge`, a separate later step), and after the merge a step
@@ -310,8 +312,15 @@ result, contains, reasons }`. It merges nothing and opens nothing: a person open
   than one step runs `gh pr merge`; the merge step lacks `--match-head-commit <head_sha>` or does not say it runs only on
   `` `landable: yes` ``; the file names `--admin` anywhere; a backticked command in a step passes `--facts` or
   `--evidence` (a critical rule saying never to pass them is allowed); or the critical rules (the text from "Critical
-  rules" to `## Steps`) do not say "never merge into the default branch" and "never proof". One problem line per missing
-  or misordered item (guard `doctor/build-spec-steps`). The `build` module's rules are among
+  rules" to `## Steps`) do not say "never merge into the default branch" and "never proof". Spec 092: a step that names
+  the landing branch is a landing step, and the task checks above read only the other steps. It fails when no step runs
+  `factory -- landable` for the build's pull request into the landing branch (a skill with no landable step at all
+  gets the task step's problem only), or that step is not after both the report
+  and the result page; when no step merges into the landing branch, more than one does, the merge is not in a step after
+  that check, or it lacks `--match-head-commit <head_sha>` or "only" with `` `landable: yes` ``; when no step at or after
+  that merge names `factory -- report … --notify`; and when the stop rule (the first rule or step naming `factory -- stop`)
+  does not name it. A `report … --notify` command is the owner's message, never the report the result page renders. One
+  problem line per missing or misordered item (guard `doctor/build-spec-steps`). The `build` module's rules are among
   `allGuards()`, so each needs its `@guard build/<rule>` test.
 
 ## Independent review (`review run`)

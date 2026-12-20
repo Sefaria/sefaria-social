@@ -2115,7 +2115,7 @@
       "id": "OPS-102",
       "area": "ops",
       "name": "After approval the build runs task by task to one pull request for main",
-      "description": "`factory next`, `landable`, `report` and `stop` decide what is built next, whether a task's pull request may be merged into the build branch, what differs from the approved plan, and when the build stops. An agent merges into the build branch only; a human merges to main.",
+      "description": "`factory next`, `landable`, `report` and `stop` decide what is built next, whether a task's pull request may be merged into the build branch, what differs from the approved plan, and when the build stops. Since spec 092 the build's one pull request goes to the landing branch (`dev`), is merged there only on `landable: yes`, and the owner gets `report --notify`'s message at a landing or a stop. An agent merges into the build branch and the landing branch only; a person promotes the landing branch to main.",
       "status": "built",
       "spec": "091",
       "acs": [
@@ -2123,12 +2123,15 @@
         "091/AC-009",
         "091/AC-010",
         "091/AC-011",
-        "091/AC-012"
+        "091/AC-012",
+        "092/AC-005",
+        "092/AC-006"
       ],
       "surfaces": [],
       "depends_on": {},
       "tests": [
-        "factory/test/acceptance-091.test.mjs"
+        "factory/test/acceptance-091.test.mjs",
+        "factory/test/acceptance-092.test.mjs"
       ],
       "since": null,
       "changed": [
@@ -2138,7 +2141,7 @@
         },
         {
           "spec": "092",
-          "date": null
+          "date": "2026-12-20"
         }
       ]
     },

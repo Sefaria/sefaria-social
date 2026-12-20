@@ -416,14 +416,20 @@ describe("doctor: the planning skill ends with the page (spec 091)", () => {
 describe("doctor: the orchestrating skill names its steps in order and its stops (spec 091)", () => {
   const SKILL = ".claude/skills/build-spec/SKILL.md";
   const STOPS =
-    "**Critical rules**: never merge into the default branch; a builder's report is never proof. Stops: `npm run factory -- stop NNN --reason <id>` with review-limit, ci-red, file-outside-task or spec-change.";
+    "**Critical rules**: never merge into the default branch; a builder's report is never proof. Stops: `npm run factory -- stop NNN --reason <id>` with review-limit, ci-red, file-outside-task or spec-change, then `npm run factory -- report NNN --notify`.";
   const NEXT = "Run `git fetch origin`, then `npm run factory -- next NNN --json`.";
   const BUILD = "Start one builder that runs the `build-task` skill for one task.";
   const LANDABLE = "Run `npm run factory -- landable --pr <n>`.";
   const MERGE = "Only on `landable: yes`, `gh pr merge <n> --merge --match-head-commit <head_sha>`.";
   const REPORT = "Run `npm run factory -- report NNN --json`, then `npm run factory -- present NNN --result --report <file>`.";
+  // Spec 092: the landing steps every skill now ends with; these cases are about the steps before them.
+  const LANDING = [
+    "Run `npm run factory -- landable --pr <n>` for the build's pull request into the landing branch.",
+    "Only on `landable: yes`, `gh pr merge <n> --merge --match-head-commit <head_sha>` into the landing branch.",
+    "Send the owner `npm run factory -- report NNN --notify`.",
+  ];
   const steps = (...lines) =>
-    ["# Build a spec", "", STOPS, "", "## Steps", "", ...lines.map((l, i) => `${i + 1}. ${l}`), ""].join("\n");
+    ["# Build a spec", "", STOPS, "", "## Steps", "", ...[...lines, ...LANDING].map((l, i) => `${i + 1}. ${l}`), ""].join("\n");
   const problemsOf = (skill) => {
     const root = makeRepo();
     write(root, { [SKILL]: skill });
@@ -570,6 +576,143 @@ describe("doctor: the orchestrating skill keeps its protections (spec 091)", () 
   it("fails when the step that asks for the next task no longer fetches origin first", () => {
     expect(edited("Run `git fetch origin`, then `npm run factory -- next", "Run `npm run factory -- next")).toEqual([
       `${SKILL}: the step that asks for the next task does not first run \`git fetch origin\`, so it could read a stale build branch`,
+    ]);
+  });
+});
+
+describe("doctor: the orchestrating skill lands the build on the landing branch and tells the owner (spec 092)", () => {
+  const SKILL = ".claude/skills/build-spec/SKILL.md";
+  const real = () => read(REPO, SKILL).replace(/\r\n/g, "\n");
+  /** The problems doctor finds in `text` as the build-spec skill. */
+  const problemsOf = (text) => {
+    const root = makeRepo();
+    write(root, { [SKILL]: text });
+    return checkBuildSpec(root);
+  };
+  /** The real skill with `from` replaced by `to` (it must be there exactly once): the problems doctor finds in it. */
+  const edited = (from, to) => {
+    const text = real();
+    expect(text.split(from).length).toBe(2);
+    return problemsOf(text.replace(from, to));
+  };
+  /** The real skill with its numbered steps `a` and `b` (1-based) swapped, numbers kept in place. */
+  const swapped = (a, b) => {
+    const [head, rest] = real().split(/^## Steps[ \t]*$/m);
+    const [section, ...tail] = rest.split(/^## /m);
+    const items = section.split(/\n(?=\d+\. )/);
+    const at = (n) => items.findIndex((s) => s.startsWith(`${n}. `));
+    const [i, j] = [at(a), at(b)];
+    const body = (k) => items[k].replace(/^\d+\. /, "");
+    const out = [...items];
+    out[i] = `${a}. ${body(j)}`;
+    out[j] = `${b}. ${body(i)}`;
+    return problemsOf([head, "## Steps", out.join("\n"), ...tail.map((t) => `## ${t}`)].join(""));
+  };
+  const LANDING_LANDABLE =
+    "`npm run factory -- landable --pr <pr>` (with each\n   `--review-root` step 4 used) for the build's pull request into the landing branch.";
+  const LANDING_MERGE = "`gh pr merge <pr> --merge --match-head-commit <head_sha>`, with the `head_sha`\n   step 8 printed";
+  const NOTIFY_AT_LANDING =
+    "send the owner the lines of `npm run factory -- report NNN --notify` with the session's\n    notification tool";
+  const NOTIFY_AT_STOP =
+    "send the owner the lines of `npm run factory -- report NNN --notify` with the\n   session's notification tool";
+  const NO_LANDING_LANDABLE = `${SKILL} has no step that runs \`npm run factory -- landable\` for the build's pull request into the landing branch, so a build could land unchecked`;
+  const LANDING_AFTER_PAGE = `${SKILL}: the landable check for the landing branch must come after the report (\`factory -- report\`) and the result page (\`factory -- present --result\`)`;
+  const NO_LANDING_MERGE = `${SKILL} has no step that merges the build's pull request into the landing branch (\`gh pr merge\`)`;
+  const MERGE_BEFORE_CHECK = `${SKILL}: the merge into the landing branch (\`gh pr merge\`) must come in a step after the landable check for the landing branch`;
+  const NO_NOTIFY_AT_LANDING = `${SKILL} has no step after the merge into the landing branch that sends the owner the lines of \`npm run factory -- report NNN --notify\``;
+  const NO_NOTIFY_AT_STOP = `${SKILL}: the stop rule (\`factory -- stop\`) does not send the owner the lines of \`npm run factory -- report NNN --notify\``;
+
+  it("the real skill passes, and names the landing branch's landable check, its merge and the message to the owner", () => {
+    const text = real();
+    expect([
+      checkBuildSpec(REPO),
+      text.split(LANDING_LANDABLE).length,
+      text.split(LANDING_MERGE).length,
+      text.split(NOTIFY_AT_LANDING).length,
+      text.split(NOTIFY_AT_STOP).length,
+    ]).toEqual([[], 2, 2, 2, 2]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when the landable check for the landing branch is removed", () => {
+    expect(edited(LANDING_LANDABLE, "a check of your own.")).toEqual([NO_LANDING_LANDABLE]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("names a skill with no landable step at all once, by its task step", () => {
+    const text = real();
+    expect(text.split(LANDING_LANDABLE).length).toBe(2);
+    expect(
+      problemsOf(
+        text.replace(LANDING_LANDABLE, "a check of your own.").replace("`npm run factory -- landable --pr <n>`", "a check"),
+      ),
+    ).toEqual([
+      `${SKILL} has no step that runs \`npm run factory -- landable\` before a merge, so a task's pull request could merge unchecked`,
+    ]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when the landable check for the landing branch comes before the report and the result page", () => {
+    expect(swapped(7, 8)).toEqual([LANDING_AFTER_PAGE]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when the merge into the landing branch comes before its landable check", () => {
+    expect(swapped(8, 9)).toEqual([MERGE_BEFORE_CHECK]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when the merge into the landing branch sits in the step of its landable check", () => {
+    expect(edited("printed and end.\n9. Only when step 8 printed", "printed and end. Only when step 8 printed")).toEqual([
+      MERGE_BEFORE_CHECK,
+    ]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when no step merges the build's pull request into the landing branch", () => {
+    expect(edited(LANDING_MERGE, "nothing, step 8 printed")).toEqual([NO_LANDING_MERGE]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when the merge into the landing branch no longer says it runs only on landable: yes", () => {
+    expect(edited("9. Only when step 8 printed `landable: yes`:", "9. After step 8:")).toEqual([
+      `${SKILL}: the step that merges into the landing branch (\`gh pr merge\`) does not say it runs only when landable printed \`landable: yes\``,
+    ]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when the merge into the landing branch drops --match-head-commit", () => {
+    expect(edited(LANDING_MERGE, "`gh pr merge <pr> --merge`, step 8 printed")).toEqual([
+      `${SKILL}: the step that merges into the landing branch (\`gh pr merge\`) does not pass \`--match-head-commit <head_sha>\`, so a commit pushed after the landable check could land unchecked`,
+    ]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when a second step merges into the landing branch", () => {
+    expect(
+      edited(
+        "10. Run `git fetch origin`, then",
+        "10. Only on `landable: yes`, `gh pr merge <n> --merge --match-head-commit <head_sha>` into the landing branch again. Run `git fetch origin`, then",
+      ),
+    ).toEqual([
+      `${SKILL}: 2 steps run \`gh pr merge\` into the landing branch; exactly one may, so every landing is the one checked by landable`,
+    ]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when no step after the landing tells the owner with report --notify", () => {
+    expect(edited(NOTIFY_AT_LANDING, "tell the owner with the session's\n    notification tool")).toEqual([NO_NOTIFY_AT_LANDING]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("fails when the stop rule no longer tells the owner with report --notify", () => {
+    expect(edited(NOTIFY_AT_STOP, "tell the owner with the\n   session's notification tool")).toEqual([NO_NOTIFY_AT_STOP]);
+  });
+
+  // @guard doctor/build-spec-steps
+  it("does not take the message to the owner (report --notify) for the report the result page renders", () => {
+    expect(edited("`npm run factory -- report NNN --json --pull-url <its url>`", "the report")).toEqual([
+      `${SKILL} has no step at the end that runs \`npm run factory -- report\``,
     ]);
   });
 });

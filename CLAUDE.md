@@ -41,7 +41,8 @@ The full design is `docs/PLAN.md`; when this file and the plan disagree, the pla
 
 ## How work flows
 
-spec → plan page → one approval → one build → one PR to main. A human agrees to every spec and approves every merge to main.
+spec → plan page → one approval → one build → lands on `dev` → a person promotes `dev` to main. A human agrees to every
+spec and approves every merge to main. Branch names: `factory/branches.json`.
 
 1. `/shape-spec` writes `specs/NNN-slug/spec.md` + `acceptance.feature`; a human code owner reviews it and runs
    `npm run factory -- approve NNN --by <email>` (never an agent: the command refuses agent sessions).
@@ -49,10 +50,12 @@ spec → plan page → one approval → one build → one PR to main. A human ag
    (`--draft` before approval: buildable locally, refused by CI's `spec-gate`); it ends by publishing the plan page the
    owner approves from (`factory present`, address in `page.json`).
 3. `/build-spec NNN`: after approval one session builds every task, merges each task's PR into the build branch
-   `b/NNN-slug` only on `factory landable` (pinned to the head it checked), and ends with one PR to main that a person
-   merges.
-4. `/build-task NNN/T-xxx` builds one task test-first, in one session, as one PR; commits carry `Spec: NNN` / `Task: T-xxx`.
-5. `/verify` records each check's command and real output, ending with a VERDICT line.
+   `b/NNN-slug` only on `factory landable` (pinned to the head it checked), then the build's one PR into `dev` the same
+   way, and tells the owner (`factory report NNN --notify`). Spec PRs target `dev` too.
+4. A person promotes `dev` to main: `npm run factory -- promotion` is the report; the person opens and merges the PR.
+5. `/build-task NNN/T-xxx` builds one task test-first, in one session, as one PR; commits carry `Spec: NNN` /
+   `Task: NNN/T-xxx`.
+6. `/verify` records each check's command and real output, ending with a VERDICT line.
 
 ## Non-negotiables (each is enforced by the named check)
 
@@ -82,7 +85,7 @@ npm test                  # L1 unit tests (CI unit job)
 npm run test:e2e          # Playwright (empty until P1; passes with no tests)
 npm run build             # Start build (the surface build arrives with spike S1)
 npm run test:factory      # the factory's own negative tests (CI static job)
-npm run factory -- help   # compile, approve (humans only), gate, doctor, prove-red, atlas, next, stop, landable, report, present
+npm run factory -- help   # compile, approve (humans only), gate, doctor, prove-red, atlas, next, stop, landable, report, present, promotion
 ```
 
 CI: `.github/workflows/ci.yml`; the only required check is `result`.
