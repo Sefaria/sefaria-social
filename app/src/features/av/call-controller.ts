@@ -317,14 +317,14 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
     if (view.kind !== "prejoin" || view.roomId !== roomId) return;
     const r = rememberedIn(deviceList);
     if (!r.audioDeviceId && !r.videoDeviceId) return;
-    step({
-      type: "choose",
-      devices: {
-        ...view.devices,
-        audioDeviceId: view.devices.audioDeviceId ?? r.audioDeviceId,
-        videoDeviceId: view.devices.videoDeviceId ?? r.videoDeviceId,
-      },
-    });
+    const devices = {
+      ...view.devices,
+      audioDeviceId: view.devices.audioDeviceId ?? r.audioDeviceId,
+      videoDeviceId: view.devices.videoDeviceId ?? r.videoDeviceId,
+    };
+    if (!step({ type: "choose", devices })) return;
+    // A camera turned on before the devices were listed previews the camera it will join with.
+    if (devices.camera) void startPreview(devices.videoDeviceId);
   }
 
   async function startPreview(deviceId: string | null) {

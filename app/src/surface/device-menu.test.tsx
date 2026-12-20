@@ -241,6 +241,23 @@ describe("keeping the picked devices for the next call (spec 075)", () => {
     expect([engine.calls.connects.length, t.calls.view().kind]).toEqual([0, "off"]);
   });
 
+  it("previews the remembered camera it joins with when the camera was turned on before the devices were listed", async () => {
+    localStorage.setItem(DEVICES_KEY, JSON.stringify({ videoinput: "cam-2" }));
+    const engine = createFakeEngine();
+    const pending: (() => void)[] = [];
+    await mounted({ engine });
+    engine.listDevices = () => new Promise((resolve) => pending.push(() => resolve(engine.devices)));
+    await vi.waitFor(() => expect($('[data-action="join-call"]')).not.toBeNull());
+    await press('[data-action="join-call"]');
+    await vi.waitFor(() => expect(pending.length).toBe(1));
+    await press('[data-action="toggle-camera"]');
+    await act(async () => pending[0]!());
+    await vi.waitFor(() => expect(engine.calls.previews.at(-1)).toBe("cam-2"));
+    await press('[data-action="join-now"]');
+    await vi.waitFor(() => expect($('[data-social-call="in-call"]')).not.toBeNull());
+    expect([engine.calls.previews.at(-1), engine.calls.connects.at(-1)?.videoDeviceId]).toEqual(["cam-2", "cam-2"]);
+  });
+
   it("treats storage that is not JSON as nothing remembered", async () => {
     localStorage.setItem(DEVICES_KEY, "{not json");
     const t = await mounted();
