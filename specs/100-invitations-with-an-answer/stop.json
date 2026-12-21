@@ -1,7 +1,0 @@
-{
-  "spec": "100",
-  "reason": "file-outside-task",
-  "task": "T-001",
-  "detail": "T-001 adds the two answer routes (AC-006); CI's atlas check fails any pull request that adds an API route without changing docs/features/features.json, and that file is only in T-002's and T-004's lists. Fix: add docs/features/features.json to T-001's list (a plan change that needs a new approval). T-001 is otherwise complete in one local commit; every other check passes.",
-  "at": "2026-12-21T20:31:17.923Z"
-}
