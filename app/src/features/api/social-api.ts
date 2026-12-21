@@ -76,6 +76,12 @@ export interface SocialApi {
   publishAsset(assetId: string, on: boolean): Promise<void>;
   /** An unlisted or public shiur with its recordings and pinned assets (spec 063); public. */
   shiur(shiurId: string): Promise<Shiur>;
+  /** A person's public shiurim, newest first (spec 079); public. */
+  profileShiurim(profileId: string): Promise<ProfileShiur[]>;
+  /** The viewer's own shiurim, private ones included (spec 079). */
+  myShiurim(): Promise<MyShiur[]>;
+  /** The owner changes a shiur's title and/or visibility (spec 079). */
+  updateShiur(shiurId: string, patch: { title?: string; visibility?: ShiurVisibility }): Promise<void>;
 }
 
 /** Claude assets and shiurim (specs 060–063). */
@@ -86,6 +92,11 @@ export type PublicClaudeAsset =
 export type ClaudeAssetProblem =
   paths["/api/v1/claude-assets"]["post"]["responses"][422]["content"]["application/json"]["problems"][number];
 export type Shiur = paths["/api/v1/shiurim/{shiurId}"]["get"]["responses"][200]["content"]["application/json"];
+
+export type ProfileShiur =
+  paths["/api/v1/profiles/{profileId}/shiurim"]["get"]["responses"][200]["content"]["application/json"]["shiurim"][number];
+export type MyShiur = paths["/api/v1/shiurim"]["get"]["responses"][200]["content"]["application/json"]["shiurim"][number];
+export type ShiurVisibility = MyShiur["visibility"];
 
 /** One posted session's live state (spec 056). */
 export type LiveStatus = paths["/api/v1/live"]["get"]["responses"][200]["content"]["application/json"][number];
@@ -198,6 +209,15 @@ export function createSocialApi(host: SurfaceHost): SocialApi {
     },
     async shiur(shiurId) {
       return unwrap(await open.GET("/api/v1/shiurim/{shiurId}", { params: { path: { shiurId } } }));
+    },
+    async profileShiurim(profileId) {
+      return unwrap(await open.GET("/api/v1/profiles/{profileId}/shiurim", { params: { path: { profileId } } })).shiurim;
+    },
+    async myShiurim() {
+      return unwrap(await c.GET("/api/v1/shiurim")).shiurim;
+    },
+    async updateShiur(shiurId, patch) {
+      unwrap(await c.PATCH("/api/v1/shiurim/{shiurId}", { params: { path: { shiurId } }, body: patch }));
     },
   };
 }
