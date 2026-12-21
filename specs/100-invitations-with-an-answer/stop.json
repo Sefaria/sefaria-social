@@ -1,0 +1,7 @@
+{
+  "spec": "100",
+  "reason": "file-outside-task",
+  "task": "T-001",
+  "detail": "T-001 adds the required field invitation to the Notification contract; the generated client type then fails typecheck (9 errors) in app/src/features/notifications/sentence.test.ts, whose fixture lacks the field. That file is in T-003's list, not T-001's. Fix: add the file to T-001's list in tasks.yaml (a plan change that needs a new approval). T-001's work is otherwise complete and uncommitted in the build worktree.",
+  "at": "2026-12-21T18:31:26.101Z"
+}
