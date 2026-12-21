@@ -1,6 +1,7 @@
 // `/social/notifications`, titled "Activity" (spec 026 AC-004): each notification as a sentence in the interface language,
 // unread ones marked with a dot and bold text, each opening straight to the post or profile it is about. Showing the page marks
-// everything read and clears the badge. A room invitation (spec 058) opens the room's lobby, with a Join button beside it.
+// everything read and clears the badge. A room invitation (spec 058) opens the room's lobby; beside it, Join and Decline while
+// it waits for an answer and the answer once given (spec 100), or, for an invitation from before spec 100, a Join to the lobby.
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { Notification } from "~/features/api/social-api";
@@ -13,6 +14,7 @@ import { Avatar } from "~/ui/Avatar";
 import kit from "~/ui/kit.module.css";
 import { RelativeTime } from "~/ui/RelativeTime";
 import styles from "./activity.module.css";
+import { InvitationActions } from "./InvitationActions";
 import { setUnread } from "./use-unread";
 
 type State = { kind: "loading" } | { kind: "ready"; items: Notification[] } | { kind: "error" };
@@ -100,15 +102,19 @@ export function ActivityPage() {
                     <Link to="/social/r/$roomId" params={{ roomId: n.room.id }} className={styles.link} dir="auto">
                       {sentence(n, t)}
                     </Link>
-                    <Link
-                      to="/social/r/$roomId"
-                      params={{ roomId: n.room.id }}
-                      className={`${kit.button} ${kit.primary}`}
-                      data-action="join-invited-room"
-                      aria-label={`${t.joinInvitedRoom}: ${n.room.title}`}
-                    >
-                      {t.joinInvitedRoom}
-                    </Link>
+                    {n.invitation ? (
+                      <InvitationActions invitation={n.invitation} room={n.room} />
+                    ) : (
+                      <Link
+                        to="/social/r/$roomId"
+                        params={{ roomId: n.room.id }}
+                        className={`${kit.button} ${kit.primary}`}
+                        data-action="join-invited-room"
+                        aria-label={`${t.joinInvitedRoom}: ${n.room.title}`}
+                      >
+                        {t.joinInvitedRoom}
+                      </Link>
+                    )}
                   </span>
                 ) : n.post && n.kind !== "follow" ? (
                   <Link to="/social/p/$postId" params={{ postId: n.post.id }} className={styles.link}>

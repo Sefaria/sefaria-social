@@ -2657,7 +2657,9 @@
       "depends_on": {},
       "tests": [
         "app/src/api.email-invites.int.test.ts",
-        "app/src/api.invitations.int.test.ts"
+        "app/src/api.invitations.int.test.ts",
+        "app/src/surface/invitations.test.tsx",
+        "e2e/invitations.spec.ts"
       ],
       "since": null,
       "changed": []
