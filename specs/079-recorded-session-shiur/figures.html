@@ -1,0 +1,45 @@
+<figure>
+  <svg
+    role="img"
+    aria-label="Two ways a recording becomes ready, the recorder's finish and the stale finaliser, both pass one check on the recording row, and only the first to take the row makes the shiur."
+    viewBox="0 0 760 300"
+    xmlns="http://www.w3.org/2000/svg"
+    font-family="sans-serif"
+    font-size="13"
+  >
+    <defs>
+      <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+        <path d="M0 0 L8 4 L0 8 Z" fill="currentColor" />
+      </marker>
+    </defs>
+    <rect x="10" y="30" width="190" height="56" rx="6" fill="none" stroke="currentColor" />
+    <text x="105" y="54" text-anchor="middle" fill="currentColor">The recorder finishes</text>
+    <text x="105" y="72" text-anchor="middle" fill="currentColor" opacity="0.7">finishRecording</text>
+    <rect x="10" y="190" width="190" height="56" rx="6" fill="none" stroke="currentColor" />
+    <text x="105" y="214" text-anchor="middle" fill="currentColor">No upload for two minutes</text>
+    <text x="105" y="232" text-anchor="middle" fill="currentColor" opacity="0.7">finaliseStale</text>
+    <rect x="270" y="100" width="210" height="76" rx="6" fill="none" stroke="currentColor" stroke-width="2" />
+    <text x="375" y="126" text-anchor="middle" fill="currentColor">Lock the recording row</text>
+    <text x="375" y="144" text-anchor="middle" fill="currentColor">Still recording?</text>
+    <text x="375" y="162" text-anchor="middle" fill="currentColor" opacity="0.7">one transaction</text>
+    <line x1="200" y1="58" x2="268" y2="118" stroke="currentColor" marker-end="url(#arrow)" />
+    <line x1="200" y1="218" x2="268" y2="158" stroke="currentColor" marker-end="url(#arrow)" />
+    <rect x="550" y="30" width="200" height="76" rx="6" fill="none" stroke="currentColor" />
+    <text x="650" y="54" text-anchor="middle" fill="currentColor">Ready, and one shiur:</text>
+    <text x="650" y="72" text-anchor="middle" fill="currentColor">the recorder owns it,</text>
+    <text x="650" y="90" text-anchor="middle" fill="currentColor">anyone with the link</text>
+    <rect x="550" y="180" width="200" height="56" rx="6" fill="none" stroke="currentColor" stroke-dasharray="5 4" />
+    <text x="650" y="204" text-anchor="middle" fill="currentColor">Nothing changes,</text>
+    <text x="650" y="222" text-anchor="middle" fill="currentColor">no second shiur</text>
+    <line x1="480" y1="122" x2="548" y2="76" stroke="currentColor" marker-end="url(#arrow)" />
+    <text x="500" y="86" text-anchor="middle" fill="currentColor" opacity="0.7">yes, first</text>
+    <line x1="480" y1="156" x2="548" y2="202" stroke="currentColor" stroke-dasharray="5 4" marker-end="url(#arrow)" />
+    <text x="494" y="200" text-anchor="middle" fill="currentColor" opacity="0.7">no, second</text>
+    <text x="650" y="270" text-anchor="middle" fill="currentColor" opacity="0.7">already in a shiur: it stays there</text>
+  </svg>
+  <figcaption>
+    A recording becomes ready in two ways, and both go through the same check on its row inside one transaction. The first to take
+    the row makes it ready and makes its shiur; the second finds it no longer recording and changes nothing. A recording that
+    already belongs to a shiur keeps it.
+  </figcaption>
+</figure>
