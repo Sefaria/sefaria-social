@@ -128,6 +128,7 @@ describe("spec 059: inviting by email", () => {
     const listFor = async (token: string) => {
       const res = await h.call("GET", `/api/v1/rooms/${room.id}/invitations`, { token });
       expect(res.status, "the room's invitations are served").toBe(200);
+      expect(res.json, "the room's invitations are served").toEqual({ invitations: expect.any(Array) });
       return (res.json as List).invitations;
     };
     // The owner invites Noa's address, a member (Dov) invites Ben's: both have accounts, both are told.
@@ -188,6 +189,7 @@ describe("spec 059: inviting by email", () => {
     const listFor = async (token: string) => {
       const res = await h.call("GET", `/api/v1/rooms/${room.id}/invitations`, { token });
       expect(res.status, "the room's invitations are served").toBe(200);
+      expect(res.json, "the room's invitations are served").toEqual({ invitations: expect.any(Array) });
       return (res.json as { invitations: { invitee: { handle: string } | null; status: string }[] }).invitations.map((i) => [
         i.invitee?.handle,
         i.status,
