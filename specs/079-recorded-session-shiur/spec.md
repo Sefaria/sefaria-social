@@ -1,7 +1,7 @@
 ---
 id: "079"
 title: A recorded session becomes a shiur that its recorder finds on their profile, shares by link, and anyone replays
-status: proposed
+status: approved
 features: [SHIUR-014, API-054]
 owner: "@Sefaria/sefaria-social-owners"
 surfaces: [profile, shiur, recording, api]
