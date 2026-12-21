@@ -110,6 +110,25 @@ const fold = async (t: Awaited<ReturnType<typeof inCall>>) => {
   await t.press('[data-size-to="pill"]');
 };
 
+const FULL = `${DIALOG} button[data-action="screen-fullscreen"]`;
+const doc = document as unknown as Record<string, unknown>;
+const setFullscreenElement = (el: Element | null) =>
+  Object.defineProperty(document, "fullscreenElement", { value: el, configurable: true });
+const allow = (enabled: boolean) => {
+  Object.defineProperty(document, "fullscreenEnabled", { value: enabled, configurable: true });
+  teardown.push(() => {
+    delete doc.fullscreenEnabled;
+    delete doc.fullscreenElement;
+    delete doc.exitFullscreen;
+  });
+};
+const changed = (t: Awaited<ReturnType<typeof inCall>>, el: Element | null) =>
+  act(async () => {
+    setFullscreenElement(el);
+    document.dispatchEvent(new Event("fullscreenchange"));
+    void t;
+  });
+
 describe("enlarging a shared screen (spec 101)", () => {
   // @ac 101/AC-001
   it("a screen tile offers a real Enlarge button named for whose screen it is", async () => {
@@ -271,39 +290,6 @@ describe("enlarging a shared screen (spec 101)", () => {
     expect(section.hasAttribute("tabindex")).toBe(false);
   });
 
-  // @ac 101/AC-010
-  it("labels the new controls in Hebrew and lays the dialog out right to left", async () => {
-    const t = await inCall("hebrew");
-    await t.share(true);
-    await vi.waitFor(() => expect(t.$(ENLARGE)).not.toBeNull());
-    expect(t.$(ENLARGE)?.getAttribute("aria-label")).toBe("הגדלת המסך של Dana Sharer");
-    await t.press(ENLARGE);
-    const dialog = t.$(DIALOG);
-    expect(dialog?.getAttribute("dir")).toBe("rtl");
-    expect(dialog?.querySelector('[data-action="screen-back"]')?.textContent).toBe("חזרה לשיחה");
-  });
-});
-
-describe("full screen for an enlarged screen (spec 101)", () => {
-  const FULL = `${DIALOG} button[data-action="screen-fullscreen"]`;
-  const doc = document as unknown as Record<string, unknown>;
-  const setFullscreenElement = (el: Element | null) =>
-    Object.defineProperty(document, "fullscreenElement", { value: el, configurable: true });
-  const allow = (enabled: boolean) => {
-    Object.defineProperty(document, "fullscreenEnabled", { value: enabled, configurable: true });
-    teardown.push(() => {
-      delete doc.fullscreenEnabled;
-      delete doc.fullscreenElement;
-      delete doc.exitFullscreen;
-    });
-  };
-  const changed = (t: Awaited<ReturnType<typeof inCall>>, el: Element | null) =>
-    act(async () => {
-      setFullscreenElement(el);
-      document.dispatchEvent(new Event("fullscreenchange"));
-      void t;
-    });
-
   // @ac 101/AC-003
   it("Full screen asks the browser for fullscreen on the dialog's content, and the label follows the browser", async () => {
     allow(true);
@@ -312,9 +298,9 @@ describe("full screen for an enlarged screen (spec 101)", () => {
     Object.defineProperty(document, "exitFullscreen", { value: exit, configurable: true });
     const t = await inCall();
     await enlargeDana(t);
+    expect(t.$(FULL)?.textContent).toBe("Full screen");
     const content = t.$(`${DIALOG} [data-screen-stage-content]`)!;
     content.requestFullscreen = request;
-    expect(t.$(FULL)?.textContent).toBe("Full screen");
     await t.press(FULL);
     expect(request).toHaveBeenCalledTimes(1);
     await changed(t, content);
@@ -366,5 +352,16 @@ describe("full screen for an enlarged screen (spec 101)", () => {
     expect(t.$(FULL)?.textContent).toBe("מסך מלא");
     await changed(t, t.$(`${DIALOG} [data-screen-stage-content]`));
     expect(t.$(FULL)?.textContent).toBe("יציאה ממסך מלא");
+  });
+  // @ac 101/AC-010
+  it("labels the new controls in Hebrew and lays the dialog out right to left", async () => {
+    const t = await inCall("hebrew");
+    await t.share(true);
+    await vi.waitFor(() => expect(t.$(ENLARGE)).not.toBeNull());
+    expect(t.$(ENLARGE)?.getAttribute("aria-label")).toBe("הגדלת המסך של Dana Sharer");
+    await t.press(ENLARGE);
+    const dialog = t.$(DIALOG);
+    expect(dialog?.getAttribute("dir")).toBe("rtl");
+    expect(dialog?.querySelector('[data-action="screen-back"]')?.textContent).toBe("חזרה לשיחה");
   });
 });
