@@ -1,7 +1,0 @@
-{
-  "spec": "100",
-  "reason": "review-limit",
-  "task": "T-003",
-  "detail": "Three independent reviews in a row blocked T-003 (pull request 123, a draft). Round 1: the accept answer was not validated. Round 2: a notification's invitation was not validated. Round 3: the e2e cast two HTTP answers and its fetches had no deadline. Each round's findings were fixed; the round 3 fixes are in 57ab148, which no review has read, and the factory refuses a fourth run. All local checks pass. A person reads 57ab148 and decides.",
-  "at": "2026-12-21T21:50:33.782Z"
-}
