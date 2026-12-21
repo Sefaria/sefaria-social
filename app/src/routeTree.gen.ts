@@ -58,6 +58,8 @@ import { Route as ApiV1ClaudeAssetsContentVersionIdRouteImport } from './routes/
 import { Route as ApiV1ClaudeAssetsRefRefRouteImport } from './routes/api/v1/claude-assets.ref.$ref'
 import { Route as ApiV1InternalLivekitWebhookRouteImport } from './routes/api/v1/internal.livekit.webhook'
 import { Route as ApiV1InternalRelayLiveRouteImport } from './routes/api/v1/internal.relay.live'
+import { Route as ApiV1InvitationsInvitationIdAcceptRouteImport } from './routes/api/v1/invitations.$invitationId.accept'
+import { Route as ApiV1InvitationsInvitationIdDeclineRouteImport } from './routes/api/v1/invitations.$invitationId.decline'
 import { Route as ApiV1PostsPostIdReactionRouteImport } from './routes/api/v1/posts.$postId.reaction'
 import { Route as ApiV1PostsPostIdRepliesRouteImport } from './routes/api/v1/posts.$postId.replies'
 import { Route as ApiV1PostsPostIdRepostRouteImport } from './routes/api/v1/posts.$postId.repost'
@@ -340,6 +342,18 @@ const ApiV1InternalRelayLiveRoute = ApiV1InternalRelayLiveRouteImport.update({
   path: '/api/v1/internal/relay/live',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1InvitationsInvitationIdAcceptRoute =
+  ApiV1InvitationsInvitationIdAcceptRouteImport.update({
+    id: '/api/v1/invitations/$invitationId/accept',
+    path: '/api/v1/invitations/$invitationId/accept',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1InvitationsInvitationIdDeclineRoute =
+  ApiV1InvitationsInvitationIdDeclineRouteImport.update({
+    id: '/api/v1/invitations/$invitationId/decline',
+    path: '/api/v1/invitations/$invitationId/decline',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiV1PostsPostIdReactionRoute =
   ApiV1PostsPostIdReactionRouteImport.update({
     id: '/reaction',
@@ -529,6 +543,8 @@ export interface FileRoutesByFullPath {
   '/api/v1/claude-assets/ref/$ref': typeof ApiV1ClaudeAssetsRefRefRoute
   '/api/v1/internal/livekit/webhook': typeof ApiV1InternalLivekitWebhookRoute
   '/api/v1/internal/relay/live': typeof ApiV1InternalRelayLiveRoute
+  '/api/v1/invitations/$invitationId/accept': typeof ApiV1InvitationsInvitationIdAcceptRoute
+  '/api/v1/invitations/$invitationId/decline': typeof ApiV1InvitationsInvitationIdDeclineRoute
   '/api/v1/posts/$postId/reaction': typeof ApiV1PostsPostIdReactionRoute
   '/api/v1/posts/$postId/replies': typeof ApiV1PostsPostIdRepliesRoute
   '/api/v1/posts/$postId/repost': typeof ApiV1PostsPostIdRepostRoute
@@ -604,6 +620,8 @@ export interface FileRoutesByTo {
   '/api/v1/claude-assets/ref/$ref': typeof ApiV1ClaudeAssetsRefRefRoute
   '/api/v1/internal/livekit/webhook': typeof ApiV1InternalLivekitWebhookRoute
   '/api/v1/internal/relay/live': typeof ApiV1InternalRelayLiveRoute
+  '/api/v1/invitations/$invitationId/accept': typeof ApiV1InvitationsInvitationIdAcceptRoute
+  '/api/v1/invitations/$invitationId/decline': typeof ApiV1InvitationsInvitationIdDeclineRoute
   '/api/v1/posts/$postId/reaction': typeof ApiV1PostsPostIdReactionRoute
   '/api/v1/posts/$postId/replies': typeof ApiV1PostsPostIdRepliesRoute
   '/api/v1/posts/$postId/repost': typeof ApiV1PostsPostIdRepostRoute
@@ -680,6 +698,8 @@ export interface FileRoutesById {
   '/api/v1/claude-assets/ref/$ref': typeof ApiV1ClaudeAssetsRefRefRoute
   '/api/v1/internal/livekit/webhook': typeof ApiV1InternalLivekitWebhookRoute
   '/api/v1/internal/relay/live': typeof ApiV1InternalRelayLiveRoute
+  '/api/v1/invitations/$invitationId/accept': typeof ApiV1InvitationsInvitationIdAcceptRoute
+  '/api/v1/invitations/$invitationId/decline': typeof ApiV1InvitationsInvitationIdDeclineRoute
   '/api/v1/posts/$postId/reaction': typeof ApiV1PostsPostIdReactionRoute
   '/api/v1/posts/$postId/replies': typeof ApiV1PostsPostIdRepliesRoute
   '/api/v1/posts/$postId/repost': typeof ApiV1PostsPostIdRepostRoute
@@ -757,6 +777,8 @@ export interface FileRouteTypes {
     | '/api/v1/claude-assets/ref/$ref'
     | '/api/v1/internal/livekit/webhook'
     | '/api/v1/internal/relay/live'
+    | '/api/v1/invitations/$invitationId/accept'
+    | '/api/v1/invitations/$invitationId/decline'
     | '/api/v1/posts/$postId/reaction'
     | '/api/v1/posts/$postId/replies'
     | '/api/v1/posts/$postId/repost'
@@ -832,6 +854,8 @@ export interface FileRouteTypes {
     | '/api/v1/claude-assets/ref/$ref'
     | '/api/v1/internal/livekit/webhook'
     | '/api/v1/internal/relay/live'
+    | '/api/v1/invitations/$invitationId/accept'
+    | '/api/v1/invitations/$invitationId/decline'
     | '/api/v1/posts/$postId/reaction'
     | '/api/v1/posts/$postId/replies'
     | '/api/v1/posts/$postId/repost'
@@ -907,6 +931,8 @@ export interface FileRouteTypes {
     | '/api/v1/claude-assets/ref/$ref'
     | '/api/v1/internal/livekit/webhook'
     | '/api/v1/internal/relay/live'
+    | '/api/v1/invitations/$invitationId/accept'
+    | '/api/v1/invitations/$invitationId/decline'
     | '/api/v1/posts/$postId/reaction'
     | '/api/v1/posts/$postId/replies'
     | '/api/v1/posts/$postId/repost'
@@ -964,6 +990,8 @@ export interface RootRouteChildren {
   ApiV1RepliesReplyIdRoute: typeof ApiV1RepliesReplyIdRoute
   ApiV1InternalLivekitWebhookRoute: typeof ApiV1InternalLivekitWebhookRoute
   ApiV1InternalRelayLiveRoute: typeof ApiV1InternalRelayLiveRoute
+  ApiV1InvitationsInvitationIdAcceptRoute: typeof ApiV1InvitationsInvitationIdAcceptRoute
+  ApiV1InvitationsInvitationIdDeclineRoute: typeof ApiV1InvitationsInvitationIdDeclineRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1309,6 +1337,20 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/internal/relay/live'
       fullPath: '/api/v1/internal/relay/live'
       preLoaderRoute: typeof ApiV1InternalRelayLiveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/invitations/$invitationId/accept': {
+      id: '/api/v1/invitations/$invitationId/accept'
+      path: '/api/v1/invitations/$invitationId/accept'
+      fullPath: '/api/v1/invitations/$invitationId/accept'
+      preLoaderRoute: typeof ApiV1InvitationsInvitationIdAcceptRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/invitations/$invitationId/decline': {
+      id: '/api/v1/invitations/$invitationId/decline'
+      path: '/api/v1/invitations/$invitationId/decline'
+      fullPath: '/api/v1/invitations/$invitationId/decline'
+      preLoaderRoute: typeof ApiV1InvitationsInvitationIdDeclineRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/posts/$postId/reaction': {
@@ -1799,6 +1841,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1RepliesReplyIdRoute: ApiV1RepliesReplyIdRoute,
   ApiV1InternalLivekitWebhookRoute: ApiV1InternalLivekitWebhookRoute,
   ApiV1InternalRelayLiveRoute: ApiV1InternalRelayLiveRoute,
+  ApiV1InvitationsInvitationIdAcceptRoute:
+    ApiV1InvitationsInvitationIdAcceptRoute,
+  ApiV1InvitationsInvitationIdDeclineRoute:
+    ApiV1InvitationsInvitationIdDeclineRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -91,6 +91,12 @@ export async function seedEveryTable(sql: Sql, a: number, b: number, unrelated: 
       other,
     ]);
     await sql("insert into room_invites (room_id, inviter_user_id, email_sha256) values ($1, $2, 'seed-sha')", [room!.id, user]);
+    // spec 100: the invitations people answer, in the user's room, the user inviting the other and the other inviting the user,
+    // so the deletion must remove rows by inviter and by invitee in the other user's room
+    await sql(
+      "insert into room_invitations (room_id, invitee_user_id, inviter_user_id, status, via) values ($1, $3, $2, 'pending', 'handle'), ($1, $2, $3, 'declined', 'email')",
+      [room!.id, user, other],
+    );
     // specs 060-063: a Claude asset of the user with one version, published (one indexed segment), pinned in the user's shiur
     const [asset] = await sql<{ id: string }>(
       "insert into assets (owner_user_id, title, description) values ($1, 'Seed asset', 'Seed') returning id",
@@ -119,6 +125,7 @@ export async function seedEveryTable(sql: Sql, a: number, b: number, unrelated: 
       "asset_refs",
       "shiur_assets",
       "room_invites",
+      "room_invitations",
       "call_status",
       "live_status",
       "user_display",

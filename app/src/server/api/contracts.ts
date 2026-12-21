@@ -205,6 +205,8 @@ export const Notification = z.object({
   post: z.object({ id: z.uuid(), snippet: z.string() }).nullable(),
   /** Spec 058: the room a room_invite is to. */
   room: z.object({ id: z.uuid(), title: z.string() }).nullable(),
+  /** Spec 100: a room_invite's invitation and its answer; null for other kinds and for invitations from before spec 100. */
+  invitation: z.object({ id: z.uuid(), status: z.enum(["pending", "accepted", "declined"]) }).nullable(),
   createdAt: Iso,
   read: z.boolean(),
 });
@@ -1117,6 +1119,33 @@ export const inviteToRoom = defineEndpoint({
   responses: { 200: { description: "What happened to each entry, in order.", schema: RoomInviteResults } },
 });
 
+// ── Invitations with an answer (spec 100) ──────────────────────────────────────────────────────────────────────────────────
+const InvitationParams = z.object({ invitationId: z.uuid() });
+
+export const acceptInvitation = defineEndpoint({
+  operationId: "acceptInvitation",
+  method: "POST",
+  path: "/api/v1/invitations/{invitationId}/accept",
+  summary:
+    "Accept an invitation to a room: join it and answer the room as joining does. The invitee only (anyone else: 404). Idempotent; a declined invitation can be accepted.",
+  tags: ["rooms"],
+  params: InvitationParams,
+  errors: [404],
+  responses: { 200: { description: "The room, with the caller's role.", schema: Room } },
+});
+
+export const declineInvitation = defineEndpoint({
+  operationId: "declineInvitation",
+  method: "POST",
+  path: "/api/v1/invitations/{invitationId}/decline",
+  summary:
+    "Decline an invitation to a room. The invitee only (anyone else: 404). Idempotent; an accepted invitation cannot be declined (409).",
+  tags: ["rooms"],
+  params: InvitationParams,
+  errors: [404, 409],
+  responses: { 204: { description: "Declined." } },
+});
+
 export const Person = z.object({
   id: z.uuid(),
   handle: z.string(),
@@ -1560,6 +1589,8 @@ export const ENDPOINTS = [
   getProfile,
   getProfileByHandle,
   inviteToRoom,
+  acceptInvitation,
+  declineInvitation,
   searchPeople,
   followProfile,
   unfollowProfile,

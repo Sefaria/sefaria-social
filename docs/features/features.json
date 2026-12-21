@@ -301,7 +301,10 @@
         "api"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/api.invitations.int.test.ts",
+        "app/src/api.user-deleted.int.test.ts"
+      ],
       "since": null,
       "changed": []
     },
@@ -2651,7 +2654,10 @@
         "api"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/api.email-invites.int.test.ts",
+        "app/src/api.invitations.int.test.ts"
+      ],
       "since": null,
       "changed": []
     },
