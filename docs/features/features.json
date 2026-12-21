@@ -3559,6 +3559,33 @@
       "changed": []
     },
     {
+      "id": "SESS-083",
+      "area": "sess",
+      "name": "Enlarge a shared screen to the window or full screen",
+      "description": "Every screen tile has an Enlarge button, for the sharer too; it opens a modal dialog filling the browser window with the share kept whole, whose screen it is, Back to the call, Full screen where the browser has it, and the call's controls. Escape or Back returns focus to the button; the dialog closes and says so when the share ends; the share keeps arriving while the window is a pill, and stops again when the dialog closes. Each viewer enlarges for themself.",
+      "status": "planned",
+      "spec": "101",
+      "acs": [
+        "101/AC-001",
+        "101/AC-002",
+        "101/AC-003",
+        "101/AC-004",
+        "101/AC-005",
+        "101/AC-006",
+        "101/AC-007",
+        "101/AC-008",
+        "101/AC-009",
+        "101/AC-010"
+      ],
+      "surfaces": [
+        "call"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "SHIUR-001",
       "area": "shiur",
       "name": "Shiur page at /social/s/$shiurId",
