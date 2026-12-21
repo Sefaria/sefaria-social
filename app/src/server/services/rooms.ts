@@ -20,7 +20,7 @@ import {
 } from "./livekit";
 import { relayStatus, type RoomStatusDto } from "./relay";
 import { liveCalls, type CallStatusDto } from "./calls";
-import { acceptOnJoin } from "./invitations";
+import { acceptOnJoin, lockInvitation } from "./invitations";
 import { recordingOf } from "./recordings";
 import { upsertDisplay } from "./users";
 
@@ -170,6 +170,7 @@ export async function joinRoom(identity: Identity, roomId: string, db: Db = getD
     const [room] = await tx.select({ id: rooms.id }).from(rooms).where(eq(rooms.id, roomId)).limit(1);
     if (!room) throw new ApiError(404, "room.not_found");
     await upsertDisplay(tx, identity);
+    await lockInvitation(tx, roomId, identity.userId);
     await tx.insert(roomMembers).values({ roomId, userId: identity.userId, role: "member" }).onConflictDoNothing();
     await acceptOnJoin(tx, roomId, identity.userId);
     return toDto(await membership(tx, identity, roomId));

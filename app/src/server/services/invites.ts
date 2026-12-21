@@ -19,7 +19,7 @@ import { profiles, roomInvites, roomMembers } from "../db/schema";
 import { ApiError } from "../http/errors";
 import { log } from "../log/logger";
 import { canonicalHandle, handleProblem } from "./handles";
-import { recordInvitation, type InvitationVia } from "./invitations";
+import { lockInvitation, recordInvitation, type InvitationVia } from "./invitations";
 import { emailConfigured, sendInviteEmail } from "./mailer";
 import { notify } from "./notifications";
 import { ensurePersonProfile } from "./person-profile";
@@ -106,6 +106,13 @@ async function tellPerson(
     via: InvitationVia;
   },
 ): Promise<void> {
+  // A join committing at this moment is seen from here on: a person who is now a member gets no invitation (spec 100).
+  await lockInvitation(tx, input.roomId, input.invitee);
+  const [member] = await tx
+    .select({ userId: roomMembers.userId })
+    .from(roomMembers)
+    .where(and(eq(roomMembers.roomId, input.roomId), eq(roomMembers.userId, input.invitee)));
+  if (member) return;
   const told = await count(
     tx,
     and(eq(roomInvites.roomId, input.roomId), eq(roomInvites.inviteeUserId, input.invitee), gt(roomInvites.createdAt, DAY)),

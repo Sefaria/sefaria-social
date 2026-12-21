@@ -150,6 +150,35 @@ describe("spec 100: invitations with an answer", () => {
     expect((await invitesIn(h, miriam.token, roomId)).map((n) => n.invitation?.status)).toEqual(["accepted"]);
   });
 
+  // @feature ROOM-057 Answering an invitation, and the inviter's list
+  // @ac 100/AC-003
+  it("leaves no pending invitation for a person whose join commits while they are being invited", async () => {
+    expect(served("POST", ACCEPT), `POST ${ACCEPT} is served`).toBeTypeOf("function");
+    const h = await load();
+    const { rachel, miriam, roomId } = await background(h);
+    const { getPool } = await import("./server/db/client");
+    const joining = await getPool().connect();
+    try {
+      // Miriam's join, as joinRoom makes it, is in flight: holding its lock, member row written, not yet committed.
+      await joining.query("begin");
+      const { invitationLockKey } = await import("./server/services/invitations");
+      await joining.query("select pg_advisory_xact_lock(hashtext($1))", [invitationLockKey(roomId, miriam.id)]);
+      await joining.query("insert into room_members (room_id, user_id, role) values ($1, $2, 'member')", [roomId, miriam.id]);
+      let settled = false;
+      const sending = invite(h, rachel.token, roomId, [`@${miriam.handle}`]).finally(() => (settled = true));
+      // Wait until the invitation is either done or waiting on the join's lock, then let the join commit.
+      const waiting = async () =>
+        (await h.sql<{ n: number }>("select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted"))[0]!.n;
+      await expect.poll(async () => settled || (await waiting()) > 0, { timeout: 5000 }).toBe(true);
+      await joining.query("commit");
+      await sending;
+    } finally {
+      joining.release();
+    }
+    expect(await rows(h, roomId)).toEqual([]);
+    expect((await h.call("GET", `/api/v1/rooms/${roomId}`, { token: miriam.token })).status).toBe(200);
+  });
+
   // @feature API-055 Invitation answers and a room's invitations
   // @ac 100/AC-006
   it("lets only the invitee answer; anyone else and an unknown id are invitation.not_found", async () => {

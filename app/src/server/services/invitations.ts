@@ -45,6 +45,18 @@ export async function recordInvitation(
     });
 }
 
+/** The key of the lock that inviting a person to a room and that person joining it both take (see lockInvitation). */
+export const invitationLockKey = (roomId: string, userId: number) => `social.invitation:${roomId}:${userId}`;
+
+/**
+ * Inviting a person and that person joining take this lock, until their transaction ends, before they read or write the
+ * membership and the invitation. So an invitation sent while the person's join commits either sees them a member (and is not
+ * kept) or is kept before the join, which then accepts it: never a member with a pending invitation.
+ */
+export async function lockInvitation(tx: Tx, roomId: string, userId: number): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${invitationLockKey(roomId, userId)}))`);
+}
+
 /** Joining a room, any way, accepts the person's pending or declined invitation to it (AC-003). In the join's transaction. */
 export async function acceptOnJoin(tx: Executor, roomId: string, userId: number): Promise<void> {
   await tx
