@@ -1450,6 +1450,28 @@ export const ShiurInput = z.strictObject({
 
 export const PinInput = z.strictObject({ assetId: z.uuid(), versionId: z.uuid().optional() });
 
+/** Spec 079: the owner's change: a title and/or a visibility, at least one; unknown fields are refused. */
+export const ShiurPatch = z
+  .strictObject({
+    title: z.string().trim().min(1).max(200).optional(),
+    visibility: ShiurVisibility.optional(),
+  })
+  .refine((v) => v.title !== undefined || v.visibility !== undefined, { message: "title or visibility is required" });
+
+/** Spec 079: a person's public shiurim, each with its ready recordings; no assets, no visibility, nothing only the owner sees. */
+export const ProfileShiurim = z.object({
+  shiurim: z.array(
+    z.object({
+      id: z.uuid(),
+      title: z.string(),
+      createdAt: Iso,
+      recordings: z.array(
+        z.object({ id: z.uuid(), title: z.string().nullable(), startedAt: Iso, durationMs: z.int().nullable() }),
+      ),
+    }),
+  ),
+});
+
 const ShiurParams = z.object({ shiurId: z.uuid() });
 
 export const listMyShiurim = defineEndpoint({
@@ -1483,6 +1505,35 @@ export const getShiur = defineEndpoint({
   params: ShiurParams,
   errors: [404],
   responses: { 200: { description: "The shiur.", schema: Shiur } },
+});
+
+// Public on purpose (spec 079 AC-004): the endpoint layer would answer a signed-out caller 401, which tells them this is a
+// route that exists for signed-in people only; a non-owner, a signed-out caller and an unknown id must all get one 404. The
+// handler checks the identity itself and answers that 404 for a missing, invalid, deleted or MCP-issued token.
+export const updateShiur = defineEndpoint({
+  operationId: "updateShiur",
+  method: "PATCH",
+  path: "/api/v1/shiurim/{shiurId}",
+  summary:
+    "The owner changes a shiur's title and/or visibility (spec 079). Anyone else, signed in or not, and an unknown id: the same 404.",
+  tags: ["shiurim"],
+  access: "public",
+  params: ShiurParams,
+  body: ShiurPatch,
+  errors: [404],
+  responses: { 200: { description: "The shiur as changed.", schema: Shiur } },
+});
+
+export const getProfileShiurim = defineEndpoint({
+  operationId: "getProfileShiurim",
+  method: "GET",
+  path: "/api/v1/profiles/{profileId}/shiurim",
+  summary: "A person's public shiurim, newest first, with their ready recordings (spec 079). Public.",
+  tags: ["shiurim", "profiles"],
+  access: "public",
+  params: z.object({ profileId: z.uuid() }),
+  errors: [404],
+  responses: { 200: { description: "The profile's public shiurim.", schema: ProfileShiurim } },
 });
 
 export const pinShiurAsset = defineEndpoint({
@@ -1583,6 +1634,8 @@ export const ENDPOINTS = [
   listMyShiurim,
   createShiur,
   getShiur,
+  updateShiur,
+  getProfileShiurim,
   pinShiurAsset,
   unpinShiurAsset,
 ] as const;

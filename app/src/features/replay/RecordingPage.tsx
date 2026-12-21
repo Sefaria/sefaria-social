@@ -4,6 +4,7 @@ import { useViewer } from "~/features/host/use-viewer";
 import { useRoomsApi } from "~/features/api/rooms-api";
 import { useWindowOwner } from "~/features/av/WindowPrompt";
 import { HostLink } from "~/features/host/HostLink";
+import { ShareMenu } from "~/features/share/ShareMenu";
 import { useStrings } from "~/features/shell/use-strings";
 import kit from "~/ui/kit.module.css";
 import { ReplayApiError, type RecordingMeta } from "./replay-api";
@@ -179,6 +180,7 @@ export function RecordingPage({ recordingId }: { recordingId: string }) {
         <button type="button" data-action="download-state" onClick={() => void download()}>
           {t.downloadState}
         </button>
+        <ShareMenu path={`/social/rec/${recordingId}`} text={recording.title || t.recordingOf(date)} />
         {canDelete && !confirming && (
           <button type="button" data-action="delete-recording" disabled={busy} onClick={() => setConfirming(true)}>
             {t.deleteRecording}

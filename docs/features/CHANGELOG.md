@@ -3,6 +3,9 @@
 One line per change to the feature atlas (`docs/features/features.json`): a feature built, verified, retired, or corrected.
 Newest first. Corrections made by a script in `docs/features/tools/` name the script.
 
+- 2026-12-21 — SHIUR-014 "A finished recording becomes a shiur its recorder finds on their profile and shares by link": built (spec 079 T-004, completing T-001 to T-003). The shiur page and the recording page offer Share with their own address; a private shiur, which the public read answers 404 for everyone, opens for its owner from their own list and stays the not-found page for anyone else; anyone with the link replays the recording in step.
+- 2026-12-21 — API-054 "Change a shiur's title and visibility, and read a profile's public shiurim": built (spec 079 T-002). `PATCH /api/v1/shiurim/{shiurId}` lets the owner change the title and/or visibility; a non-owner, a signed-out caller and an unknown id get the same 404. `GET /api/v1/profiles/{profileId}/shiurim` lists a person's public shiurim with their ready recordings, never an unlisted or private one.
+
 - 2026-12-21 — SESS-082 "Choose the microphone, camera and speaker from the call, mid-call, and keep the choice": built (spec 075 T-001 to T-003). The Devices panel switches devices mid-call and remembers their ids; an unplugged device falls back to the default with a notice, a blocked or busy switch keeps the device in use and says so, and a failed switch is reported by kind of device and failure only.
 
 - 2026-12-20 — OPS-102 "After approval the build runs task by task to one pull request for main": changed (spec 092 T-005). `/build-spec` now opens the build's one pull request into `dev`, merges it only on `landable: yes` pinned to the head it checked, and sends the owner `factory report NNN --notify` at a landing and at a stop; it merges main into `dev` after a promotion and never opens a pull request into main. Doctor checks these steps. A person promotes `dev` to main.

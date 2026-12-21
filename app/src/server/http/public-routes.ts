@@ -30,4 +30,11 @@ export const PUBLIC_ENDPOINTS: ReadonlySet<string> = new Set([
   "GET /api/v1/profiles/{profileId}/claude-assets",
   // An unlisted or public shiur for anyone with its link (spec 063), as a ready recording is (decision 0011 D2); private: 404.
   "GET /api/v1/shiurim/{shiurId}",
+  // A person's public shiurim on their profile (spec 079 AC-005): only the shiurim they set to public, never unlisted or private,
+  // also for the owner; what the shiur link shows anyway, by person.
+  "GET /api/v1/profiles/{profileId}/shiurim",
+  // The owner changes a shiur's title or visibility (spec 079 AC-004). Public so that a signed-out caller gets the same 404 as a
+  // non-owner and an unknown id, not a 401 that says the route is for signed-in people; the handler checks the identity itself
+  // and refuses everyone but the shiur's owner (a signed-in, non-MCP token) with that 404.
+  "PATCH /api/v1/shiurim/{shiurId}",
 ]);

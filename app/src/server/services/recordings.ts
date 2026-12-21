@@ -20,6 +20,7 @@ import { ensureAssetWorker, kickAssetWorker } from "../jobs/process-asset";
 import { membership } from "./rooms";
 import { upsertDisplay } from "./users";
 import { sweepOrphanAssets } from "./claude-assets";
+import { shiurForRecording } from "./shiurim";
 
 /** One media chunk (the recorder's 5-second timeslice) at most. */
 export const MAX_MEDIA_CHUNK_BYTES = 4 * 1024 * 1024;
@@ -162,7 +163,13 @@ export async function finaliseStale(scope: { roomId: string } | { recordingId: s
         processAfter: sql`now()`,
       })
       .where(where)
-      .returning({ roomId: sessionRecordings.roomId });
+      .returning({
+        id: sessionRecordings.id,
+        roomId: sessionRecordings.roomId,
+        ownerUserId: sessionRecordings.ownerUserId,
+        title: sessionRecordings.title,
+      });
+    for (const rec of ready) await shiurForRecording(tx, rec); // spec 079: an abandoned recording is a shiur too
     return [...empty, ...ready].map((r) => r.roomId);
   });
   await Promise.all([...new Set(stopped)].map((roomId) => setRoomRecording(roomId, false)));
@@ -302,6 +309,7 @@ export async function finishRecording(
         processAfter: sql`now()`,
       })
       .where(eq(sessionRecordings.id, recordingId));
+    await shiurForRecording(tx, row); // spec 079: the finished recording is a shiur, once
     return row.roomId;
   });
   await setRoomRecording(roomId, false);
