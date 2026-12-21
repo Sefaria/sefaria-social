@@ -63,3 +63,7 @@ export function initialsOf(name: string): string {
   const letters = words.slice(0, 2).map((w) => [...w][0] ?? "");
   return letters.join("").toUpperCase() || "?";
 }
+
+export const EnlargeIcon = () => svg(<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />);
+
+export const ShrinkIcon = () => svg(<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />);
