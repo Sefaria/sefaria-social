@@ -3581,7 +3581,7 @@
         "call"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": ["app/src/surface/screen-stage.test.tsx"],
       "since": null,
       "changed": []
     },
