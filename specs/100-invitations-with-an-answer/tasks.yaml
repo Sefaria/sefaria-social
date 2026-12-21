@@ -1,0 +1,86 @@
+- id: T-001
+  title: An invitation is kept and answered - the table, accept and decline, joining accepts, deletion
+  acs: [AC-001, AC-003, AC-006, AC-008]
+  files:
+    - "app/src/server/db/schema.ts"
+    - "app/src/server/db/migrations/0017_room_invitations.sql"
+    - "app/src/server/db/migrations/meta/0017_snapshot.json"
+    - "app/src/server/db/migrations/meta/_journal.json"
+    - "app/src/server/services/invitations.ts"
+    - "app/src/server/services/invites.ts"
+    - "app/src/server/services/rooms.ts"
+    - "app/src/server/services/notifications.ts"
+    - "app/src/server/services/users.ts"
+    - "app/src/server/http/errors.ts"
+    - "app/src/server/api/contracts.ts"
+    - "app/src/routes/api/v1/invitations.$invitationId.accept.ts"
+    - "app/src/routes/api/v1/invitations.$invitationId.decline.ts"
+    - "app/src/routeTree.gen.ts"
+    - "app/src/api.invitations.int.test.ts"
+    - "app/src/api.email-invites.int.test.ts"
+    - "app/src/api.user-deleted.int.test.ts"
+    - "app/src/api.routes.int.test.ts"
+    - "app/src/api.contract.test.ts"
+    - "app/src/db.int.test.ts"
+    - "test/integration/schema-walk.ts"
+    - "packages/api-client/openapi.json"
+    - "packages/api-client/src/schema.ts"
+  depends_on: []
+  parallel: false
+  verify: ["npm run test:integration", "npm run test:contract", "npm run typecheck", "npm run lint"]
+- id: T-002
+  title: The room's invitations for its owner and for the member who sent them, with email-made ones left out until accepted
+  acs: [AC-005, AC-007]
+  files:
+    - "app/src/server/services/invitations.ts"
+    - "app/src/server/api/contracts.ts"
+    - "app/src/routes/api/v1/rooms.$roomId.invitations.ts"
+    - "app/src/routeTree.gen.ts"
+    - "app/src/api.invitations.int.test.ts"
+    - "app/src/api.email-invites.int.test.ts"
+    - "app/src/api.routes.int.test.ts"
+    - "app/src/api.contract.test.ts"
+    - "packages/api-client/openapi.json"
+    - "packages/api-client/src/schema.ts"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-001]
+  parallel: false
+  completes: [API-055]
+  verify: ["npm run test:integration", "npm run test:contract", "npm run typecheck", "npm run lint"]
+- id: T-003
+  title: Join and Decline beside an invitation in Activity, by keyboard, announced, in English and Hebrew
+  acs: [AC-002, AC-009]
+  files:
+    - "app/src/features/notifications/ActivityPage.tsx"
+    - "app/src/features/notifications/InvitationActions.tsx"
+    - "app/src/features/notifications/activity.module.css"
+    - "app/src/features/notifications/sentence.test.ts"
+    - "app/src/features/api/social-api.ts"
+    - "app/src/features/shell/strings.ts"
+    - "app/src/surface/invitations.test.tsx"
+    - "e2e/invitations.spec.ts"
+    - "e2e/rooms.spec.ts"
+  depends_on: [T-001]
+  parallel: false
+  verify: ["npm run typecheck", "npm run lint", "npm run test:arch", "npm test -- invitations sentence"]
+- id: T-004
+  title: The lobby's Invite people card lists who was invited and what they answered
+  acs: [AC-004, AC-005, AC-009]
+  files:
+    - "app/src/features/room/InvitationList.tsx"
+    - "app/src/features/room/InvitePanel.tsx"
+    - "app/src/features/room/InviteBar.tsx"
+    - "app/src/features/room/lobby.module.css"
+    - "app/src/features/room/invitation-list.test.tsx"
+    - "app/src/features/room/invite-bar.test.tsx"
+    - "app/src/features/room/README.md"
+    - "app/src/features/api/rooms-api.ts"
+    - "app/src/features/shell/strings.ts"
+    - "e2e/invitations.spec.ts"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-002, T-003]
+  parallel: false
+  completes: [ROOM-057]
+  verify: ["npm run typecheck", "npm run lint", "npm run test:arch", "npm test -- invitation-list invite-bar"]
