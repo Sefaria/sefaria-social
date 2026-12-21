@@ -19,16 +19,23 @@ export type InvitationStatus = "pending" | "accepted" | "declined";
 export interface InvitationActionsProps {
   invitation: { id: string; status: InvitationStatus };
   room: { id: string; title: string };
+  /**
+   * Told of an answer given here, so that Activity shows it on every notification of the same invitation (a person told again
+   * on a later day has two). The invitation's status in props is then that answer.
+   */
+  onAnswered?: (invitationId: string, status: Exclude<InvitationStatus, "pending">) => void;
 }
 
-export function InvitationActions({ invitation, room }: InvitationActionsProps) {
+export function InvitationActions({ invitation, room, onAnswered }: InvitationActionsProps) {
   const t = useStrings();
   const lang = useInterfaceLang();
   const api = useSocialApi();
   const host = useHost();
   const { controller } = useRoomController();
   const call = useCallController();
-  const [status, setStatus] = useState<InvitationStatus>(invitation.status);
+  // The answer given in this row, shown at once; otherwise what Activity knows (the server's, or one given in another row).
+  const [answeredHere, setAnsweredHere] = useState<InvitationStatus | null>(null);
+  const status = answeredHere ?? invitation.status;
   const [announcement, setAnnouncement] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -44,7 +51,8 @@ export function InvitationActions({ invitation, room }: InvitationActionsProps) 
 
   const answered = (next: Exclude<InvitationStatus, "pending">) => {
     justAnswered.current = true;
-    setStatus(next);
+    setAnsweredHere(next);
+    onAnswered?.(invitation.id, next);
     setAnnouncement(next === "accepted" ? t.youAcceptedInvitation(room.title) : t.youDeclinedInvitation(room.title));
   };
 
@@ -57,7 +65,7 @@ export function InvitationActions({ invitation, room }: InvitationActionsProps) 
       await enterRoom({
         roomId: joined.id,
         owner: joined.role === "owner",
-        calls: joined.calls?.available ?? false,
+        calls: joined.calls.available,
         rooms: controller,
         call,
       });

@@ -3,7 +3,7 @@
 // everything read and clears the badge. A room invitation (spec 058) opens the room's lobby; beside it, Join and Decline while
 // it waits for an answer and the answer once given (spec 100), or, for an invitation from before spec 100, a Join to the lobby.
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Notification } from "~/features/api/social-api";
 import { useSocialApi } from "~/features/api/social-api";
 import { useHost, useInterfaceLang } from "~/features/host/host-context";
@@ -42,6 +42,12 @@ export function ActivityPage() {
   const viewer = useViewer();
   const host = useHost();
   const [state, setState] = useState<State>({ kind: "loading" });
+  // Spec 100: answers given on this page, by invitation, so every notification of one invitation shows its answer.
+  const [answers, setAnswers] = useState<Record<string, "accepted" | "declined">>({});
+  const onAnswered = useCallback(
+    (id: string, status: "accepted" | "declined") => setAnswers((a) => ({ ...a, [id]: status })),
+    [],
+  );
 
   useEffect(() => {
     if (!api || !viewer) return;
@@ -103,7 +109,11 @@ export function ActivityPage() {
                       {sentence(n, t)}
                     </Link>
                     {n.invitation ? (
-                      <InvitationActions invitation={n.invitation} room={n.room} />
+                      <InvitationActions
+                        invitation={{ id: n.invitation.id, status: answers[n.invitation.id] ?? n.invitation.status }}
+                        room={n.room}
+                        onAnswered={onAnswered}
+                      />
                     ) : (
                       <Link
                         to="/social/r/$roomId"

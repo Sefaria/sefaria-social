@@ -5,11 +5,11 @@
 // reader and a fake social API stands in for the server. The component loads through import.meta.glob so that, on a base
 // without it, the first assertion fails.
 // @feature ROOM-057 Answering an invitation, and the inviter's list
-import { act, createElement } from "react";
+import { act, createElement, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeHost } from "@sefaria-social/host-contract/fake-host";
-import { SocialApiContext, SocialApiError, type SocialApi } from "~/features/api/social-api";
+import { createSocialApi, SocialApiContext, SocialApiError, type SocialApi } from "~/features/api/social-api";
 import { callControllerFor } from "~/features/av/call-controller";
 import { HostContext } from "~/features/host/host-context";
 import { roomControllerFor } from "~/features/session/controller";
@@ -28,7 +28,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function mount(api: Partial<SocialApi>, lang: "english" | "hebrew" = "english") {
+type Actions = typeof ActionsModule.InvitationActions;
+
+async function mount(
+  api: Partial<SocialApi>,
+  lang: "english" | "hebrew" = "english",
+  rows: (C: Actions) => ReactElement = (C) => createElement(C, { invitation: INVITATION, room: ROOM }),
+) {
   const mod = await mods["../features/notifications/InvitationActions.tsx"]?.();
   expect(mod, "app/src/features/notifications/InvitationActions.tsx exists").toBeDefined();
   const { InvitationActions } = mod!;
@@ -47,11 +53,7 @@ async function mount(api: Partial<SocialApi>, lang: "english" | "hebrew" = "engl
       createElement(
         HostContext.Provider,
         { value: fake.host },
-        createElement(
-          SocialApiContext.Provider,
-          { value: api as SocialApi },
-          createElement(InvitationActions, { invitation: INVITATION, room: ROOM }),
-        ),
+        createElement(SocialApiContext.Provider, { value: api as SocialApi }, rows(InvitationActions)),
       ),
     ),
   );
@@ -71,7 +73,60 @@ const accepted = {
   calls: { available: true },
 } as unknown as Awaited<ReturnType<SocialApi["acceptInvitation"]>>;
 
+/** Two notifications of one invitation (told again on a later day), their answers kept by invitation as Activity keeps them. */
+function twoRows(C: Actions): ReactElement {
+  function Rows() {
+    const [answers, setAnswers] = useState<Record<string, "accepted" | "declined">>({});
+    const onAnswered = (id: string, status: "accepted" | "declined") => setAnswers((a) => ({ ...a, [id]: status }));
+    const invitation = { id: INVITATION.id, status: answers[INVITATION.id] ?? INVITATION.status };
+    return createElement(
+      "ul",
+      null,
+      createElement("li", { "data-row": "1" }, createElement(C, { invitation, room: ROOM, onAnswered })),
+      createElement("li", { "data-row": "2" }, createElement(C, { invitation, room: ROOM, onAnswered })),
+    );
+  }
+  return createElement(Rows);
+}
+
 describe("spec 100: answering an invitation in Activity", () => {
+  // @ac 100/AC-002
+  it("an answer given in one notification of an invitation shows in every notification of it", async () => {
+    const declineInvitation = vi.fn(async () => undefined);
+    const acceptInvitation = vi.fn(async () => accepted);
+    const { box, q, settle } = await mount({ declineInvitation, acceptInvitation }, "english", twoRows);
+    expect(box.querySelectorAll("button")).toHaveLength(4);
+    await act(async () => q<HTMLButtonElement>("[data-row='1'] button[data-action=decline-invitation]")!.click());
+    await settle();
+    expect(declineInvitation).toHaveBeenCalledTimes(1);
+    expect(box.querySelectorAll("button")).toHaveLength(0);
+    expect([...box.querySelectorAll("[data-invitation-answer]")].map((e) => e.textContent)).toEqual(["Declined", "Declined"]);
+    expect(document.activeElement, "focus stays in the row pressed").toBe(q("[data-row='1'] [data-invitation-answer]"));
+  });
+
+  it("refuses an accept answer that is not a room, before it can take the person anywhere", async () => {
+    const fake = createFakeHost({ viewer: { id: 4242, name: "Miriam" } });
+    const answers = [
+      { id: "not-a-uuid", role: "member", calls: { available: true } },
+      { id: ROOM.id, role: "member", calls: { available: true } },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify(answers.shift()), { status: 200, headers: { "content-type": "application/json" } }),
+      ),
+    );
+    cleanup.push(() => vi.unstubAllGlobals());
+    const api = createSocialApi(fake.host);
+    await expect(api.acceptInvitation(INVITATION.id)).rejects.toMatchObject({ status: 200, code: "response.invalid" });
+    await expect(api.acceptInvitation(INVITATION.id)).resolves.toEqual({
+      id: ROOM.id,
+      role: "member",
+      calls: { available: true },
+    });
+  });
+
   // @ac 100/AC-009
   it("names Join and Decline by the room, reaches them with Tab, and announces a decline pressed by keyboard", async () => {
     const declineInvitation = vi.fn(async () => undefined);

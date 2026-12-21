@@ -14,6 +14,7 @@ import {
   type Timeline,
   type paths,
 } from "@sefaria-social/api-client";
+import { z } from "zod";
 import { useHost } from "~/features/host/host-context";
 
 export type {
@@ -91,9 +92,16 @@ export type ClaudeAssetProblem =
   paths["/api/v1/claude-assets"]["post"]["responses"][422]["content"]["application/json"]["problems"][number];
 export type Shiur = paths["/api/v1/shiurim/{shiurId}"]["get"]["responses"][200]["content"]["application/json"];
 
-/** The room an accepted invitation answers, with the caller's role (spec 100). */
-export type InvitedRoom =
-  paths["/api/v1/invitations/{invitationId}/accept"]["post"]["responses"][200]["content"]["application/json"];
+/**
+ * What Activity uses of the room an accepted invitation answers (spec 100): which room, the caller's role and whether it offers
+ * calls; parsed before use, since it decides where the person is taken and whether a call is joined.
+ */
+const invitedRoomSchema = z.object({
+  id: z.uuid(),
+  role: z.enum(["owner", "member"]),
+  calls: z.object({ available: z.boolean() }),
+});
+export type InvitedRoom = z.infer<typeof invitedRoomSchema>;
 
 /** One posted session's live state (spec 056). */
 export type LiveStatus = paths["/api/v1/live"]["get"]["responses"][200]["content"]["application/json"][number];
@@ -181,7 +189,10 @@ export function createSocialApi(host: SurfaceHost): SocialApi {
       ok(await c.POST("/api/v1/notifications/read"));
     },
     async acceptInvitation(invitationId) {
-      return unwrap(await c.POST("/api/v1/invitations/{invitationId}/accept", { params: { path: { invitationId } } }));
+      const r = await c.POST("/api/v1/invitations/{invitationId}/accept", { params: { path: { invitationId } } });
+      const room = invitedRoomSchema.safeParse(unwrap(r));
+      if (!room.success) throw new SocialApiError(r.response.status, "response.invalid");
+      return room.data;
     },
     async declineInvitation(invitationId) {
       ok(await c.POST("/api/v1/invitations/{invitationId}/decline", { params: { path: { invitationId } } }));
