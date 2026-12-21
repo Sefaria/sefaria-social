@@ -178,7 +178,7 @@ test.describe("recording a room's session and playing it back", () => {
     const owner = await learner(browser, SHIUR_OWNER);
     const created = await api(owner.token, "POST", "/api/v1/rooms", { title: "Shared shiur" });
     expect(created.status).toBe(201);
-    const room = (await created.json()) as { id: string };
+    const room = z.object({ id: z.uuid() }).parse(await created.json());
 
     // The owner records Genesis 1, then Genesis 2 a few seconds in, and finishes.
     await owner.page.goto(`/social/r/${room.id}`);
@@ -206,7 +206,12 @@ test.describe("recording a room's session and playing it back", () => {
     await expect.poll(async () => (await mine()).length, { timeout: 30_000 }).toBe(1);
     const shiur = (await mine())[0]!;
     const rec = shiur.recordings[0]!;
-    await expect.poll(async () => (await fetch(`${API}/api/v1/assets/${rec.id}/manifest`)).status, { timeout: 30_000 }).toBe(200);
+    await expect
+      .poll(
+        async () => (await fetch(`${API}/api/v1/assets/${rec.id}/manifest`, { signal: AbortSignal.timeout(10_000) })).status,
+        { timeout: 30_000 },
+      )
+      .toBe(200);
     expect(shiur.visibility).toBe("unlisted");
 
     // When the recorded reader first moved to Genesis 2, in seconds.
