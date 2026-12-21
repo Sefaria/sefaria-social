@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Shiurim on the profile</title>
+    <style>
+      /* Mockup only. Stand-ins for the reader's tokens; the build uses the real --sefaria-* tokens from the host. */
+      :root {
+        --sefaria-color-text: #000;
+        --sefaria-color-text-muted: #666;
+        --sefaria-color-border: #ddd;
+        --sefaria-color-brand: #18345d;
+        --sefaria-color-surface: #fff;
+        --sefaria-space-1: 4px;
+        --sefaria-space-2: 8px;
+        --sefaria-space-3: 12px;
+        --sefaria-space-4: 16px;
+        --sefaria-radius-lg: 8px;
+      }
+      body {
+        font:
+          15px system-ui,
+          sans-serif;
+        color: var(--sefaria-color-text);
+        background: var(--sefaria-color-surface);
+        margin: var(--sefaria-space-4);
+        line-height: 1.5;
+      }
+      .frames {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--sefaria-space-4);
+      }
+      .frame {
+        flex: 1 1 320px;
+        max-width: 420px;
+        border: 1px solid var(--sefaria-color-border);
+        border-radius: var(--sefaria-radius-lg);
+        padding: var(--sefaria-space-4);
+      }
+      .caption {
+        color: var(--sefaria-color-text-muted);
+        font-size: 12px;
+        margin: 0 0 var(--sefaria-space-3);
+      }
+      h2 {
+        font-size: 16px;
+        margin: var(--sefaria-space-4) 0 var(--sefaria-space-2);
+      }
+      ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--sefaria-space-2);
+        padding: var(--sefaria-space-3) 0;
+        border-block-end: 1px solid var(--sefaria-color-border);
+      }
+      a {
+        color: var(--sefaria-color-brand);
+      }
+      .meta {
+        display: block;
+        color: var(--sefaria-color-text-muted);
+        font-size: 13px;
+      }
+      select,
+      button {
+        font: inherit;
+        padding: var(--sefaria-space-1) var(--sefaria-space-2);
+        border: 1px solid var(--sefaria-color-border);
+        border-radius: var(--sefaria-radius-lg);
+        background: var(--sefaria-color-surface);
+        color: var(--sefaria-color-text);
+      }
+      .status {
+        color: var(--sefaria-color-text-muted);
+        font-size: 13px;
+        margin: var(--sefaria-space-2) 0 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="frames">
+      <section class="frame" aria-label="Your own profile">
+        <p class="caption">Your own profile (AC-006, AC-007, AC-008)</p>
+        <h2>Shiurim</h2>
+        <ul>
+          <li>
+            <span><a href="#">Elu Metziot, part 1</a><span class="meta">9 December 2026 · 48 min</span></span>
+          </li>
+        </ul>
+        <h2>Your shiurim</h2>
+        <ul>
+          <li>
+            <span><a href="#">Bava Metzia 21</a><span class="meta">14 December 2026 · 52 min</span></span>
+            <label
+              >Who can see it
+              <select>
+                <option>Only me</option>
+                <option selected>Anyone with the link</option>
+                <option>Public on my profile</option>
+              </select>
+            </label>
+          </li>
+          <li>
+            <span><a href="#">Elu Metziot, part 1</a><span class="meta">9 December 2026 · 48 min</span></span>
+            <label
+              >Who can see it
+              <select>
+                <option>Only me</option>
+                <option>Anyone with the link</option>
+                <option selected>Public on my profile</option>
+              </select>
+            </label>
+          </li>
+        </ul>
+        <p class="status" role="status">Saved.</p>
+      </section>
+
+      <section class="frame" aria-label="Someone else's profile">
+        <p class="caption">Someone else's profile (AC-006)</p>
+        <h2>Shiurim</h2>
+        <ul>
+          <li>
+            <span><a href="#">Elu Metziot, part 1</a><span class="meta">9 December 2026 · 48 min</span></span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="frame" aria-label="Shiur page">
+        <p class="caption">Shiur page and recording page (AC-009)</p>
+        <ul>
+          <li>
+            <strong>Bava Metzia 21</strong>
+            <button type="button" aria-haspopup="menu">Share</button>
+          </li>
+        </ul>
+        <p class="status">Share opens the existing menu: Copy link, and the system share sheet where there is one.</p>
+      </section>
+
+      <section class="frame" dir="rtl" lang="he" aria-label="הפרופיל שלך">
+        <p class="caption">עברית (AC-012)</p>
+        <h2>השיעורים שלך</h2>
+        <ul>
+          <li>
+            <span><a href="#">בבא מציעא כא</a><span class="meta">14 בדצמבר 2026 · 52 דק׳</span></span>
+            <label
+              >מי יכול לראות
+              <select>
+                <option>רק אני</option>
+                <option selected>כל מי שיש לו את הקישור</option>
+                <option>ציבורי בפרופיל שלי</option>
+              </select>
+            </label>
+          </li>
+        </ul>
+      </section>
+    </div>
+  </body>
+</html>
