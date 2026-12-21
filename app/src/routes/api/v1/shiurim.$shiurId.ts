@@ -7,11 +7,12 @@ import { bind, reply, serve } from "~/server/http/endpoint";
 import * as shiurim from "~/server/services/shiurim";
 
 // Spec 079 AC-004: the PATCH is public so a signed-out caller cannot tell it from a non-owner or an unknown id. Whoever
-// cannot be identified as a signed-in person (no token, a bad one, a deleted account, an MCP-issued token) gets the same 404.
+// cannot be identified as a signed-in person (no token, a bad one, a deleted account, an MCP-issued token; not an outage) gets the same 404.
 async function caller(request: Request): Promise<Identity> {
   const notFound = new ApiError(404, "shiur.not_found");
-  const identity = await authenticate(request).catch(() => {
-    throw notFound;
+  const identity = await authenticate(request).catch((e: unknown) => {
+    // Only a refused credential becomes the 404; an outage (503 auth.unavailable, a database error) stays what it is.
+    throw e instanceof ApiError && e.status === 401 ? notFound : e;
   });
   if (identity.via === "mcp") throw notFound;
   return identity;

@@ -221,30 +221,35 @@ export async function publicShiurimOf(
     .where(and(eq(shiurim.teacherUserId, p.userId), eq(shiurim.visibility, "public")))
     .orderBy(desc(shiurim.createdAt))
     .limit(200);
-  const out = [];
-  for (const s of rows) {
-    const recordings = await db
-      .select({
-        id: sessionRecordings.id,
-        title: sessionRecordings.title,
-        startedAt: sessionRecordings.startedAt,
-        durationMs: sessionRecordings.durationMs,
-      })
-      .from(sessionRecordings)
-      .where(and(eq(sessionRecordings.shiurId, s.id), eq(sessionRecordings.status, "ready")))
-      .orderBy(asc(sessionRecordings.startedAt));
-    out.push({
-      id: s.id,
-      title: s.title,
-      createdAt: s.createdAt.toISOString(),
-      recordings: recordings.map((r) => ({
-        id: r.id,
-        title: r.title,
-        startedAt: r.startedAt.toISOString(),
-        durationMs: r.durationMs,
-      })),
-    });
-  }
+  const recs = rows.length
+    ? await db
+        .select({
+          shiurId: sessionRecordings.shiurId,
+          id: sessionRecordings.id,
+          title: sessionRecordings.title,
+          startedAt: sessionRecordings.startedAt,
+          durationMs: sessionRecordings.durationMs,
+        })
+        .from(sessionRecordings)
+        .where(
+          and(
+            inArray(
+              sessionRecordings.shiurId,
+              rows.map((r) => r.id),
+            ),
+            eq(sessionRecordings.status, "ready"),
+          ),
+        )
+        .orderBy(asc(sessionRecordings.startedAt))
+    : [];
+  const out = rows.map((s) => ({
+    id: s.id,
+    title: s.title,
+    createdAt: s.createdAt.toISOString(),
+    recordings: recs
+      .filter((r) => r.shiurId === s.id)
+      .map((r) => ({ id: r.id, title: r.title, startedAt: r.startedAt.toISOString(), durationMs: r.durationMs })),
+  }));
   return { shiurim: out };
 }
 
