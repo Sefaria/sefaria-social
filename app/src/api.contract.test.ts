@@ -91,6 +91,7 @@ describe("spec 007: API contract", () => {
       "GET /api/v1/recordings/{recordingId}/state getRecordingState secured",
       "GET /api/v1/rooms listRooms secured",
       "GET /api/v1/rooms/{roomId} getRoom secured",
+      "GET /api/v1/rooms/{roomId}/invitations listRoomInvitations secured",
       "GET /api/v1/rooms/{roomId}/recordings listRecordings secured",
       "GET /api/v1/rooms/{roomId}/status getRoomStatus secured",
       "GET /api/v1/shiurim listMyShiurim secured",

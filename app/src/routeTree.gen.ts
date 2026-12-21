@@ -70,6 +70,7 @@ import { Route as ApiV1RecordingsRecordingIdFinishRouteImport } from './routes/a
 import { Route as ApiV1RecordingsRecordingIdMediaRouteImport } from './routes/api/v1/recordings.$recordingId.media'
 import { Route as ApiV1RecordingsRecordingIdStateRouteImport } from './routes/api/v1/recordings.$recordingId.state'
 import { Route as ApiV1RoomsRoomIdBroadcastsRouteImport } from './routes/api/v1/rooms.$roomId.broadcasts'
+import { Route as ApiV1RoomsRoomIdInvitationsRouteImport } from './routes/api/v1/rooms.$roomId.invitations'
 import { Route as ApiV1RoomsRoomIdInvitesRouteImport } from './routes/api/v1/rooms.$roomId.invites'
 import { Route as ApiV1RoomsRoomIdMembersRouteImport } from './routes/api/v1/rooms.$roomId.members'
 import { Route as ApiV1RoomsRoomIdRecordingsRouteImport } from './routes/api/v1/rooms.$roomId.recordings'
@@ -412,6 +413,12 @@ const ApiV1RoomsRoomIdBroadcastsRoute =
     path: '/broadcasts',
     getParentRoute: () => ApiV1RoomsRoomIdRoute,
   } as any)
+const ApiV1RoomsRoomIdInvitationsRoute =
+  ApiV1RoomsRoomIdInvitationsRouteImport.update({
+    id: '/invitations',
+    path: '/invitations',
+    getParentRoute: () => ApiV1RoomsRoomIdRoute,
+  } as any)
 const ApiV1RoomsRoomIdInvitesRoute = ApiV1RoomsRoomIdInvitesRouteImport.update({
   id: '/invites',
   path: '/invites',
@@ -555,6 +562,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/recordings/$recordingId/media': typeof ApiV1RecordingsRecordingIdMediaRouteWithChildren
   '/api/v1/recordings/$recordingId/state': typeof ApiV1RecordingsRecordingIdStateRoute
   '/api/v1/rooms/$roomId/broadcasts': typeof ApiV1RoomsRoomIdBroadcastsRoute
+  '/api/v1/rooms/$roomId/invitations': typeof ApiV1RoomsRoomIdInvitationsRoute
   '/api/v1/rooms/$roomId/invites': typeof ApiV1RoomsRoomIdInvitesRoute
   '/api/v1/rooms/$roomId/members': typeof ApiV1RoomsRoomIdMembersRouteWithChildren
   '/api/v1/rooms/$roomId/recordings': typeof ApiV1RoomsRoomIdRecordingsRoute
@@ -632,6 +640,7 @@ export interface FileRoutesByTo {
   '/api/v1/recordings/$recordingId/media': typeof ApiV1RecordingsRecordingIdMediaRouteWithChildren
   '/api/v1/recordings/$recordingId/state': typeof ApiV1RecordingsRecordingIdStateRoute
   '/api/v1/rooms/$roomId/broadcasts': typeof ApiV1RoomsRoomIdBroadcastsRoute
+  '/api/v1/rooms/$roomId/invitations': typeof ApiV1RoomsRoomIdInvitationsRoute
   '/api/v1/rooms/$roomId/invites': typeof ApiV1RoomsRoomIdInvitesRoute
   '/api/v1/rooms/$roomId/members': typeof ApiV1RoomsRoomIdMembersRouteWithChildren
   '/api/v1/rooms/$roomId/recordings': typeof ApiV1RoomsRoomIdRecordingsRoute
@@ -710,6 +719,7 @@ export interface FileRoutesById {
   '/api/v1/recordings/$recordingId/media': typeof ApiV1RecordingsRecordingIdMediaRouteWithChildren
   '/api/v1/recordings/$recordingId/state': typeof ApiV1RecordingsRecordingIdStateRoute
   '/api/v1/rooms/$roomId/broadcasts': typeof ApiV1RoomsRoomIdBroadcastsRoute
+  '/api/v1/rooms/$roomId/invitations': typeof ApiV1RoomsRoomIdInvitationsRoute
   '/api/v1/rooms/$roomId/invites': typeof ApiV1RoomsRoomIdInvitesRoute
   '/api/v1/rooms/$roomId/members': typeof ApiV1RoomsRoomIdMembersRouteWithChildren
   '/api/v1/rooms/$roomId/recordings': typeof ApiV1RoomsRoomIdRecordingsRoute
@@ -789,6 +799,7 @@ export interface FileRouteTypes {
     | '/api/v1/recordings/$recordingId/media'
     | '/api/v1/recordings/$recordingId/state'
     | '/api/v1/rooms/$roomId/broadcasts'
+    | '/api/v1/rooms/$roomId/invitations'
     | '/api/v1/rooms/$roomId/invites'
     | '/api/v1/rooms/$roomId/members'
     | '/api/v1/rooms/$roomId/recordings'
@@ -866,6 +877,7 @@ export interface FileRouteTypes {
     | '/api/v1/recordings/$recordingId/media'
     | '/api/v1/recordings/$recordingId/state'
     | '/api/v1/rooms/$roomId/broadcasts'
+    | '/api/v1/rooms/$roomId/invitations'
     | '/api/v1/rooms/$roomId/invites'
     | '/api/v1/rooms/$roomId/members'
     | '/api/v1/rooms/$roomId/recordings'
@@ -943,6 +955,7 @@ export interface FileRouteTypes {
     | '/api/v1/recordings/$recordingId/media'
     | '/api/v1/recordings/$recordingId/state'
     | '/api/v1/rooms/$roomId/broadcasts'
+    | '/api/v1/rooms/$roomId/invitations'
     | '/api/v1/rooms/$roomId/invites'
     | '/api/v1/rooms/$roomId/members'
     | '/api/v1/rooms/$roomId/recordings'
@@ -1423,6 +1436,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1RoomsRoomIdBroadcastsRouteImport
       parentRoute: typeof ApiV1RoomsRoomIdRoute
     }
+    '/api/v1/rooms/$roomId/invitations': {
+      id: '/api/v1/rooms/$roomId/invitations'
+      path: '/invitations'
+      fullPath: '/api/v1/rooms/$roomId/invitations'
+      preLoaderRoute: typeof ApiV1RoomsRoomIdInvitationsRouteImport
+      parentRoute: typeof ApiV1RoomsRoomIdRoute
+    }
     '/api/v1/rooms/$roomId/invites': {
       id: '/api/v1/rooms/$roomId/invites'
       path: '/invites'
@@ -1661,6 +1681,7 @@ const ApiV1RoomsRoomIdMembersRouteWithChildren =
 
 interface ApiV1RoomsRoomIdRouteChildren {
   ApiV1RoomsRoomIdBroadcastsRoute: typeof ApiV1RoomsRoomIdBroadcastsRoute
+  ApiV1RoomsRoomIdInvitationsRoute: typeof ApiV1RoomsRoomIdInvitationsRoute
   ApiV1RoomsRoomIdInvitesRoute: typeof ApiV1RoomsRoomIdInvitesRoute
   ApiV1RoomsRoomIdMembersRoute: typeof ApiV1RoomsRoomIdMembersRouteWithChildren
   ApiV1RoomsRoomIdRecordingsRoute: typeof ApiV1RoomsRoomIdRecordingsRoute
@@ -1673,6 +1694,7 @@ interface ApiV1RoomsRoomIdRouteChildren {
 
 const ApiV1RoomsRoomIdRouteChildren: ApiV1RoomsRoomIdRouteChildren = {
   ApiV1RoomsRoomIdBroadcastsRoute: ApiV1RoomsRoomIdBroadcastsRoute,
+  ApiV1RoomsRoomIdInvitationsRoute: ApiV1RoomsRoomIdInvitationsRoute,
   ApiV1RoomsRoomIdInvitesRoute: ApiV1RoomsRoomIdInvitesRoute,
   ApiV1RoomsRoomIdMembersRoute: ApiV1RoomsRoomIdMembersRouteWithChildren,
   ApiV1RoomsRoomIdRecordingsRoute: ApiV1RoomsRoomIdRecordingsRoute,
