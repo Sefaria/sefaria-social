@@ -5,7 +5,7 @@
   "approved": false,
   "spec_sha": "sha256:b7360eaba18b64b37ad090b8b2e2cb75390916df5fb1735d8f6bac8d97d34c44",
   "feature_sha": "sha256:52cd5d7b758ad68b314aaca7acdf8c41a6770984c146c69740060cf742b8f9ed",
-  "tasks_sha": "sha256:31b1ffb8d1ffebd8125afc9d690e54f51258e93437544b0b9f84bf784a26bc8f",
+  "tasks_sha": "sha256:9b3d9e03b8300d493350ae775c69739c9fff9734dd2e1f3bbd795daf5a2bd51c",
   "risk": "high",
   "features": [
     "ROOM-057",
@@ -45,7 +45,8 @@
         "test/integration/schema-walk.ts",
         "packages/api-client/openapi.json",
         "packages/api-client/src/schema.ts",
-        "app/src/features/notifications/sentence.test.ts"
+        "app/src/features/notifications/sentence.test.ts",
+        "docs/features/features.json"
       ],
       "depends_on": [],
       "parallel": false,
@@ -108,7 +109,8 @@
         "app/src/features/shell/strings.ts",
         "app/src/surface/invitations.test.tsx",
         "e2e/invitations.spec.ts",
-        "e2e/rooms.spec.ts"
+        "e2e/rooms.spec.ts",
+        "docs/features/features.json"
       ],
       "depends_on": [
         "T-001"
@@ -133,6 +135,7 @@
       "files": [
         "app/src/features/room/InvitationList.tsx",
         "app/src/features/room/InvitePanel.tsx",
+        "app/src/features/room/RoomLobbyPage.tsx",
         "app/src/features/room/InviteBar.tsx",
         "app/src/features/room/lobby.module.css",
         "app/src/features/room/invitation-list.test.tsx",
