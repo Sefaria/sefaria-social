@@ -119,6 +119,13 @@ describe("spec 059: inviting by email", () => {
     const noaEmail = `noa_${w}@example.org`;
     const benEmail = `ben_${w}@example.org`;
     const { h, rachelId, room, invite } = await setup({ accounts: { [noaEmail]: noaId, [benEmail]: benId } });
+    // On a base without the invitations table this assertion fails first, before the table is read below.
+    expect(
+      await h.sql<{ table_name: string }>(
+        "select table_name from information_schema.tables where table_schema = current_schema() and table_name = 'room_invitations'",
+      ),
+      "the invitations table",
+    ).toEqual([{ table_name: "room_invitations" }]);
     const rachel = await h.token(rachelId, { name: "Rachel" });
     const noa = await h.token(noaId, { name: "Noa" });
     const ben = await h.token(benId, { name: "Ben" });
