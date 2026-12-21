@@ -45,6 +45,9 @@ describe("spec 006: protect by default", () => {
       "GET /api/v1/claude-assets/ref/{ref}",
       "GET /api/v1/profiles/{profileId}/claude-assets",
       "GET /api/v1/shiurim/{shiurId}",
+      // Spec 079: a profile's public shiurim, and the owner's change (public so a signed-out caller gets the owner-less 404).
+      "GET /api/v1/profiles/{profileId}/shiurim",
+      "PATCH /api/v1/shiurim/{shiurId}",
     ]);
   });
 
