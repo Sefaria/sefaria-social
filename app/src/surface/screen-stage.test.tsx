@@ -228,6 +228,8 @@ describe("enlarging a shared screen (spec 101)", () => {
     const t = await inCall();
     await enlargeDana(t);
     await fold(t);
+    // video is coming for the dialog while it is open, and stops when it closes
+    expect(t.call.visible).toEqual(["u:5151"]);
     await t.press(`${DIALOG} [data-action="screen-back"]`);
     expect(t.$(DIALOG)).toBeNull();
     expect(t.call.visible).toEqual([]);
