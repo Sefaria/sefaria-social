@@ -151,6 +151,44 @@ describe("spec 100: invitations with an answer", () => {
   });
 
   // @feature ROOM-057 Answering an invitation, and the inviter's list
+  // @ac 100/AC-001
+  it("invites the same people from two members at once, in opposite orders, without a deadlock", async () => {
+    expect(served("POST", ACCEPT), `POST ${ACCEPT} is served`).toBeTypeOf("function");
+    const h = await load();
+    const { rachel, dov, miriam, noa, roomId } = await background(h);
+    const { getPool } = await import("./server/db/client");
+    const { invitationLockKey } = await import("./server/services/invitations");
+    const holder = await getPool().connect();
+    try {
+      // Both people's locks are held, so both requests reach them and wait; then they are let go at the same moment.
+      await holder.query("begin");
+      for (const p of [miriam, noa])
+        await holder.query("select pg_advisory_xact_lock(hashtext($1))", [invitationLockKey(roomId, p.id)]);
+      const sending = Promise.all([
+        h.call("POST", `/api/v1/rooms/${roomId}/invites`, {
+          token: rachel.token,
+          body: { to: [`@${miriam.handle}`, `@${noa.handle}`] },
+        }),
+        h.call("POST", `/api/v1/rooms/${roomId}/invites`, {
+          token: dov.token,
+          body: { to: [`@${noa.handle}`, `@${miriam.handle}`] },
+        }),
+      ]);
+      const waiting = async () =>
+        (await h.sql<{ n: number }>("select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted"))[0]!.n;
+      await expect.poll(waiting, { timeout: 5000 }).toBe(2);
+      await holder.query("commit");
+      expect((await sending).map((r) => r.status)).toEqual([200, 200]);
+    } finally {
+      holder.release();
+    }
+    expect((await rows(h, roomId)).map((r) => [r.invitee, r.status])).toEqual([
+      [String(miriam.id), "pending"],
+      [String(noa.id), "pending"],
+    ]);
+  });
+
+  // @feature ROOM-057 Answering an invitation, and the inviter's list
   // @ac 100/AC-003
   it("leaves no pending invitation for a person whose join commits while they are being invited", async () => {
     expect(served("POST", ACCEPT), `POST ${ACCEPT} is served`).toBeTypeOf("function");

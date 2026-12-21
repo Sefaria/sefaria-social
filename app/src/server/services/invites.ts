@@ -231,6 +231,10 @@ export async function inviteToRoom(
       for (const r of rows) byHandle.set(r.handle, r.userId);
     }
     const people = [...byHandle.values()].filter((u): u is number => u !== null);
+    // Spec 100: every invitee's lock (see lockInvitation) up front and in one order, so two batches naming the same people in
+    // different orders wait for each other instead of deadlocking; tellPerson takes each again (the lock is re-entrant).
+    for (const userId of [...new Set(people)].filter((u) => u !== identity.userId).sort((a, b) => a - b))
+      await lockInvitation(tx, roomId, userId);
     const members = new Set(
       people.length
         ? (
