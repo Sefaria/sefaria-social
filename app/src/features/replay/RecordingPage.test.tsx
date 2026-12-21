@@ -92,6 +92,19 @@ async function setup(opts: { meta?: Record<string, unknown> | "missing"; role?: 
   return { fake, api, rooms, main, q };
 }
 
+describe("spec 079: sharing a recording", () => {
+  // @ac 079/AC-009
+  it("offers Share, and Copy link puts the recording page's own address on the clipboard", async () => {
+    const writeText = vi.fn(async (_link: string) => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const s = await setup();
+    expect(s.q("[data-action=share]")?.textContent).toBe("Share");
+    await act(async () => s.q<HTMLButtonElement>("[data-action=share]")!.click());
+    await act(async () => s.q<HTMLButtonElement>("[data-share-item=copy]")!.click());
+    expect(writeText.mock.calls.map((c) => new URL(c[0]).pathname)).toEqual([`/social/rec/${REC}`]);
+  });
+});
+
 describe("a recording's page (spec 042)", () => {
   // @feature SESS-065 Replay a recording in the reader with the video in the floating window
   // @ac 042/AC-001
@@ -162,17 +175,5 @@ describe("a recording's page (spec 042)", () => {
     expect(s.main()?.dataset.recordingState).toBe("not-found");
     expect(s.q('[role="alert"]')?.textContent).toBe("This recording is not available");
     expect(s.q('button[data-action="play-recording"]')).toBeNull();
-  });
-});
-
-describe("spec 079: sharing a recording", () => {
-  // @ac 079/AC-009
-  it("offers Share, and Copy link puts the recording page's own address on the clipboard", async () => {
-    const writeText = vi.fn(async (_link: string) => undefined);
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    const s = await setup();
-    await act(async () => s.q<HTMLButtonElement>("[data-action=share]")!.click());
-    await act(async () => s.q<HTMLButtonElement>("[data-share-item=copy]")!.click());
-    expect(writeText.mock.calls.map((c) => new URL(c[0]).pathname)).toEqual([`/social/rec/${REC}`]);
   });
 });

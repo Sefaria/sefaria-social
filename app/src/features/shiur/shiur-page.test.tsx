@@ -71,6 +71,7 @@ describe("spec 063: the shiur page", () => {
     const box = await mount(createElement(ShiurPage, { shiurId: SHIUR }), { shiur });
     await vi.waitFor(() => expect(box.querySelector("h1")?.textContent).toBe("Bereshit"));
     expect(shiur).toHaveBeenCalledWith(SHIUR);
+    expect(box.querySelector("[data-action=share]")?.textContent).toBe("Share"); // spec 079 AC-009
     const open = box.querySelector<HTMLAnchorElement>("[data-shiur-assets] [data-action=open-asset]")!;
     expect([
       box.querySelector(`[data-shiur-recording="${REC}"] a`)?.getAttribute("href"),
@@ -158,6 +159,7 @@ describe("spec 079: sharing a shiur and opening one's own private shiur", () => 
     await vi.waitFor(() =>
       expect(signedIn.querySelector("[data-shiur-missing]")?.textContent).toBe("This shiur is private or does not exist."),
     );
+    expect(other).toHaveBeenCalledTimes(1);
     const myShiurim = mineList();
     const out = await mount(createElement(ShiurPage, { shiurId: SHIUR }), { shiur: notFound(), myShiurim });
     await vi.waitFor(() =>
