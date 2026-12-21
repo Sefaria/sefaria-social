@@ -25,6 +25,7 @@
     - "test/integration/schema-walk.ts"
     - "packages/api-client/openapi.json"
     - "packages/api-client/src/schema.ts"
+    - "app/src/features/notifications/sentence.test.ts"
   depends_on: []
   parallel: false
   verify: ["npm run test:integration", "npm run test:contract", "npm run typecheck", "npm run lint"]
