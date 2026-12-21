@@ -2,18 +2,20 @@
 
 ## Approach
 
-- `server/services/sefaria-lookup.ts`: the signed POST (10 s), `user_id` or null; not configured → null.
-- `server/services/mailer.ts`: Resend's `POST /emails` (10 s), the invite email in English or Hebrew (`text` and escaped `html`).
-- `email-invites.ts` (installed into `invites.ts`): email entries, after the handles' transaction and in parallel, only
-  when `RESEND_API_KEY` is set: hash, the 24-hour rule on `email_sha256`, lookup, then a notification or an email; the answer
-  is `invited` either way.
-- Config: `SEFARIA_LOOKUP_URL`, `SEFARIA_LOOKUP_SECRET`, `RESEND_API_KEY`, `INVITE_EMAIL_FROM`, `ROOM_LINK_ORIGIN`; Helm values
-  and the runbook.
-- Client: when an answer says `unavailable`, the bar says inviting by email is not available here; the bar sends the
-  interface language (`lang`) for the email.
-- Sefaria-Project PR (base `reader-next`): `sso/user_lookup.py`, the URL, settings, Helm values, tests.
+- `server/services/sefaria-internal.ts`: signed POSTs to Sefaria's `/api/social/internal/*` (10 s); `inviteEmailAtSefaria`
+  answers an account's id or "emailed".
+- `invites.ts`: email entries, only when `SEFARIA_INTERNAL_SECRET` is set: under the inviter's lock, the 24-hour rule on the
+  address's keyed hash, then after the answer and in parallel, `deliver` asks Sefaria and tells a named account in Social. The
+  answer is `invited` either way.
+- Config: `SEFARIA_INTERNAL_URL` (default `https://www.sefaria.org/api/social/internal`), `SEFARIA_INTERNAL_SECRET`; Helm
+  values, compose and the runbooks.
+- Client: when an answer says `unavailable`, the bar says inviting by email is not available here; the bar sends the interface
+  language (`lang`) for the email.
+- Sefaria-Project PR (base `reader-next`): the `social/` app with `/api/social/internal/room-invites`, the Celery task, the
+  email templates (English and Hebrew), settings and tests.
 
 ## Tests
 
-`api.email-invites.int.test.ts` with a fake Sefaria and a fake Resend on local ports; the bar's unavailable hint in jsdom.
-Django tests for the lookup's signature, sizes and answers.
+`api.email-invites.int.test.ts` with a fake Sefaria on a local port that checks the signature and answers like the real
+endpoint; the bar's unavailable hint in jsdom. Django tests in `social/tests/room_invites_test.py` for the signature, the body,
+the answers, the once-a-day rule, the email's content and escaping, and Hebrew.
