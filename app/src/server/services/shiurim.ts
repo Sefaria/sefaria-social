@@ -104,7 +104,8 @@ export async function createShiur(
       const [own] = await tx
         .select({ id: sessionRecordings.id })
         .from(sessionRecordings)
-        .where(and(eq(sessionRecordings.id, input.recordingId), eq(sessionRecordings.ownerUserId, identity.userId)));
+        .where(and(eq(sessionRecordings.id, input.recordingId), eq(sessionRecordings.ownerUserId, identity.userId)))
+        .for("update"); // spec 079: the lock finishing a recording takes, so the two ways of making its shiur are ordered
       if (!own) throw new ApiError(404, "recording.not_found");
     }
     await ensurePersonProfile(tx, identity);

@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { getRouter } from "~/router";
 
 process.env.ASSET_STORE_DIR = mkdtempSync(path.join(tmpdir(), "social-recording-shiur-"));
@@ -23,12 +24,14 @@ type Shiur = { id: string; title: string; visibility: string; owner: { name: str
 const RACHEL = 979001;
 const MIME = "video/webm;codecs=vp8,opus";
 
+const LivekitBody = z.object({ room: z.string().optional(), metadata: z.string().optional() });
+
 async function fakeLivekit() {
   const server = createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
-      const body = JSON.parse(raw || "{}") as Record<string, unknown>;
+      const body = LivekitBody.parse(JSON.parse(raw || "{}"));
       res
         .writeHead(200, { "content-type": "application/json" })
         .end(JSON.stringify({ name: body.room, metadata: body.metadata }));
@@ -113,6 +116,26 @@ describe("spec 079: finishing a recording makes its shiur", () => {
     const list = await mine();
     expect(list).toHaveLength(1);
     expect(list[0]!.recordings.map((r) => r.id)).toEqual([rec.id]);
+  });
+
+  // @ac 079/AC-002
+  it("makes exactly one shiur when the finish races the stale finaliser on a still-running recording", async () => {
+    const { h, start, finish, mine } = await setup();
+    const rec = await start();
+    await h.sql("update session_recordings set last_upload_at = now() - interval '3 minutes', state_messages = 1 where id = $1", [
+      rec.id,
+    ]);
+    const { finaliseStale } = await import("~/server/services/recordings");
+    const [done] = await Promise.all([
+      finish(rec.id),
+      finaliseStale({ recordingId: rec.id }),
+      finaliseStale({ recordingId: rec.id }),
+    ]);
+    expect([200, 409]).toContain(done.status);
+    const list = await mine();
+    expect(list).toHaveLength(1);
+    expect(list[0]!.recordings.map((r) => r.id)).toEqual([rec.id]);
+    expect(await h.sql("select count(*)::int as n from shiurim")).toEqual([{ n: 1 }]);
   });
 
   // @ac 079/AC-002
