@@ -295,6 +295,10 @@
 }
 
 .tile {
+  /* A drag that starts on a tile must not select text: the selection would then cover the call window's handle and the next
+     press on it would start the browser's own drag of that text, cancelling the window's move. */
+  -webkit-user-select: none;
+  user-select: none;
   position: relative;
   display: grid;
   place-items: center;
@@ -429,4 +433,126 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
+}
+
+/* Spec 101: the enlarged screen share. The Enlarge button sits in a screen tile's corner; the stage is a modal dialog that fills
+   the window (top layer, over Social and the reader), the share kept whole (contain) between a title bar and the controls. */
+.videoContain {
+  object-fit: contain;
+}
+
+.tileEnlarge {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 6px;
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  min-inline-size: 24px;
+  min-block-size: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sefaria-radius-md, 8px);
+  background: rgb(0 0 0 / 0.55);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.tileEnlarge:hover {
+  background: rgb(0 0 0 / 0.75);
+}
+
+.tileEnlarge:focus-visible,
+.stageButton:focus-visible {
+  outline: 2px solid var(--sefaria-color-focus, #1976d2);
+  outline-offset: 2px;
+}
+
+.stage {
+  inline-size: 100vw;
+  max-inline-size: 100vw;
+  block-size: 100dvh;
+  max-block-size: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #0b0f16;
+  color: #ffffff;
+  font-family: var(--sefaria-font-ui, inherit);
+}
+
+.stage::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.stageContent {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  box-sizing: border-box;
+  block-size: 100%;
+  gap: 8px;
+  padding: 8px 12px 12px;
+  background: #0b0f16;
+}
+
+.stageBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stageTitle {
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stageNotice {
+  color: #f5c2c2;
+  font-size: 0.875rem;
+}
+
+.stageButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 36px;
+  padding-inline: 12px;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  border-radius: var(--sefaria-radius-pill, 9999px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stageVideo {
+  min-block-size: 0;
+}
+
+.stageVideo video {
+  background: transparent;
+}
+
+.stageControls {
+  display: flex;
+  justify-content: center;
+}
+
+/* Text for screen readers only: the announcement that a shared screen ended, outside the dialog that closed. */
+.srOnly {
+  -webkit-user-select: none;
+  user-select: none;
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
