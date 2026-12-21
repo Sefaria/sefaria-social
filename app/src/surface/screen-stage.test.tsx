@@ -353,6 +353,24 @@ describe("enlarging a shared screen (spec 101)", () => {
     await changed(t, t.$(`${DIALOG} [data-screen-stage-content]`));
     expect(t.$(FULL)?.textContent).toBe("יציאה ממסך מלא");
   });
+  // @ac 101/AC-003
+  it("says so in the dialog when the browser refuses fullscreen, and the dialog stays usable", async () => {
+    allow(true);
+    const t = await inCall();
+    await enlargeDana(t);
+    const content = t.$(`${DIALOG} [data-screen-stage-content]`)!;
+    content.requestFullscreen = vi.fn(async () => {
+      throw new Error("denied");
+    });
+    await t.press(FULL);
+    await vi.waitFor(() =>
+      expect(t.$(`${DIALOG} [data-screen-stage-notice]`)?.textContent).toBe("Full screen is not available right now"),
+    );
+    expect(t.$(`${DIALOG} [data-screen-stage-notice]`)?.getAttribute("role")).toBe("status");
+    expect(t.$(DIALOG)).not.toBeNull();
+    expect(t.$(FULL)?.textContent).toBe("Full screen");
+  });
+
   // @ac 101/AC-010
   it("labels the new controls in Hebrew and lays the dialog out right to left", async () => {
     const t = await inCall("hebrew");

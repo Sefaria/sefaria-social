@@ -284,6 +284,7 @@ const STRINGS = {
     backToCall: "Back to the call",
     fullScreen: "Full screen",
     exitFullScreen: "Exit full screen",
+    fullScreenFailed: "Full screen is not available right now",
     screenShareEnded: (who: string) => `${who} stopped sharing their screen`,
     // Call window (spec 035)
     callWindow: "Call window",
@@ -748,6 +749,7 @@ const STRINGS = {
     backToCall: "חזרה לשיחה",
     fullScreen: "מסך מלא",
     exitFullScreen: "יציאה ממסך מלא",
+    fullScreenFailed: "מסך מלא אינו זמין כרגע",
     screenShareEnded: (who: string) => `${who} הפסיק/ה לשתף את המסך`,
     callWindow: "חלון השיחה",
     moveCallWindow: "הזזת חלון השיחה. מקשי החצים מזיזים אותו; עם Shift — יותר.",

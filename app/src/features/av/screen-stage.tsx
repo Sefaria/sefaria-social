@@ -95,9 +95,15 @@ export function ScreenStage({
     document.addEventListener("fullscreenchange", sync);
     return () => document.removeEventListener("fullscreenchange", sync);
   }, []);
-  const toggleFullscreen = () => {
-    const done = inFullscreen ? document.exitFullscreen() : content.current?.requestFullscreen();
-    void Promise.resolve(done).catch(() => undefined);
+  const [failed, setFailed] = useState(false);
+  const toggleFullscreen = async () => {
+    setFailed(false);
+    try {
+      await (inFullscreen ? document.exitFullscreen() : content.current?.requestFullscreen());
+    } catch {
+      // The browser said no (a policy, a missing user gesture): say so here; the dialog works as it did.
+      setFailed(true);
+    }
   };
 
   const media = controller.media();
@@ -140,8 +146,16 @@ export function ScreenStage({
           <h2 className={styles.stageTitle}>
             <bdi dir="auto">{t.screenOf(name)}</bdi>
           </h2>
+          <span role="status" className={styles.stageNotice} data-screen-stage-notice="">
+            {failed ? t.fullScreenFailed : ""}
+          </span>
           {canFullscreen && (
-            <button type="button" className={styles.stageButton} data-action="screen-fullscreen" onClick={toggleFullscreen}>
+            <button
+              type="button"
+              className={styles.stageButton}
+              data-action="screen-fullscreen"
+              onClick={() => void toggleFullscreen()}
+            >
               <FullScreenIcon exit={inFullscreen} />
               <span>{inFullscreen ? t.exitFullScreen : t.fullScreen}</span>
             </button>
