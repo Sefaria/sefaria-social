@@ -3,6 +3,7 @@
 // ref in the reader (spec 065). While it loads, and for an id that is not a shiur, the page stays the placeholder of spec 002
 // (its id and a link into the reader), saying when the shiur is private or does not exist.
 import { useEffect, useState } from "react";
+import { z } from "zod";
 import { SocialApiError, useSocialApi, type Shiur } from "~/features/api/social-api";
 import { HostLink } from "~/features/host/HostLink";
 import { useViewer } from "~/features/host/use-viewer";
@@ -12,6 +13,26 @@ import { besideTextHref } from "~/features/profile/beside-text";
 import { AssetItem } from "~/features/profile/ClaudeAssets";
 import assetStyles from "~/features/profile/claude-assets.module.css";
 import { useStrings } from "~/features/shell/use-strings";
+
+// The owner's list is checked here for what this page shows of an entry (the list's own schema checks only its summary fields).
+const ownShiurSchema = z.looseObject({
+  id: z.string(),
+  title: z.string(),
+  owner: z.looseObject({ name: z.string() }),
+  recordings: z.array(z.looseObject({ id: z.string(), title: z.string().nullable() })),
+  assets: z.array(
+    z.looseObject({
+      assetId: z.string(),
+      versionId: z.string(),
+      n: z.number(),
+      title: z.string(),
+      description: z.string(),
+      firstRef: z.string(),
+      contentUrl: z.string(),
+      shiurUrl: z.string().nullable(),
+    }),
+  ),
+});
 
 type State = { kind: "loading" } | { kind: "ready"; shiur: Shiur } | { kind: "missing" } | { kind: "error" };
 
@@ -39,6 +60,7 @@ export function ShiurPage({ shiurId }: { shiurId: string }) {
             )
           : null;
         if (!live) return;
+        if (mine && !ownShiurSchema.safeParse(mine).success) return setState({ kind: "error" });
         setState(mine ? { kind: "ready", shiur: mine } : { kind: "missing" });
       }
     })();

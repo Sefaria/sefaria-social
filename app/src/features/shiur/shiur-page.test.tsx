@@ -167,4 +167,19 @@ describe("spec 079: sharing a shiur and opening one's own private shiur", () => 
     );
     expect([out.querySelector("h1")?.textContent, myShiurim.mock.calls.length]).toEqual(["Shiur", 0]);
   });
+
+  // @ac 079/AC-011
+  it("does not render an entry of the owner's list that lacks the fields the page shows", async () => {
+    const broken = vi.fn(async () => [{ id: SHIUR, title: "No owner", createdAt: "x", visibility: "private", recordings: [] }]);
+    const box = await mount(
+      createElement(ShiurPage, { shiurId: SHIUR }),
+      { shiur: notFound(), myShiurim: broken as unknown as SocialApi["myShiurim"] },
+      { id: 7, name: "Rachel" },
+    );
+    await vi.waitFor(() => expect(broken).toHaveBeenCalledTimes(1));
+    expect([
+      box.querySelector("[data-social-page=shiur]")?.hasAttribute("data-shiur"),
+      box.querySelector("h1")?.textContent,
+    ]).toEqual([false, "Shiur"]);
+  });
 });

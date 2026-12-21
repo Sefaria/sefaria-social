@@ -3,6 +3,7 @@
 // fake camera through the recorder's canvas and MediaRecorder, so the media track is real WebM. Everything is checked from the
 // page and the API: the badge, the stored chunks and state, the reader following the recording, the video playing.
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { z } from "zod";
 import { STACK } from "./stack/config";
 import { tokenFor, type Persona } from "./stack/tokens";
 
@@ -198,8 +199,10 @@ test.describe("recording a room's session and playing it back", () => {
     await expect(owner.page.locator('[data-action="record"]').first()).toBeVisible({ timeout: 30_000 });
 
     // The shiur is found through the owner's own list, not by guessing: it holds the recording.
-    type Mine = { id: string; visibility: string; recordings: { id: string }[] };
-    const mine = async () => ((await (await api(owner.token, "GET", "/api/v1/shiurim")).json()) as { shiurim: Mine[] }).shiurim;
+    const mineSchema = z.object({
+      shiurim: z.array(z.object({ id: z.string(), visibility: z.string(), recordings: z.array(z.object({ id: z.string() })) })),
+    });
+    const mine = async () => mineSchema.parse(await (await api(owner.token, "GET", "/api/v1/shiurim")).json()).shiurim;
     await expect.poll(async () => (await mine()).length, { timeout: 30_000 }).toBe(1);
     const shiur = (await mine())[0]!;
     const rec = shiur.recordings[0]!;
@@ -207,9 +210,16 @@ test.describe("recording a room's session and playing it back", () => {
     expect(shiur.visibility).toBe("unlisted");
 
     // When the recorded reader first moved to Genesis 2, in seconds.
-    const track = (await (await api(owner.token, "GET", `/api/v1/recordings/${rec.id}/state`)).json()) as {
-      messages: { t: number; change?: { url?: string }; snapshot?: { url: string } }[];
-    };
+    const trackSchema = z.object({
+      messages: z.array(
+        z.object({
+          t: z.number(),
+          change: z.object({ url: z.string().optional() }).optional(),
+          snapshot: z.object({ url: z.string() }).optional(),
+        }),
+      ),
+    });
+    const track = trackSchema.parse(await (await api(owner.token, "GET", `/api/v1/recordings/${rec.id}/state`)).json());
     const moved = track.messages.find((m) => m.t > 0 && (m.change?.url ?? m.snapshot?.url ?? "").includes("/Genesis.2"));
     expect(moved, "the state track records the move to Genesis 2").toBeDefined();
     const movedAt = moved!.t / 1000;
