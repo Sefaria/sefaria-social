@@ -125,5 +125,11 @@ describe("spec 079: finishing a recording makes its shiur", () => {
     const list = await mine();
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ title: "Hashavat Aveida", recordings: [{ id: rec.id }] });
+    // The same room's next recording, in no shiur, does get its own (the rule is per recording, not per room).
+    const next = await start();
+    expect((await finish(next.id)).status).toBe(200);
+    const after = await mine();
+    expect(after.map((x) => x.title).sort()).toEqual(["Bava Metzia 21", "Hashavat Aveida"]);
+    expect(after.find((x) => x.title === "Hashavat Aveida")!.recordings.map((r) => r.id)).toEqual([rec.id]);
   });
 });
