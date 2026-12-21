@@ -78,3 +78,23 @@
   align-items: center;
   gap: 8px 12px;
 }
+
+/* Spec 100: Join and Decline beside a pending invitation, or its answer in their place. */
+.answer {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sefaria-space-2, 8px);
+}
+
+.answered {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--sefaria-color-text-muted, #6f6f6f);
+}
+
+.answerError {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--sefaria-color-danger, #c03522);
+}

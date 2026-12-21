@@ -14,6 +14,7 @@ import {
   type Timeline,
   type paths,
 } from "@sefaria-social/api-client";
+import { z } from "zod";
 import { useHost } from "~/features/host/host-context";
 
 export type {
@@ -64,6 +65,10 @@ export interface SocialApi {
   follow(profileId: string, on: boolean): Promise<{ following: boolean; followers: number }>;
   notifications(): Promise<NotificationList>;
   readNotifications(): Promise<void>;
+  /** Accept an invitation to a room (spec 100): joins it and answers the room as joining does. */
+  acceptInvitation(invitationId: string): Promise<InvitedRoom>;
+  /** Decline an invitation to a room (spec 100). */
+  declineInvitation(invitationId: string): Promise<void>;
   /** The live state of posted rooms, broadcasts and recordings (spec 056); public, sent without a token. */
   liveStatus(ids: string[]): Promise<LiveStatus[]>;
   /** A person's published Claude assets (spec 063); public. */
@@ -86,6 +91,23 @@ export type PublicClaudeAsset =
 export type ClaudeAssetProblem =
   paths["/api/v1/claude-assets"]["post"]["responses"][422]["content"]["application/json"]["problems"][number];
 export type Shiur = paths["/api/v1/shiurim/{shiurId}"]["get"]["responses"][200]["content"]["application/json"];
+
+/**
+ * What Activity uses of the room an accepted invitation answers (spec 100): which room, the caller's role and whether it offers
+ * calls; parsed before use, since it decides where the person is taken and whether a call is joined.
+ */
+const invitedRoomSchema = z.object({
+  id: z.uuid(),
+  role: z.enum(["owner", "member"]),
+  calls: z.object({ available: z.boolean() }),
+});
+export type InvitedRoom = z.infer<typeof invitedRoomSchema>;
+
+/**
+ * A room_invite's invitation (spec 100), parsed before Activity answers it by id; one that does not parse is shown as an
+ * invitation from before spec 100 (a Join to the lobby), not as an answer.
+ */
+const notificationInvitationSchema = z.object({ id: z.uuid(), status: z.enum(["pending", "accepted", "declined"]) });
 
 /** One posted session's live state (spec 056). */
 export type LiveStatus = paths["/api/v1/live"]["get"]["responses"][200]["content"]["application/json"][number];
@@ -167,10 +189,26 @@ export function createSocialApi(host: SurfaceHost): SocialApi {
       );
     },
     async notifications() {
-      return unwrap(await c.GET("/api/v1/notifications"));
+      const list = unwrap(await c.GET("/api/v1/notifications"));
+      return {
+        ...list,
+        notifications: list.notifications.map((n) => {
+          const invitation = notificationInvitationSchema.safeParse(n.invitation);
+          return { ...n, invitation: invitation.success ? invitation.data : null };
+        }),
+      };
     },
     async readNotifications() {
       ok(await c.POST("/api/v1/notifications/read"));
+    },
+    async acceptInvitation(invitationId) {
+      const r = await c.POST("/api/v1/invitations/{invitationId}/accept", { params: { path: { invitationId } } });
+      const room = invitedRoomSchema.safeParse(unwrap(r));
+      if (!room.success) throw new SocialApiError(r.response.status, "response.invalid");
+      return room.data;
+    },
+    async declineInvitation(invitationId) {
+      ok(await c.POST("/api/v1/invitations/{invitationId}/decline", { params: { path: { invitationId } } }));
     },
     async profileAssets(profileId) {
       return unwrap(await open.GET("/api/v1/profiles/{profileId}/claude-assets", { params: { path: { profileId } } })).assets;

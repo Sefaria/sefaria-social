@@ -136,7 +136,8 @@ test.describe("inviting by handle", () => {
     await guestSide.page.goto("/social/notifications");
     const item = guestSide.page.locator("[data-notification=room_invite]").first();
     await expect(item).toContainText("Inviting Learner invited you to Invited shiur");
-    await item.locator("[data-action=join-invited-room]").click();
+    // Spec 100: Join beside an invitation now accepts it; the invitation's sentence still opens the lobby.
+    await item.getByRole("link", { name: "Inviting Learner invited you to Invited shiur" }).click();
     await expect(guestSide.page).toHaveURL(new RegExp(`/social/r/${room.id}$`));
     // The lobby a non-member sees: Join (rooms stay link-open; the invitation only told them).
     await expect(guestSide.page.getByRole("button", { name: "Join" })).toBeVisible();
