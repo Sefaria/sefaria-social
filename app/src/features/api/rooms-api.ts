@@ -4,6 +4,7 @@
 import { createContext, useContext } from "react";
 import type { SurfaceHost } from "@sefaria-social/host-contract";
 import { createApiClient, type paths, type Room } from "@sefaria-social/api-client";
+import { z } from "zod";
 
 /** A room's live status (spec 011), with its call while one is live (spec 038). */
 export type RoomStatus = paths["/api/v1/rooms/{roomId}/status"]["get"]["responses"][200]["content"]["application/json"];
@@ -53,7 +54,26 @@ export interface RoomsApi {
   invite?(roomId: string, to: string[], lang?: "en" | "he"): Promise<InviteOutcome>;
   /** Spec 058: people for the invite bar's suggestions. */
   people?(q: string): Promise<Person[]>;
+  /** Spec 100: the room's invitations the caller may see (the owner every one, another member those they sent). */
+  invitations?(roomId: string): Promise<RoomInvitation[]>;
 }
+
+/**
+ * One invitation in the lobby's list (spec 100 AC-004), parsed before it is shown. `invitee` is null when the person invited
+ * has no Social profile yet; the server never sends an address.
+ */
+const roomInvitationsSchema = z.object({
+  invitations: z.array(
+    z.object({
+      id: z.uuid(),
+      invitee: z.object({ id: z.uuid(), handle: z.string().min(1), name: z.string() }).nullable(),
+      status: z.enum(["pending", "accepted", "declined"]),
+      sentAt: z.iso.datetime({ offset: true }),
+      answeredAt: z.iso.datetime({ offset: true }).nullable(),
+    }),
+  ),
+});
+export type RoomInvitation = z.infer<typeof roomInvitationsSchema>["invitations"][number];
 
 /** Spec 058: what happened to each entry of an invitation, in order. */
 export type InviteStatus = "invited" | "member" | "self" | "not_found" | "invalid" | "unavailable" | "failed";
@@ -158,6 +178,13 @@ export function createRoomsApi(host: SurfaceHost): RoomsApi {
     async people(q) {
       const { data } = await client.GET("/api/v1/people", { params: { query: { q } } });
       return data?.people ?? [];
+    },
+    async invitations(roomId) {
+      const { data, response } = await client.GET("/api/v1/rooms/{roomId}/invitations", { params: { path: { roomId } } });
+      if (response.status !== 200) throw new RoomsApiError(response.status);
+      const parsed = roomInvitationsSchema.safeParse(data);
+      if (!parsed.success) throw new Error("the room's invitations did not match their schema");
+      return parsed.data.invitations;
     },
     async join(roomId) {
       const { data, response } = await client.POST("/api/v1/rooms/{roomId}/members", { params: { path: { roomId } } });

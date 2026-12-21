@@ -216,6 +216,12 @@ const STRINGS = {
       unavailable: "Email not available",
       failed: "Could not be sent",
     } as Record<string, string>,
+    // Spec 100: the lobby's list of the people invited
+    invitedPeople: "Invited",
+    invitationState: { pending: "Waiting", accepted: "Accepted", declined: "Declined" },
+    invitationSummary: (waiting: number, accepted: number, declined: number) =>
+      `Invited: ${waiting} waiting, ${accepted} accepted, ${declined} declined.`,
+    invitationsUnreadable: "The list of people invited could not be read.",
     // Sharing (spec 027)
     copyLink: "Copy link",
     whatsapp: "WhatsApp",
@@ -679,6 +685,11 @@ const STRINGS = {
       unavailable: "דוא״ל אינו זמין",
       failed: "לא נשלח",
     } as Record<string, string>,
+    invitedPeople: "הוזמנו",
+    invitationState: { pending: "ממתין/ה", accepted: "קיבל/ה", declined: "דחה/תה" },
+    invitationSummary: (waiting: number, accepted: number, declined: number) =>
+      `הוזמנו: ${waiting} ממתינים, ${accepted} קיבלו, ${declined} דחו.`,
+    invitationsUnreadable: "לא ניתן היה לקרוא את רשימת המוזמנים.",
     copyLink: "העתקת קישור",
     whatsapp: "וואטסאפ",
     email: "דוא״ל",

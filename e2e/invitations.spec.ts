@@ -87,6 +87,138 @@ async function invited(browser: Browser, seed: number, lang: "english" | "hebrew
   return { rachel, rachelName, miriam, room, statusOf, itemIn, close };
 }
 
+/** The room's invitations as the API answers them to one caller, parsed before they are compared. */
+const invitationsSchema = z.object({
+  invitations: z.array(
+    z.object({
+      id: z.uuid(),
+      invitee: z.object({ handle: z.string() }).nullable(),
+      status: z.enum(["pending", "accepted", "declined"]),
+    }),
+  ),
+});
+
+/** The page's next read of the room's invitations (the GET itself, not its CORS preflight). */
+const listRead = (page: Page, roomId: string) =>
+  page.waitForResponse((r) => r.request().method() === "GET" && r.url().endsWith(`/api/v1/rooms/${roomId}/invitations`), {
+    timeout: 15_000,
+  });
+
+/** A person with a handle of their own, signed in by token only (no browser). */
+async function withHandle(persona: Persona, prefix: string) {
+  const token = await tokenFor(persona);
+  const handle = `${prefix}_${persona.id}_${Date.now().toString(36)}`;
+  expect((await api(token, "PATCH", "/api/v1/profiles/me", { handle })).status).toBe(200);
+  return { token, handle };
+}
+
+/**
+ * Spec 100 AC-004's room: Rachel owns it, Dov and Avi are members; Rachel invited Miriam, who declined, and Dov invited Noa by
+ * handle. Rachel's browser is in the given language.
+ */
+async function answeredRoom(browser: Browser, seed: number, lang: "english" | "hebrew" = "english") {
+  const base = seed + test.info().repeatEachIndex * 1000;
+  const rachel = await learner(browser, { id: base + 1, name: `Rachel ${base}` }, lang);
+  const dov = await learner(browser, { id: base + 3, name: `Dov ${base}` });
+  const avi = await learner(browser, { id: base + 5, name: `Avi ${base}` });
+  const miriam = await withHandle({ id: base + 2, name: `Miriam ${base}` }, "miriam");
+  const noa = await withHandle({ id: base + 4, name: `Noa ${base}` }, "noa");
+  const created = await api(rachel.token, "POST", "/api/v1/rooms", { title: TITLE });
+  expect(created.status).toBe(201);
+  const room = roomSchema.parse(await created.json());
+  for (const member of [dov, avi]) expect((await api(member.token, "POST", `/api/v1/rooms/${room.id}/members`)).status).toBe(200);
+  const invite = async (token: string, handle: string) =>
+    expect((await api(token, "POST", `/api/v1/rooms/${room.id}/invites`, { to: [`@${handle}`] })).status).toBe(200);
+  await invite(rachel.token, miriam.handle);
+  await invite(dov.token, noa.handle);
+  const list = notificationsSchema.parse(await (await api(miriam.token, "GET", "/api/v1/notifications")).json());
+  const invitation = list.notifications.find((n) => n.kind === "room_invite" && n.room?.id === room.id)?.invitation;
+  expect(invitation?.status).toBe("pending");
+  expect((await api(miriam.token, "POST", `/api/v1/invitations/${invitation!.id}/decline`)).status).toBe(204);
+  /** Open the lobby and wait for its first read of the list; answers what that read held. */
+  const openLobby = async (page: Page) => {
+    const read = listRead(page, room.id);
+    await page.goto(`/social/r/${room.id}`);
+    const answer = await read;
+    expect(answer.status()).toBe(200);
+    return invitationsSchema.parse(await answer.json()).invitations;
+  };
+  const rowOf = (page: Page, handle: string) => page.locator("[data-invitation-row]").filter({ hasText: `@${handle}` });
+  const close = async () => {
+    for (const side of [rachel, dov, avi]) await side.context.close();
+  };
+  return { rachel, dov, avi, miriam, noa, room, openLobby, rowOf, close };
+}
+
+test.describe("the lobby's list of the people invited", () => {
+  // @ac 100/AC-004
+  test("the owner sees every invitation with its answer and when; another member only theirs; one who sent none, no list", async ({
+    browser,
+  }) => {
+    const { rachel, dov, avi, miriam, noa, openLobby, rowOf, close } = await answeredRoom(browser, 10_500);
+
+    expect((await openLobby(rachel.page)).map((i) => [i.invitee?.handle, i.status])).toEqual([
+      [noa.handle, "pending"],
+      [miriam.handle, "declined"],
+    ]);
+    const list = rachel.page.locator("[data-invitation-list]");
+    await expect(list.locator("[data-invitation-row]")).toHaveCount(2);
+    const declined = rowOf(rachel.page, miriam.handle);
+    await expect(declined).toHaveAttribute("data-status", "declined");
+    await expect(declined.locator("[data-invitation-status]")).toHaveText("Declined");
+    await expect(declined.locator("time")).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}T/);
+    const waiting = rowOf(rachel.page, noa.handle);
+    await expect(waiting.locator("[data-invitation-status]")).toHaveText("Waiting");
+    await expect(waiting.locator("time")).toHaveCount(0);
+
+    expect((await openLobby(dov.page)).map((i) => i.invitee?.handle)).toEqual([noa.handle]);
+    await expect(rowOf(dov.page, noa.handle).locator("[data-invitation-status]")).toHaveText("Waiting");
+    await expect(dov.page.locator("[data-invitation-row]")).toHaveCount(1);
+    await expect(rowOf(dov.page, miriam.handle)).toHaveCount(0);
+
+    expect(await openLobby(avi.page)).toEqual([]);
+    await expect(avi.page.locator("[data-invite-bar]")).toBeVisible();
+    await expect(avi.page.locator("[data-invitation-list]")).toHaveCount(0);
+    await close();
+  });
+
+  // @ac 100/AC-004
+  test("the list is read again after a send: the person invited appears as Waiting", async ({ browser }) => {
+    const { avi, room, openLobby, rowOf, close } = await answeredRoom(browser, 10_600);
+    const base = 10_600 + test.info().repeatEachIndex * 1000;
+    const shira = await withHandle({ id: base + 6, name: `Shira ${base}` }, "shira");
+    const page = avi.page;
+    expect(await openLobby(page)).toEqual([]);
+    await expect(page.locator("[data-invitation-list]")).toHaveCount(0);
+    const bar = page.locator("[data-invite-bar]");
+    const reread = listRead(page, room.id);
+    await bar.getByLabel("Invite by @handle or email").fill(`@${shira.handle}`);
+    await bar.locator("[data-action=send-invites]").click();
+    await expect(bar.locator(`[data-invite-chip="@${shira.handle}"]`)).toHaveAttribute("data-status", "invited");
+    const answer = await reread;
+    expect(answer.status()).toBe(200);
+    expect(invitationsSchema.parse(await answer.json()).invitations.map((i) => [i.invitee?.handle, i.status])).toEqual([
+      [shira.handle, "pending"],
+    ]);
+    await expect(rowOf(page, shira.handle).locator("[data-invitation-status]")).toHaveText("Waiting");
+    await expect(page.locator("[data-invitation-summary]")).toHaveText("Invited: 1 waiting, 0 accepted, 0 declined.");
+    await close();
+  });
+
+  // @ac 100/AC-009
+  test("in Hebrew the owner's list says the answers in Hebrew, right to left", async ({ browser }) => {
+    const { rachel, miriam, noa, openLobby, rowOf, close } = await answeredRoom(browser, 10_700, "hebrew");
+    expect(await openLobby(rachel.page)).toHaveLength(2);
+    const list = rachel.page.locator("[data-invitation-list]");
+    await expect(list).toHaveAttribute("dir", "rtl");
+    await expect(list).toHaveAttribute("lang", "he");
+    await expect(rowOf(rachel.page, miriam.handle).locator("[data-invitation-status]")).toHaveText("דחה/תה");
+    await expect(rowOf(rachel.page, noa.handle).locator("[data-invitation-status]")).toHaveText("ממתין/ה");
+    await expect(rachel.page.locator("[data-invitation-summary]")).toHaveText("הוזמנו: 1 ממתינים, 0 קיבלו, 1 דחו.");
+    await close();
+  });
+});
+
 test.describe("answering an invitation in Activity", () => {
   // @ac 100/AC-002
   test("Join accepts and enters the room with no Join in the lobby; Activity then says Accepted with no buttons", async ({
