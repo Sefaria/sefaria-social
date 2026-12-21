@@ -1,0 +1,65 @@
+- id: T-001
+  title: Finishing a recording makes its shiur once, from the recorder's finish and from the stale finaliser
+  acs: [AC-001, AC-002]
+  files:
+    - "app/src/server/services/recordings.ts"
+    - "app/src/server/services/shiurim.ts"
+    - "app/src/api.recording-shiur.int.test.ts"
+  depends_on: []
+  parallel: false
+  verify: ["npm run typecheck", "npm run lint", "npm run test:integration -- recording-shiur recordings shiurim"]
+- id: T-002
+  title: The owner changes a shiur's title and visibility, and anyone lists a person's public shiurim
+  acs: [AC-003, AC-004, AC-005]
+  files:
+    - "app/src/server/api/contracts.ts"
+    - "app/src/server/services/shiurim.ts"
+    - "app/src/server/http/public-routes.ts"
+    - "app/src/routes/api/v1/shiurim.$shiurId.ts"
+    - "app/src/routes/api/v1/profiles.$profileId.shiurim.ts"
+    - "app/src/routeTree.gen.ts"
+    - "app/src/api.shiur-visibility.int.test.ts"
+    - "app/src/api.routes.int.test.ts"
+    - "app/src/api.contract.test.ts"
+    - "packages/api-client/openapi.json"
+    - "packages/api-client/src/schema.ts"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-001]
+  parallel: false
+  verify:
+    - "npm run typecheck"
+    - "npm run lint"
+    - "npm run test:integration -- shiur-visibility routes shiurim"
+    - "npm test -- api.contract"
+    - "npm run build"
+  completes: [API-054]
+- id: T-003
+  title: "A profile lists public shiurim, and your own profile lists all of yours with a visibility choice that saves at once"
+  acs: [AC-006, AC-007, AC-008, AC-012]
+  files:
+    - "app/src/features/api/social-api.ts"
+    - "app/src/features/profile/ProfileShiurim.tsx"
+    - "app/src/features/profile/ProfilePage.tsx"
+    - "app/src/features/profile/claude-assets.module.css"
+    - "app/src/features/profile/profile-shiurim.test.tsx"
+    - "app/src/features/shell/strings.ts"
+  depends_on: [T-002]
+  parallel: false
+  verify: ["npm run typecheck", "npm run lint", "npm test -- profile-shiurim claude-assets profile"]
+- id: T-004
+  title: Share on the shiur and recording pages, the owner opens their private shiur, and a non-member replays from the link
+  acs: [AC-009, AC-010, AC-011, AC-012]
+  files:
+    - "app/src/features/shiur/ShiurPage.tsx"
+    - "app/src/features/shiur/shiur-page.test.tsx"
+    - "app/src/features/replay/RecordingPage.tsx"
+    - "app/src/features/replay/RecordingPage.test.tsx"
+    - "app/src/features/shell/strings.ts"
+    - "e2e/recording.spec.ts"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-003]
+  parallel: false
+  verify: ["npm run typecheck", "npm run lint", "npm test -- shiur-page RecordingPage", "npm run test:e2e -- recording"]
+  completes: [SHIUR-014]

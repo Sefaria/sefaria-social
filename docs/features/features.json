@@ -263,6 +263,27 @@
       "changed": []
     },
     {
+      "id": "API-054",
+      "area": "api",
+      "name": "Change a shiur's title and visibility, and read a profile's public shiurim",
+      "description": "PATCH /api/v1/shiurim/{shiurId} lets the owner rename a shiur or set it private, unlisted or public, and answers 404 to anyone else; the public GET /api/v1/profiles/{profileId}/shiurim answers a person's public shiurim with their ready recordings, never an unlisted or private one.",
+      "status": "planned",
+      "spec": "079",
+      "acs": [
+        "079/AC-003",
+        "079/AC-004",
+        "079/AC-005"
+      ],
+      "surfaces": [
+        "api",
+        "profile"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "API-055",
       "area": "api",
       "name": "Invitation answers and a room's invitations",
@@ -3897,6 +3918,34 @@
       "tests": [
         "app/src/features/profile/beside-text.test.tsx"
       ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SHIUR-014",
+      "area": "shiur",
+      "name": "A finished recording becomes a shiur its recorder finds on their profile and shares by link",
+      "description": "Finishing a recording creates one unlisted shiur owned by the recorder, never a second; the profile lists a person's public shiurim, the owner's own page lists all of theirs with a visibility choice (Only me, Anyone with the link, Public on my profile), and the shiur and recording pages offer Share; anyone with the link replays it in step.",
+      "status": "planned",
+      "spec": "079",
+      "acs": [
+        "079/AC-001",
+        "079/AC-002",
+        "079/AC-006",
+        "079/AC-007",
+        "079/AC-008",
+        "079/AC-009",
+        "079/AC-010",
+        "079/AC-011",
+        "079/AC-012"
+      ],
+      "surfaces": [
+        "profile",
+        "shiur",
+        "recording"
+      ],
+      "depends_on": {},
+      "tests": [],
       "since": null,
       "changed": []
     }
