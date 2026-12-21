@@ -99,6 +99,17 @@ const TILE = '[data-participant-screen="u:5151"]';
 const ENLARGE = `${TILE} button[data-action="enlarge-screen"]`;
 const DIALOG = "dialog[data-screen-stage]";
 
+const enlargeDana = async (t: Awaited<ReturnType<typeof inCall>>) => {
+  await t.share(true);
+  await vi.waitFor(() => expect(t.$(ENLARGE)).not.toBeNull());
+  await t.press(ENLARGE);
+  expect(t.$(DIALOG)).not.toBeNull();
+};
+const fold = async (t: Awaited<ReturnType<typeof inCall>>) => {
+  await t.press('[data-action="call-window-menu"]');
+  await t.press('[data-size-to="pill"]');
+};
+
 describe("enlarging a shared screen (spec 101)", () => {
   // @ac 101/AC-001
   it("a screen tile offers a real Enlarge button named for whose screen it is", async () => {
@@ -188,6 +199,76 @@ describe("enlarging a shared screen (spec 101)", () => {
     expect(t.$(DIALOG)).not.toBeNull();
     expect(t.call.visible).toEqual(before.visible);
     expect(t.call.calls.screen).toHaveLength(before.screen);
+  });
+
+  // @ac 101/AC-007
+  it("keeps receiving the share when the call window is folded to the pill", async () => {
+    const t = await inCall();
+    await enlargeDana(t);
+    expect(t.call.visible).toEqual(["u:5151"]);
+    await fold(t);
+    expect(t.$("[data-call-pill]")).not.toBeNull();
+    expect(t.$(DIALOG)).not.toBeNull();
+    expect(t.call.visible).toEqual(["u:5151"]);
+  });
+
+  // @ac 101/AC-008
+  it("receives video for no one once the dialog is closed over the pill", async () => {
+    const t = await inCall();
+    await enlargeDana(t);
+    await fold(t);
+    // video is coming for the dialog while it is open, and stops when it closes
+    expect(t.call.visible).toEqual(["u:5151"]);
+    await t.press(`${DIALOG} [data-action="screen-back"]`);
+    expect(t.$(DIALOG)).toBeNull();
+    expect(t.call.visible).toEqual([]);
+  });
+
+  describe.each([
+    // she is still in the call after stopping, so her camera tile still asks for her video
+    ["Dana stops sharing", (t: Awaited<ReturnType<typeof inCall>>) => t.share(false), ["u:5151"]],
+    ["Dana leaves the call", (t: Awaited<ReturnType<typeof inCall>>) => act(async () => t.call.setRemote([])), []],
+    ["the owner removes Dana", (t: Awaited<ReturnType<typeof inCall>>) => act(async () => t.call.setRemote([])), []],
+  ])("AC-006: %s", (_name, end, stillVisible) => {
+    // @ac 101/AC-006
+    it("leaves fullscreen, closes the dialog and says so in a live region outside it", async () => {
+      const t = await inCall();
+      await enlargeDana(t);
+      const exit = vi.fn(async () => {});
+      Object.defineProperty(document, "fullscreenElement", { value: document.body, configurable: true });
+      Object.defineProperty(document, "exitFullscreen", { value: exit, configurable: true });
+      teardown.push(() => {
+        delete (document as unknown as Record<string, unknown>).fullscreenElement;
+        delete (document as unknown as Record<string, unknown>).exitFullscreen;
+      });
+      const region = t.$("[data-screen-announcement]");
+      expect(region, "the live region is there before anything changes").not.toBeNull();
+      expect(region?.getAttribute("aria-live")).toBe("polite");
+      expect(region?.closest("dialog")).toBeNull();
+      await end(t);
+      expect(t.$(DIALOG)).toBeNull();
+      expect(exit).toHaveBeenCalledTimes(1);
+      expect(t.$("[data-screen-announcement]")?.textContent).toBe("Dana Sharer stopped sharing their screen");
+      expect(t.call.visible).toEqual(stillVisible);
+    });
+  });
+
+  // @ac 101/AC-006
+  it("does not call exitFullscreen where the browser is not in fullscreen, and focus lands on the call window", async () => {
+    const t = await inCall();
+    expect(t.$("[data-social-call]")?.hasAttribute("tabindex"), "the call window is not a tab stop").toBe(false);
+    await enlargeDana(t);
+    const exit = vi.fn(async () => {});
+    Object.defineProperty(document, "exitFullscreen", { value: exit, configurable: true });
+    teardown.push(() => delete (document as unknown as Record<string, unknown>).exitFullscreen);
+    await t.share(false);
+    expect(t.$(DIALOG)).toBeNull();
+    expect(exit).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(document.activeElement).toBe(t.$("[data-social-call]")));
+    const section = t.$("[data-social-call]")!;
+    expect(section.getAttribute("tabindex")).toBe("-1");
+    await act(async () => section.blur());
+    expect(section.hasAttribute("tabindex")).toBe(false);
   });
 
   // @ac 101/AC-010

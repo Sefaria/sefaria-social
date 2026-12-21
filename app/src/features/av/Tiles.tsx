@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef } from "react";
 import { useStrings } from "~/features/shell/use-strings";
 import type { CallController } from "./call-controller";
+import { setTilesVisible } from "./video-visibility";
 import type { CallParticipant, TrackSource } from "./media";
 import { useCallWindowSize } from "./CallWindow";
 import { EnlargeIcon, MicIcon, initialsOf } from "./icons";
@@ -107,8 +108,9 @@ export function Tiles({
     .join(",");
   useEffect(() => {
     const media = controller.media();
-    media?.setVisible(visibleKey ? visibleKey.split(",") : []);
-    return () => media?.setVisible([]);
+    if (!media) return;
+    setTilesVisible(media, visibleKey ? visibleKey.split(",") : []);
+    return () => setTilesVisible(media, []);
   }, [controller, visibleKey]);
   const screens = shown.filter((p) => p.screen);
   return (

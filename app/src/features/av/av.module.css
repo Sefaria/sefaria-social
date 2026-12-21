@@ -295,6 +295,10 @@
 }
 
 .tile {
+  /* A drag that starts on a tile must not select text: the selection would then cover the call window's handle and the next
+     press on it would start the browser's own drag of that text, cancelling the window's move. */
+  -webkit-user-select: none;
+  user-select: none;
   position: relative;
   display: grid;
   place-items: center;
@@ -534,4 +538,16 @@
 .stageControls {
   display: flex;
   justify-content: center;
+}
+
+/* Text for screen readers only: the announcement that a shared screen ended, outside the dialog that closed. */
+.srOnly {
+  -webkit-user-select: none;
+  user-select: none;
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

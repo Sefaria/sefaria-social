@@ -282,6 +282,7 @@ const STRINGS = {
     screenOf: (who: string) => `${who}'s screen`,
     enlargeScreen: (who: string) => `Enlarge ${who}'s screen`,
     backToCall: "Back to the call",
+    screenShareEnded: (who: string) => `${who} stopped sharing their screen`,
     // Call window (spec 035)
     callWindow: "Call window",
     moveCallWindow: "Move the call window. Arrow keys move it; Shift moves further.",
@@ -743,6 +744,7 @@ const STRINGS = {
     screenOf: (who: string) => `המסך של ${who}`,
     enlargeScreen: (who: string) => `הגדלת המסך של ${who}`,
     backToCall: "חזרה לשיחה",
+    screenShareEnded: (who: string) => `${who} הפסיק/ה לשתף את המסך`,
     callWindow: "חלון השיחה",
     moveCallWindow: "הזזת חלון השיחה. מקשי החצים מזיזים אותו; עם Shift — יותר.",
     resizeCallWindow: "שינוי גודל חלון השיחה",
