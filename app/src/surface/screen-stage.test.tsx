@@ -358,6 +358,7 @@ describe("enlarging a shared screen (spec 101)", () => {
     allow(true);
     const t = await inCall();
     await enlargeDana(t);
+    expect(t.$(FULL)).not.toBeNull();
     const content = t.$(`${DIALOG} [data-screen-stage-content]`)!;
     content.requestFullscreen = vi.fn(async () => {
       throw new Error("denied");
