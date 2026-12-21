@@ -99,6 +99,17 @@ const TILE = '[data-participant-screen="u:5151"]';
 const ENLARGE = `${TILE} button[data-action="enlarge-screen"]`;
 const DIALOG = "dialog[data-screen-stage]";
 
+const enlargeDana = async (t: Awaited<ReturnType<typeof inCall>>) => {
+  await t.share(true);
+  await vi.waitFor(() => expect(t.$(ENLARGE)).not.toBeNull());
+  await t.press(ENLARGE);
+  expect(t.$(DIALOG)).not.toBeNull();
+};
+const fold = async (t: Awaited<ReturnType<typeof inCall>>) => {
+  await t.press('[data-action="call-window-menu"]');
+  await t.press('[data-size-to="pill"]');
+};
+
 describe("enlarging a shared screen (spec 101)", () => {
   // @ac 101/AC-001
   it("a screen tile offers a real Enlarge button named for whose screen it is", async () => {
@@ -190,28 +201,6 @@ describe("enlarging a shared screen (spec 101)", () => {
     expect(t.call.calls.screen).toHaveLength(before.screen);
   });
 
-  // @ac 101/AC-010
-  it("labels the new controls in Hebrew and lays the dialog out right to left", async () => {
-    const t = await inCall("hebrew");
-    await t.share(true);
-    await vi.waitFor(() => expect(t.$(ENLARGE)).not.toBeNull());
-    expect(t.$(ENLARGE)?.getAttribute("aria-label")).toBe("הגדלת המסך של Dana Sharer");
-    await t.press(ENLARGE);
-    const dialog = t.$(DIALOG);
-    expect(dialog?.getAttribute("dir")).toBe("rtl");
-    expect(dialog?.querySelector('[data-action="screen-back"]')?.textContent).toBe("חזרה לשיחה");
-  });
-  const enlargeDana = async (t: Awaited<ReturnType<typeof inCall>>) => {
-    await t.share(true);
-    await vi.waitFor(() => expect(t.$(ENLARGE)).not.toBeNull());
-    await t.press(ENLARGE);
-    expect(t.$(DIALOG)).not.toBeNull();
-  };
-  const fold = async (t: Awaited<ReturnType<typeof inCall>>) => {
-    await t.press('[data-action="call-window-menu"]');
-    await t.press('[data-size-to="pill"]');
-  };
-
   // @ac 101/AC-007
   it("keeps receiving the share when the call window is folded to the pill", async () => {
     const t = await inCall();
@@ -275,5 +264,17 @@ describe("enlarging a shared screen (spec 101)", () => {
     expect(t.$(DIALOG)).toBeNull();
     expect(exit).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(document.activeElement).toBe(t.$("[data-social-call]")));
+  });
+
+  // @ac 101/AC-010
+  it("labels the new controls in Hebrew and lays the dialog out right to left", async () => {
+    const t = await inCall("hebrew");
+    await t.share(true);
+    await vi.waitFor(() => expect(t.$(ENLARGE)).not.toBeNull());
+    expect(t.$(ENLARGE)?.getAttribute("aria-label")).toBe("הגדלת המסך של Dana Sharer");
+    await t.press(ENLARGE);
+    const dialog = t.$(DIALOG);
+    expect(dialog?.getAttribute("dir")).toBe("rtl");
+    expect(dialog?.querySelector('[data-action="screen-back"]')?.textContent).toBe("חזרה לשיחה");
   });
 });
