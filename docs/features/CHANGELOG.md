@@ -3,6 +3,7 @@
 One line per change to the feature atlas (`docs/features/features.json`): a feature built, verified, retired, or corrected.
 Newest first. Corrections made by a script in `docs/features/tools/` name the script.
 
+- 2026-12-21 — API-055 "Invitation answers and a room's invitations": built (spec 100 T-001 and T-002). Only the invitee accepts or declines (anyone else: 404); `GET /rooms/{roomId}/invitations` answers members, the owner every invitation and others those they sent, newest first; an invitation made from an email address is left out, for the owner too, until it is accepted; invitations go with the room and with a deleted user.
 - 2026-12-21 — SESS-082 "Choose the microphone, camera and speaker from the call, mid-call, and keep the choice": built (spec 075 T-001 to T-003). The Devices panel switches devices mid-call and remembers their ids; an unplugged device falls back to the default with a notice, a blocked or busy switch keeps the device in use and says so, and a failed switch is reported by kind of device and failure only.
 
 - 2026-12-20 — OPS-102 "After approval the build runs task by task to one pull request for main": changed (spec 092 T-005). `/build-spec` now opens the build's one pull request into `dev`, merges it only on `landable: yes` pinned to the head it checked, and sends the owner `factory report NNN --notify` at a landing and at a stop; it merges main into `dev` after a promotion and never opens a pull request into main. Doctor checks these steps. A person promotes `dev` to main.

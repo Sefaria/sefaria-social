@@ -7,6 +7,7 @@ import { getRouter } from "~/router";
 
 const ACCEPT = "/api/v1/invitations/$invitationId/accept";
 const DECLINE = "/api/v1/invitations/$invitationId/decline";
+const LIST = "/api/v1/rooms/$roomId/invitations";
 
 function served(method: string, p: string): unknown {
   const [, , route] = getRouter().getMatchedRoutes(p);
@@ -76,6 +77,68 @@ const rows = (h: H, roomId: string) =>
   );
 
 describe("spec 100: invitations with an answer", () => {
+  // @feature API-055 Invitation answers and a room's invitations
+  // @ac 100/AC-007
+  it("answers the owner every invitation to the room and another member only the ones they sent, with the invitee and times", async () => {
+    expect(served("GET", LIST), `GET ${LIST} is served`).toBeTypeOf("function");
+    const h = await load();
+    const { rachel, dov, miriam, noa, roomId } = await background(h);
+    await invite(h, rachel.token, roomId, [`@${miriam.handle}`]);
+    await h.sql("update room_invitations set created_at = now() - interval '1 minute' where room_id = $1", [roomId]);
+    await invite(h, dov.token, roomId, [`@${noa.handle}`]);
+    const miriams = await invitationOf(h, miriam.token, roomId);
+    expect((await h.call("POST", `/api/v1/invitations/${miriams.id}/decline`, { token: miriam.token })).status).toBe(204);
+    const profileOf = async (p: { token: string }) =>
+      (await h.call("GET", "/api/v1/profiles/me", { token: p.token })).json as { id: string; handle: string; name: string };
+    const [miriamProfile, noaProfile] = [await profileOf(miriam), await profileOf(noa)];
+    const noas = await invitationOf(h, noa.token, roomId);
+
+    const asDov = await h.call("GET", `/api/v1/rooms/${roomId}/invitations`, { token: dov.token });
+    expect(asDov.status).toBe(200);
+    expect(asDov.json).toEqual({
+      invitations: [
+        {
+          id: noas.id,
+          invitee: { id: noaProfile.id, handle: noa.handle, name: "Noa" },
+          status: "pending",
+          sentAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+          answeredAt: null,
+        },
+      ],
+    });
+    // The owner: both, newest first; Miriam's answered, with when.
+    const asRachel = (await h.call("GET", `/api/v1/rooms/${roomId}/invitations`, { token: rachel.token })).json as {
+      invitations: { id: string; invitee: { id: string }; status: string; answeredAt: string | null }[];
+    };
+    expect(asRachel.invitations.map((i) => [i.id, i.invitee.id, i.status])).toEqual([
+      [noas.id, noaProfile.id, "pending"],
+      [miriams.id, miriamProfile.id, "declined"],
+    ]);
+    expect(asRachel.invitations[1]!.answeredAt).toMatch(/^\d{4}-\d\d-\d\dT/);
+    expect(miriamProfile.handle).toBe(miriam.handle);
+    // A member who sent none: an empty list.
+    const avi = await person(h, "Avi", `avi_${fresh()}`);
+    expect((await h.call("POST", `/api/v1/rooms/${roomId}/members`, { token: avi.token })).status).toBe(200);
+    expect((await h.call("GET", `/api/v1/rooms/${roomId}/invitations`, { token: avi.token })).json).toEqual({
+      invitations: [],
+    });
+  });
+
+  // @feature API-055 Invitation answers and a room's invitations
+  // @ac 100/AC-007
+  it("answers room.not_found to a person who is not a member, even an invitee, and for an unknown room", async () => {
+    expect(served("GET", LIST), `GET ${LIST} is served`).toBeTypeOf("function");
+    const h = await load();
+    const { rachel, miriam, roomId } = await background(h);
+    await invite(h, rachel.token, roomId, [`@${miriam.handle}`]);
+    expect(code(await h.call("GET", `/api/v1/rooms/${roomId}/invitations`, { token: miriam.token }))).toBe("404 room.not_found");
+    expect(code(await h.call("GET", `/api/v1/rooms/${UNKNOWN}/invitations`, { token: rachel.token }))).toBe("404 room.not_found");
+    expect(code(await h.call("GET", `/api/v1/rooms/not-a-uuid/invitations`, { token: rachel.token }))).toBe(
+      "400 request.invalid",
+    );
+    expect((await h.call("GET", `/api/v1/rooms/${roomId}/invitations`)).status).toBe(401);
+  });
+
   // @feature ROOM-057 Answering an invitation, and the inviter's list
   // @ac 100/AC-001
   it("keeps one pending invitation per person and room, past the two-day ledger, without a second notification", async () => {

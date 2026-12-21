@@ -288,7 +288,7 @@
       "area": "api",
       "name": "Invitation answers and a room's invitations",
       "description": "POST /invitations/{id}/accept and /decline (the invitee only, otherwise 404; idempotent; an accepted one cannot be declined); GET /rooms/{roomId}/invitations (members; the owner all, others their own); invitations go with the room and with a deleted user.",
-      "status": "planned",
+      "status": "built",
       "spec": "100",
       "acs": [
         "100/AC-006",
@@ -302,10 +302,11 @@
       ],
       "depends_on": {},
       "tests": [
+        "app/src/api.email-invites.int.test.ts",
         "app/src/api.invitations.int.test.ts",
         "app/src/api.user-deleted.int.test.ts"
       ],
-      "since": null,
+      "since": "2026-12-21",
       "changed": []
     },
     {

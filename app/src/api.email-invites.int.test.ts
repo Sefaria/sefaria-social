@@ -109,6 +109,104 @@ const activity = async (h: H, token: string) =>
   ((await h.call("GET", "/api/v1/notifications", { token })).json as { notifications: Notification[] }).notifications;
 
 describe("spec 059: inviting by email", () => {
+  // @feature API-055 Invitation answers and a room's invitations
+  // @ac 100/AC-005
+  it("leaves an invitation made from an email out of the owner's and the sender's list until it is accepted", async () => {
+    await settle(); // the delivery step exists (on a base without it, this assertion fails first)
+    const noaId = nextUser++;
+    const benId = nextUser++;
+    const w = fresh();
+    const noaEmail = `noa_${w}@example.org`;
+    const benEmail = `ben_${w}@example.org`;
+    const { h, rachelId, room, invite } = await setup({ accounts: { [noaEmail]: noaId, [benEmail]: benId } });
+    const rachel = await h.token(rachelId, { name: "Rachel" });
+    const noa = await h.token(noaId, { name: "Noa" });
+    const ben = await h.token(benId, { name: "Ben" });
+    const dov = await h.token(nextUser++, { name: "Dov" });
+    expect((await h.call("POST", `/api/v1/rooms/${room.id}/members`, { token: dov })).status).toBe(200);
+    type List = { invitations: { id: string; invitee: { id: string; name: string } | null; status: string }[] };
+    const listFor = async (token: string) => {
+      const res = await h.call("GET", `/api/v1/rooms/${room.id}/invitations`, { token });
+      expect(res.status, "the room's invitations are served").toBe(200);
+      expect(res.json, "the room's invitations are served").toEqual({ invitations: expect.any(Array) });
+      return (res.json as List).invitations;
+    };
+    // The owner invites Noa's address, a member (Dov) invites Ben's: both have accounts, both are told.
+    await invite([noaEmail]);
+    expect((await h.call("POST", `/api/v1/rooms/${room.id}/invites`, { token: dov, body: { to: [benEmail] } })).status).toBe(200);
+    await settle();
+    expect(
+      await h.sql<{ status: string; via: string }>(
+        "select status, via from room_invitations where room_id = $1 order by invitee_user_id",
+        [room.id],
+      ),
+    ).toEqual([
+      { status: "pending", via: "email" },
+      { status: "pending", via: "email" },
+    ]);
+    // Pending: neither the owner nor the sender sees them.
+    expect(await listFor(rachel)).toEqual([]);
+    expect(await listFor(dov)).toEqual([]);
+    // Declined: still not listed.
+    const invitationOf = async (token: string) => {
+      const ns = (
+        (await h.call("GET", "/api/v1/notifications", { token })).json as {
+          notifications: (Notification & { invitation: { id: string } | null })[];
+        }
+      ).notifications.filter((n) => n.kind === "room_invite" && n.room?.id === room.id);
+      return ns[0]!.invitation!.id;
+    };
+    const noas = await invitationOf(noa);
+    const bens = await invitationOf(ben);
+    expect((await h.call("POST", `/api/v1/invitations/${noas}/decline`, { token: noa })).status).toBe(204);
+    expect((await h.call("POST", `/api/v1/invitations/${bens}/decline`, { token: ben })).status).toBe(204);
+    expect(await listFor(rachel)).toEqual([]);
+    expect(await listFor(dov)).toEqual([]);
+    // Accepted: listed, to the owner and to the one who sent it.
+    const noaProfile = ((await h.call("GET", "/api/v1/profiles/me", { token: noa })).json as { id: string }).id;
+    const benProfile = ((await h.call("GET", "/api/v1/profiles/me", { token: ben })).json as { id: string }).id;
+    expect((await h.call("POST", `/api/v1/invitations/${noas}/accept`, { token: noa })).status).toBe(200);
+    expect((await listFor(rachel)).map((i) => [i.id, i.invitee?.id, i.status])).toEqual([[noas, noaProfile, "accepted"]]);
+    expect(await listFor(dov)).toEqual([]);
+    expect((await h.call("POST", `/api/v1/invitations/${bens}/accept`, { token: ben })).status).toBe(200);
+    expect((await listFor(dov)).map((i) => [i.id, i.invitee?.id, i.status])).toEqual([[bens, benProfile, "accepted"]]);
+    expect((await listFor(rachel)).map((i) => i.id).sort()).toEqual([noas, bens].sort());
+  });
+
+  // @feature API-055 Invitation answers and a room's invitations
+  // @ac 100/AC-005
+  it("lists an email-made invitation to the member who later names the person by handle, not to the first inviter", async () => {
+    await settle(); // the delivery step exists (on a base without it, this assertion fails first)
+    const noaId = nextUser++;
+    const w = fresh();
+    const noaEmail = `noa_${w}@example.org`;
+    const { h, rachelId, room } = await setup({ accounts: { [noaEmail]: noaId } });
+    const noa = await h.token(noaId, { name: "Noa" });
+    expect((await h.call("PATCH", "/api/v1/profiles/me", { token: noa, body: { handle: `noa_${w}` } })).status).toBe(200);
+    const dov = await h.token(nextUser++, { name: "Dov" });
+    const avi = await h.token(nextUser++, { name: "Avi" });
+    for (const t of [dov, avi]) expect((await h.call("POST", `/api/v1/rooms/${room.id}/members`, { token: t })).status).toBe(200);
+    const listFor = async (token: string) => {
+      const res = await h.call("GET", `/api/v1/rooms/${room.id}/invitations`, { token });
+      expect(res.status, "the room's invitations are served").toBe(200);
+      expect(res.json, "the room's invitations are served").toEqual({ invitations: expect.any(Array) });
+      return (res.json as { invitations: { invitee: { handle: string } | null; status: string }[] }).invitations.map((i) => [
+        i.invitee?.handle,
+        i.status,
+      ]);
+    };
+    // Avi (a member, not the owner) invites the address; Dov then names her by handle.
+    expect((await h.call("POST", `/api/v1/rooms/${room.id}/invites`, { token: avi, body: { to: [noaEmail] } })).status).toBe(200);
+    await settle();
+    expect(await listFor(avi)).toEqual([]);
+    expect(await listFor(dov)).toEqual([]);
+    await h.call("POST", `/api/v1/rooms/${room.id}/invites`, { token: dov, body: { to: [`@noa_${w}`] } });
+    expect(await listFor(dov)).toEqual([[`noa_${w}`, "pending"]]);
+    expect(await listFor(avi)).toEqual([]);
+    // The owner sees it too, now that it is an invitation by handle.
+    expect(await listFor(await h.token(rachelId, { name: "Rachel" }))).toEqual([[`noa_${w}`, "pending"]]);
+  });
+
   // @feature ROOM-057 Answering an invitation, and the inviter's list
   // @ac 100/AC-001
   it("keeps a pending invitation for an address that belongs to an account, made by email, and one by handle takes it over", async () => {

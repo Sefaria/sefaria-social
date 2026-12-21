@@ -2,12 +2,12 @@
 // each person invited to a room has one invitation, kept as long as the room: pending until they answer. Only the invitee
 // answers; anyone else, and an id that does not exist, is invitation.not_found, so ids cannot be probed. Rooms stay link-open
 // (decision 0008): accepting is joining, and joining any other way accepts.
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, ne, or, sql } from "drizzle-orm";
 import type { Identity } from "../auth/identity";
 import { getDb, type Db } from "../db/client";
-import { roomInvitations } from "../db/schema";
+import { profiles, roomInvitations } from "../db/schema";
 import { ApiError } from "../http/errors";
-import { joinRoom, type RoomDto } from "./rooms";
+import { joinRoom, membership, type RoomDto } from "./rooms";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Executor = Db | Tx;
@@ -97,4 +97,54 @@ export async function declineInvitation(identity: Identity, invitationId: string
       .set({ status: "declined", respondedAt: sql`now()` })
       .where(eq(roomInvitations.id, row.id));
   });
+}
+
+export interface RoomInvitationDto {
+  id: string;
+  /** The invitee's person profile; null for a person who has not yet opened Social. */
+  invitee: { id: string; handle: string; name: string } | null;
+  status: InvitationStatus;
+  sentAt: string;
+  answeredAt: string | null;
+}
+
+/** The most invitations one answer lists. */
+export const ROOM_INVITATIONS_LIMIT = 200;
+
+/**
+ * The room's invitations the caller may see (AC-007), newest first: the owner every one, any other member those they sent;
+ * anyone else, and an unknown room, is room.not_found. An invitation made from an email address is left out until it is
+ * accepted, for the owner too (AC-005): in the query, so neither the answer nor its timing tells whether the address has an
+ * account.
+ */
+export async function listRoomInvitations(identity: Identity, roomId: string, db: Db = getDb()): Promise<RoomInvitationDto[]> {
+  const { role } = await membership(db, identity, roomId);
+  const rows = await db
+    .select({
+      id: roomInvitations.id,
+      status: roomInvitations.status,
+      createdAt: roomInvitations.createdAt,
+      respondedAt: roomInvitations.respondedAt,
+      profileId: profiles.id,
+      handle: profiles.handle,
+      name: profiles.name,
+    })
+    .from(roomInvitations)
+    .leftJoin(profiles, and(eq(profiles.userId, roomInvitations.inviteeUserId), eq(profiles.kind, "person")))
+    .where(
+      and(
+        eq(roomInvitations.roomId, roomId),
+        role === "owner" ? undefined : eq(roomInvitations.inviterUserId, identity.userId),
+        or(ne(roomInvitations.via, "email"), eq(roomInvitations.status, "accepted")),
+      ),
+    )
+    .orderBy(desc(roomInvitations.createdAt), desc(roomInvitations.id))
+    .limit(ROOM_INVITATIONS_LIMIT);
+  return rows.map((r) => ({
+    id: r.id,
+    invitee: r.profileId === null ? null : { id: r.profileId, handle: r.handle ?? "", name: r.name ?? "" },
+    status: r.status as InvitationStatus,
+    sentAt: r.createdAt.toISOString(),
+    answeredAt: r.respondedAt?.toISOString() ?? null,
+  }));
 }
