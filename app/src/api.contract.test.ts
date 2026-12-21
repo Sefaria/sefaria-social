@@ -108,6 +108,8 @@ describe("spec 007: API contract", () => {
       "POST /api/v1/internal/livekit/webhook livekitWebhook secured",
       "POST /api/v1/internal/relay/live relayLiveReport secured",
       "POST /api/v1/internal/user-deleted userDeletedWebhook secured",
+      "POST /api/v1/invitations/{invitationId}/accept acceptInvitation secured",
+      "POST /api/v1/invitations/{invitationId}/decline declineInvitation secured",
       "POST /api/v1/notifications/read readNotifications secured",
       "POST /api/v1/posts createPost secured",
       "POST /api/v1/posts/{postId}/replies createReply secured",

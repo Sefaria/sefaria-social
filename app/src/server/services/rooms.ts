@@ -20,6 +20,7 @@ import {
 } from "./livekit";
 import { relayStatus, type RoomStatusDto } from "./relay";
 import { liveCalls, type CallStatusDto } from "./calls";
+import { acceptOnJoin } from "./invitations";
 import { recordingOf } from "./recordings";
 import { upsertDisplay } from "./users";
 
@@ -161,7 +162,8 @@ export async function deleteRoom(identity: Identity, roomId: string, db: Db = ge
 
 /**
  * Join a room (spec 011). The room id is a random UUID and acts as the invitation: any signed-in user who holds it may join.
- * Idempotent: a member (or the owner) gets the room back unchanged. A room that does not exist is room.not_found.
+ * Idempotent: a member (or the owner) gets the room back unchanged. A room that does not exist is room.not_found. Joining any
+ * way (the link, the lobby's Join, accepting) accepts the person's invitation to the room (spec 100 AC-003).
  */
 export async function joinRoom(identity: Identity, roomId: string, db: Db = getDb()): Promise<RoomDto> {
   return db.transaction(async (tx) => {
@@ -169,6 +171,7 @@ export async function joinRoom(identity: Identity, roomId: string, db: Db = getD
     if (!room) throw new ApiError(404, "room.not_found");
     await upsertDisplay(tx, identity);
     await tx.insert(roomMembers).values({ roomId, userId: identity.userId, role: "member" }).onConflictDoNothing();
+    await acceptOnJoin(tx, roomId, identity.userId);
     return toDto(await membership(tx, identity, roomId));
   });
 }

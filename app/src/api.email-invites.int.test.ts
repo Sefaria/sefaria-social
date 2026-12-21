@@ -109,6 +109,41 @@ const activity = async (h: H, token: string) =>
   ((await h.call("GET", "/api/v1/notifications", { token })).json as { notifications: Notification[] }).notifications;
 
 describe("spec 059: inviting by email", () => {
+  // @ac 100/AC-001
+  it("keeps a pending invitation for an address that belongs to an account, made by email, and one by handle takes it over", async () => {
+    await settle(); // the delivery step exists (on a base without it, this assertion fails first)
+    const noaId = nextUser++;
+    const w = fresh();
+    const { h, rachelId, room, invite } = await setup({ accounts: { [`noa_${w}@example.org`]: noaId } });
+    const noa = await h.token(noaId, { name: "Noa" });
+    expect((await invite([`noa_${w}@example.org`])).results).toEqual([{ to: `noa_${w}@example.org`, status: "invited" }]);
+    await settle();
+    const told = (
+      (await h.call("GET", "/api/v1/notifications", { token: noa })).json as {
+        notifications: (Notification & { invitation?: unknown })[];
+      }
+    ).notifications.filter((n) => n.kind === "room_invite");
+    expect(told.map((n) => n.invitation)).toEqual([{ id: expect.any(String), status: "pending" }]);
+    const kept = () =>
+      h.sql<{ invitee: string; inviter: string; status: string; via: string }>(
+        "select invitee_user_id::text as invitee, inviter_user_id::text as inviter, status, via from room_invitations where room_id = $1",
+        [room.id],
+      );
+    expect(await kept()).toEqual([{ invitee: String(noaId), inviter: String(rachelId), status: "pending", via: "email" }]);
+    // A member who names her by handle: still one invitation, now by handle, and theirs.
+    const dovId = nextUser++;
+    const dov = await h.token(dovId, { name: "Dov" });
+    await h.call("POST", `/api/v1/rooms/${room.id}/members`, { token: dov });
+    expect((await h.call("PATCH", "/api/v1/profiles/me", { token: noa, body: { handle: `noa_${w}` } })).status).toBe(200);
+    await h.call("POST", `/api/v1/rooms/${room.id}/invites`, { token: dov, body: { to: [`@noa_${w}`] } });
+    expect(await kept()).toEqual([{ invitee: String(noaId), inviter: String(dovId), status: "pending", via: "handle" }]);
+    // The address again by Rachel, a day later so it is delivered: it stays Dov's invitation by handle.
+    await h.sql("update room_invites set created_at = now() - interval '25 hours' where room_id = $1", [room.id]);
+    await invite([`noa_${w}@example.org`]);
+    await settle();
+    expect(await kept()).toEqual([{ invitee: String(noaId), inviter: String(dovId), status: "pending", via: "handle" }]);
+  });
+
   // @feature ROOM-056 Inviting by email
   // @ac 059/AC-001
   it("tells an active Sefaria account found by its address in Social, after the answer, and sends no email", async () => {

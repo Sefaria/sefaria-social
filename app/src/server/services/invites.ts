@@ -19,6 +19,7 @@ import { profiles, roomInvites, roomMembers } from "../db/schema";
 import { ApiError } from "../http/errors";
 import { log } from "../log/logger";
 import { canonicalHandle, handleProblem } from "./handles";
+import { recordInvitation, type InvitationVia } from "./invitations";
 import { emailConfigured, sendInviteEmail } from "./mailer";
 import { notify } from "./notifications";
 import { ensurePersonProfile } from "./person-profile";
@@ -90,10 +91,20 @@ async function count(tx: Tx | Db, where: SQL | undefined): Promise<number> {
   return row?.n ?? 0;
 }
 
-/** Tell a person (by user id) about the room: a room_invite notification, once a day per room and person. */
+/**
+ * Tell a person (by user id) about the room: a room_invite notification, once a day per room and person, and the invitation
+ * they answer (spec 100), which is kept even when the once-a-day rule holds the notification back.
+ */
 async function tellPerson(
   tx: Tx,
-  input: { roomId: string; inviter: Identity; inviterProfileId: string; invitee: number; record: boolean },
+  input: {
+    roomId: string;
+    inviter: Identity;
+    inviterProfileId: string;
+    invitee: number;
+    record: boolean;
+    via: InvitationVia;
+  },
 ): Promise<void> {
   const told = await count(
     tx,
@@ -103,6 +114,12 @@ async function tellPerson(
     await tx
       .insert(roomInvites)
       .values({ roomId: input.roomId, inviterUserId: input.inviter.userId, inviteeUserId: input.invitee });
+  await recordInvitation(tx, {
+    roomId: input.roomId,
+    inviteeUserId: input.invitee,
+    inviterUserId: input.inviter.userId,
+    via: input.via,
+  });
   if (told) return;
   await notify(tx, {
     recipients: [input.invitee],
@@ -141,6 +158,7 @@ export async function deliver(db: Db, d: Delivery): Promise<"told" | "emailed" |
           inviterProfileId: d.inviterProfileId,
           invitee: account,
           record: false,
+          via: "email",
         }),
       );
       return "told";
@@ -252,7 +270,14 @@ export async function inviteToRoom(
       else if (members.has(userId)) answer("member");
       else {
         if (!told.has(userId))
-          await tellPerson(tx, { roomId, inviter: identity, inviterProfileId: own.id, invitee: userId, record: true });
+          await tellPerson(tx, {
+            roomId,
+            inviter: identity,
+            inviterProfileId: own.id,
+            invitee: userId,
+            record: true,
+            via: "handle",
+          });
         told.add(userId);
         answer("invited");
       }

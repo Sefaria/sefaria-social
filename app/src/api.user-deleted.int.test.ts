@@ -73,6 +73,8 @@ describe("spec 008: user-deleted webhook", () => {
       "reactions.user_id: 1",
       "replies.created_by_user_id: 1",
       "reposts.created_by_user_id: 1",
+      "room_invitations.invitee_user_id: 2",
+      "room_invitations.inviter_user_id: 2",
       "room_invites.inviter_user_id: 3",
       "room_invites.invitee_user_id: 2",
       "room_members.user_id: 2",
@@ -176,6 +178,45 @@ describe("spec 008: user-deleted webhook", () => {
     expect(await h.sql("select event_type from webhook_receipts where event_id = 'evt-renamed'")).toEqual([
       { event_type: "user.renamed" },
     ]);
+  });
+
+  // @ac 100/AC-008
+  it("deletes every invitation a deleted user sent or received, and keeps the others", async () => {
+    expect(served("POST", WEBHOOK), `POST ${WEBHOOK} is served`).toBeTypeOf("function");
+    const { harness } = await import("../../test/integration/harness");
+    const h = await harness(getRouter());
+    expect(
+      await h.sql(
+        "select table_name from information_schema.tables where table_schema = 'public' and table_name = 'room_invitations'",
+      ),
+      "the invitations table",
+    ).toEqual([{ table_name: "room_invitations" }]);
+    const person = async (id: number, handle: string) => {
+      const token = await h.token(id, { name: handle });
+      expect((await h.call("PATCH", "/api/v1/profiles/me", { token, body: { handle } })).status).toBe(200);
+      return token;
+    };
+    const rachel = await person(A, "rachel_a");
+    const miriam = await person(B, "miriam_b");
+    await person(C, "dov_c");
+    const room = async (token: string) =>
+      ((await h.call("POST", "/api/v1/rooms", { token, body: { title: "Bava Metzia 21" } })).json as { id: string }).id;
+    const rachels = await room(rachel);
+    const miriams = await room(miriam);
+    await h.call("POST", `/api/v1/rooms/${rachels}/invites`, { token: rachel, body: { to: ["@miriam_b", "@dov_c"] } });
+    await h.call("POST", `/api/v1/rooms/${miriams}/invites`, { token: miriam, body: { to: ["@dov_c"] } });
+    const kept = () =>
+      h.sql<{ room: string; invitee: string; inviter: string }>(
+        "select room_id::text as room, invitee_user_id::text as invitee, inviter_user_id::text as inviter from room_invitations order by room_id = $1 desc, invitee_user_id",
+        [rachels],
+      );
+    expect(await kept()).toEqual([
+      { room: rachels, invitee: String(B), inviter: String(A) },
+      { room: rachels, invitee: String(C), inviter: String(A) },
+      { room: miriams, invitee: String(C), inviter: String(B) },
+    ]);
+    expect((await h.webhook(event("evt-invitations", B))).json).toEqual({ status: "processed" });
+    expect(await kept()).toEqual([{ room: rachels, invitee: String(C), inviter: String(A) }]);
   });
 
   it("the walk finds a user id in any column, and the coverage check finds an unseeded table (negative test)", async () => {
