@@ -52,7 +52,14 @@ export function useScreenStage(participants: CallParticipant[], active: boolean)
     if (open || !returnTo.current) return;
     const from = returnTo.current;
     returnTo.current = null;
-    (from.isConnected ? from : fallback.current)?.focus();
+    if (from.isConnected) return from.focus();
+    // The call window is not a tab stop; it is made focusable only for this one move of focus, so a press on a tile in it
+    // behaves as it always has.
+    const section = fallback.current;
+    if (!section) return;
+    section.setAttribute("tabindex", "-1");
+    section.addEventListener("blur", () => section.removeAttribute("tabindex"), { once: true });
+    section.focus();
   }, [open]);
   return { api: api.current, open, close, announcement, fallback };
 }

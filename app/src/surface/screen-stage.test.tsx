@@ -256,6 +256,7 @@ describe("enlarging a shared screen (spec 101)", () => {
   // @ac 101/AC-006
   it("does not call exitFullscreen where the browser is not in fullscreen, and focus lands on the call window", async () => {
     const t = await inCall();
+    expect(t.$("[data-social-call]")?.hasAttribute("tabindex"), "the call window is not a tab stop").toBe(false);
     await enlargeDana(t);
     const exit = vi.fn(async () => {});
     Object.defineProperty(document, "exitFullscreen", { value: exit, configurable: true });
@@ -264,6 +265,10 @@ describe("enlarging a shared screen (spec 101)", () => {
     expect(t.$(DIALOG)).toBeNull();
     expect(exit).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(document.activeElement).toBe(t.$("[data-social-call]")));
+    const section = t.$("[data-social-call]")!;
+    expect(section.getAttribute("tabindex")).toBe("-1");
+    await act(async () => section.blur());
+    expect(section.hasAttribute("tabindex")).toBe(false);
   });
 
   // @ac 101/AC-010

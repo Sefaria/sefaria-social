@@ -55,7 +55,6 @@ export function CallPanel() {
           ref={(el) => {
             stage.fallback.current = el;
           }}
-          tabIndex={-1}
           data-social-call={view.kind}
           data-call-mode={controller.mode()}
           aria-label={t.call}
