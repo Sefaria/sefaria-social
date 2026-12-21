@@ -4,6 +4,7 @@
 // polite live region; in Hebrew the same, right to left. Two browser contexts and shared server state: desktop only.
 // @feature ROOM-057 Answering an invitation, and the inviter's list
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { z } from "zod";
 import { STACK } from "./stack/config";
 import { tokenFor, type Persona } from "./stack/tokens";
 
@@ -38,8 +39,21 @@ async function api(token: string, method: string, path: string, body?: unknown) 
     method,
     headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(10_000), // connecting and reading together: the stack is local
   });
 }
+
+/** The answers read here, parsed before their ids are used. */
+const roomSchema = z.object({ id: z.uuid() });
+const notificationsSchema = z.object({
+  notifications: z.array(
+    z.object({
+      kind: z.string(),
+      room: z.object({ id: z.uuid() }).nullable(),
+      invitation: z.object({ id: z.uuid(), status: z.enum(["pending", "accepted", "declined"]) }).nullable(),
+    }),
+  ),
+});
 
 /** Rachel owns a room and has invited Miriam by her handle; both are signed in, Miriam in the given language. */
 async function invited(browser: Browser, seed: number, lang: "english" | "hebrew" = "english") {
@@ -53,13 +67,11 @@ async function invited(browser: Browser, seed: number, lang: "english" | "hebrew
   expect((await api(miriam.token, "PATCH", "/api/v1/profiles/me", { handle })).status).toBe(200);
   const created = await api(rachel.token, "POST", "/api/v1/rooms", { title: TITLE });
   expect(created.status).toBe(201);
-  const room = (await created.json()) as { id: string };
+  const room = roomSchema.parse(await created.json());
   const sent = await api(rachel.token, "POST", `/api/v1/rooms/${room.id}/invites`, { to: [`@${handle}`] });
   expect(sent.status).toBe(200);
   const invitationOf = async () => {
-    const list = (await (await api(miriam.token, "GET", "/api/v1/notifications")).json()) as {
-      notifications: { kind: string; room: { id: string } | null; invitation: { id: string; status: string } | null }[];
-    };
+    const list = notificationsSchema.parse(await (await api(miriam.token, "GET", "/api/v1/notifications")).json());
     return list.notifications.find((n) => n.kind === "room_invite" && n.room?.id === room.id)?.invitation ?? null;
   };
   const statusOf = async () => (await invitationOf())?.status;
