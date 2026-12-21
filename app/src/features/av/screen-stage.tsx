@@ -9,29 +9,52 @@ import type { CallController } from "./call-controller";
 import { Controls } from "./Controls";
 import { ShrinkIcon } from "./icons";
 import type { CallParticipant } from "./media";
+import { setStageVisible } from "./video-visibility";
 import type { ScreenStageApi } from "./screen-stage-context";
 import { Video } from "./Tiles";
 import styles from "./av.module.css";
 
-/** The state CallPanel keeps: whose screen is enlarged, and the button it came from. */
-export function useScreenStage() {
+/**
+ * The state CallPanel keeps: whose screen is enlarged, the button it came from, and what to say when the share ends under the
+ * dialog (the sharer stopped, left or was removed). `active` is whether the viewer is in the call; the dialog is dropped
+ * silently when they are not.
+ */
+export function useScreenStage(participants: CallParticipant[], active: boolean) {
+  const t = useStrings();
   const [open, setOpen] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
   const returnTo = useRef<HTMLElement | null>(null);
+  const fallback = useRef<HTMLElement | null>(null);
+  const lastName = useRef("");
   const api = useRef<ScreenStageApi>({
     enlarge: (id, from) => {
       returnTo.current = from;
+      setAnnouncement("");
       setOpen(id);
     },
   });
   const close = useCallback(() => setOpen(null), []);
-  // Once the dialog has left the page (and the rest is no longer inert), give focus back to where the viewer was.
+  const who = open ? participants.find((p) => p.id === open) : undefined;
+  if (who) lastName.current = who.name || t.someone;
+  const ended = open !== null && (!active || !who?.screen);
+  const endedBecauseShareStopped = ended && active;
+  useEffect(() => {
+    if (!ended) return;
+    if (document.fullscreenElement && typeof document.exitFullscreen === "function") {
+      void Promise.resolve(document.exitFullscreen()).catch(() => undefined);
+    }
+    if (endedBecauseShareStopped) setAnnouncement(t.screenShareEnded(lastName.current || t.someone));
+    setOpen(null);
+  }, [ended, endedBecauseShareStopped, t]);
+  // Once the dialog has left the page (and the rest is no longer inert), give focus back to where the viewer was; when that
+  // button is gone with the share, to the call window.
   useEffect(() => {
     if (open || !returnTo.current) return;
     const from = returnTo.current;
     returnTo.current = null;
-    if (from.isConnected) from.focus();
+    (from.isConnected ? from : fallback.current)?.focus();
   }, [open]);
-  return { api: api.current, open, close };
+  return { api: api.current, open, close, announcement, fallback };
 }
 
 export function ScreenStage({
@@ -56,6 +79,15 @@ export function ScreenStage({
   const dialog = useRef<HTMLDialogElement>(null);
   const who = participants.find((p) => p.id === participantId);
   const name = who?.name || t.someone;
+
+  const media = controller.media();
+  const remote = who && !who.local ? participantId : null;
+  // The dialog's own video request, added to the tiles' by one module so folding the window does not stop it.
+  useEffect(() => {
+    if (!media) return;
+    setStageVisible(media, remote);
+    return () => setStageVisible(media, null);
+  }, [media, remote]);
 
   useEffect(() => {
     const d = dialog.current;

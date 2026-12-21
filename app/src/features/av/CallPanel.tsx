@@ -27,7 +27,7 @@ export function CallPanel() {
   const { paused, resume } = usePaused(controller);
   // Spec 048: a tile click follows that person in the room (LiveKit identities are `u:<userId>`, room participants `<userId>`).
   const rooms = useRoomController().controller ?? NO_ROOMS;
-  const stage = useScreenStage();
+  const stage = useScreenStage(everyone, view.kind === "in-call");
   if (!controller || view.kind === "off") return null;
   const media = controller.media();
   // A broadcast's viewer (spec 043) is hidden and publishes nothing: no tile of their own, no microphone.
@@ -51,7 +51,16 @@ export function CallPanel() {
         prompt={<WindowPrompt holder="call" />}
         pill={(expand) => <Pill controller={controller} participants={participants} mic={mic} onExpand={expand} />}
       >
-        <section data-social-call={view.kind} data-call-mode={controller.mode()} aria-label={t.call} className={styles.panel}>
+        <section
+          ref={(el) => {
+            stage.fallback.current = el;
+          }}
+          tabIndex={-1}
+          data-social-call={view.kind}
+          data-call-mode={controller.mode()}
+          aria-label={t.call}
+          className={styles.panel}
+        >
           {view.kind === "prejoin" && <PreJoin controller={controller} devices={view.devices} />}
           {view.kind === "connecting" && (
             <>
@@ -132,6 +141,9 @@ export function CallPanel() {
           onClose={stage.close}
         />
       )}
+      <div role="status" aria-live="polite" data-screen-announcement="" className={styles.srOnly}>
+        {stage.announcement}
+      </div>
     </ScreenStageContext.Provider>
   );
 }

@@ -535,3 +535,13 @@
   display: flex;
   justify-content: center;
 }
+
+/* Text for screen readers only: the announcement that a shared screen ended, outside the dialog that closed. */
+.srOnly {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
