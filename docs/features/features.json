@@ -3563,7 +3563,7 @@
       "area": "sess",
       "name": "Enlarge a shared screen to the window or full screen",
       "description": "Every screen tile has an Enlarge button, for the sharer too; it opens a modal dialog filling the browser window with the share kept whole, whose screen it is, Back to the call, Full screen where the browser has it, and the call's controls. Escape or Back returns focus to the button; the dialog closes and says so when the share ends; the share keeps arriving while the window is a pill, and stops again when the dialog closes. Each viewer enlarges for themself.",
-      "status": "planned",
+      "status": "built",
       "spec": "101",
       "acs": [
         "101/AC-001",
@@ -3581,7 +3581,7 @@
         "call"
       ],
       "depends_on": {},
-      "tests": ["app/src/surface/screen-stage.test.tsx"],
+      "tests": ["app/src/surface/screen-stage.test.tsx", "e2e/screen-share.spec.ts"],
       "since": null,
       "changed": []
     },

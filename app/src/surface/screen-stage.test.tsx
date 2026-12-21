@@ -283,3 +283,88 @@ describe("enlarging a shared screen (spec 101)", () => {
     expect(dialog?.querySelector('[data-action="screen-back"]')?.textContent).toBe("חזרה לשיחה");
   });
 });
+
+describe("full screen for an enlarged screen (spec 101)", () => {
+  const FULL = `${DIALOG} button[data-action="screen-fullscreen"]`;
+  const doc = document as unknown as Record<string, unknown>;
+  const setFullscreenElement = (el: Element | null) =>
+    Object.defineProperty(document, "fullscreenElement", { value: el, configurable: true });
+  const allow = (enabled: boolean) => {
+    Object.defineProperty(document, "fullscreenEnabled", { value: enabled, configurable: true });
+    teardown.push(() => {
+      delete doc.fullscreenEnabled;
+      delete doc.fullscreenElement;
+      delete doc.exitFullscreen;
+    });
+  };
+  const changed = (t: Awaited<ReturnType<typeof inCall>>, el: Element | null) =>
+    act(async () => {
+      setFullscreenElement(el);
+      document.dispatchEvent(new Event("fullscreenchange"));
+      void t;
+    });
+
+  // @ac 101/AC-003
+  it("Full screen asks the browser for fullscreen on the dialog's content, and the label follows the browser", async () => {
+    allow(true);
+    const request = vi.fn(async () => {});
+    const exit = vi.fn(async () => {});
+    Object.defineProperty(document, "exitFullscreen", { value: exit, configurable: true });
+    const t = await inCall();
+    await enlargeDana(t);
+    const content = t.$(`${DIALOG} [data-screen-stage-content]`)!;
+    content.requestFullscreen = request;
+    expect(t.$(FULL)?.textContent).toBe("Full screen");
+    await t.press(FULL);
+    expect(request).toHaveBeenCalledTimes(1);
+    await changed(t, content);
+    expect(t.$(FULL)?.textContent).toBe("Exit full screen");
+    await t.press(FULL);
+    expect(exit).toHaveBeenCalledTimes(1);
+    await changed(t, null);
+    expect(t.$(DIALOG)).not.toBeNull();
+    expect(t.$(FULL)?.textContent).toBe("Full screen");
+  });
+
+  // @ac 101/AC-003
+  it("the browser's own Escape leaves fullscreen only, and a cancel in fullscreen does not close the dialog", async () => {
+    allow(true);
+    const t = await inCall();
+    await enlargeDana(t);
+    const content = t.$(`${DIALOG} [data-screen-stage-content]`)!;
+    await changed(t, content);
+    const dialog = t.$<HTMLDialogElement>(DIALOG)!;
+    const cancel = new Event("cancel", { cancelable: true });
+    await act(async () => void dialog.dispatchEvent(cancel));
+    expect(cancel.defaultPrevented).toBe(true);
+    expect(t.$(DIALOG)).not.toBeNull();
+    await changed(t, null);
+    expect(t.$(DIALOG)).not.toBeNull();
+    expect(t.$(FULL)?.textContent).toBe("Full screen");
+  });
+
+  // @ac 101/AC-004
+  it("has no Full screen button where the browser does not allow fullscreen, and Back and the controls still work", async () => {
+    allow(false);
+    const t = await inCall();
+    await enlargeDana(t);
+    expect(t.$(FULL)).toBeNull();
+    expect(t.$(`${DIALOG} [data-action="mic"]`)).not.toBeNull();
+    await t.press(`${DIALOG} [data-action="screen-back"]`);
+    expect(t.$(DIALOG)).toBeNull();
+    // the same page, once the browser allows it, offers the button
+    Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
+    await t.press(ENLARGE);
+    expect(t.$(FULL)).not.toBeNull();
+  });
+
+  // @ac 101/AC-010
+  it("names Full screen in Hebrew", async () => {
+    allow(true);
+    const t = await inCall("hebrew");
+    await enlargeDana(t);
+    expect(t.$(FULL)?.textContent).toBe("מסך מלא");
+    await changed(t, t.$(`${DIALOG} [data-screen-stage-content]`));
+    expect(t.$(FULL)?.textContent).toBe("יציאה ממסך מלא");
+  });
+});
