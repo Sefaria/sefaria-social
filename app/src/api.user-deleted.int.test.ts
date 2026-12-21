@@ -180,6 +180,7 @@ describe("spec 008: user-deleted webhook", () => {
     ]);
   });
 
+  // @feature API-055 Invitation answers and a room's invitations
   // @ac 100/AC-008
   it("deletes every invitation a deleted user sent or received, and keeps the others", async () => {
     expect(served("POST", WEBHOOK), `POST ${WEBHOOK} is served`).toBeTypeOf("function");

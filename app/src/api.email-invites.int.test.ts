@@ -109,6 +109,7 @@ const activity = async (h: H, token: string) =>
   ((await h.call("GET", "/api/v1/notifications", { token })).json as { notifications: Notification[] }).notifications;
 
 describe("spec 059: inviting by email", () => {
+  // @feature ROOM-057 Answering an invitation, and the inviter's list
   // @ac 100/AC-001
   it("keeps a pending invitation for an address that belongs to an account, made by email, and one by handle takes it over", async () => {
     await settle(); // the delivery step exists (on a base without it, this assertion fails first)

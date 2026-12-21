@@ -76,6 +76,7 @@ const rows = (h: H, roomId: string) =>
   );
 
 describe("spec 100: invitations with an answer", () => {
+  // @feature ROOM-057 Answering an invitation, and the inviter's list
   // @ac 100/AC-001
   it("keeps one pending invitation per person and room, past the two-day ledger, without a second notification", async () => {
     const h = await load();
@@ -105,6 +106,7 @@ describe("spec 100: invitations with an answer", () => {
     expect((await invitesIn(h, miriam.token, roomId)).map((n) => n.invitation)).toEqual([invitation]);
   });
 
+  // @feature ROOM-057 Answering an invitation, and the inviter's list
   // @ac 100/AC-001
   it("makes a declined invitation pending again with the new inviter, and gives a member none", async () => {
     expect(served("POST", DECLINE), `POST ${DECLINE} is served`).toBeTypeOf("function");
@@ -129,6 +131,7 @@ describe("spec 100: invitations with an answer", () => {
     expect((await rows(h, roomId)).map((r) => r.invitee)).toEqual([String(miriam.id)]);
   });
 
+  // @feature ROOM-057 Answering an invitation, and the inviter's list
   // @ac 100/AC-003
   it("accepts a pending or a declined invitation when the person joins by the room's link", async () => {
     expect(served("POST", DECLINE), `POST ${DECLINE} is served`).toBeTypeOf("function");
@@ -147,6 +150,7 @@ describe("spec 100: invitations with an answer", () => {
     expect((await invitesIn(h, miriam.token, roomId)).map((n) => n.invitation?.status)).toEqual(["accepted"]);
   });
 
+  // @feature API-055 Invitation answers and a room's invitations
   // @ac 100/AC-006
   it("lets only the invitee answer; anyone else and an unknown id are invitation.not_found", async () => {
     expect(served("POST", ACCEPT), `POST ${ACCEPT} is served`).toBeTypeOf("function");
@@ -174,6 +178,7 @@ describe("spec 100: invitations with an answer", () => {
     expect(code(await h.call("GET", `/api/v1/rooms/${roomId}`, { token: miriam.token }))).toBe("404 room.not_found");
   });
 
+  // @feature API-055 Invitation answers and a room's invitations
   // @ac 100/AC-006
   it("answers idempotently; a decline can be reversed by accepting, an accept cannot be declined", async () => {
     expect(served("POST", ACCEPT), `POST ${ACCEPT} is served`).toBeTypeOf("function");
@@ -204,6 +209,7 @@ describe("spec 100: invitations with an answer", () => {
     expect((await invitesIn(h, miriam.token, roomId)).map((n) => n.invitation)).toEqual([{ id, status: "accepted" }]);
   });
 
+  // @feature API-055 Invitation answers and a room's invitations
   // @ac 100/AC-008
   it("deletes a room's invitations with the room", async () => {
     const h = await load();
