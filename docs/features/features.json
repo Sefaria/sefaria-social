@@ -267,7 +267,7 @@
       "area": "api",
       "name": "Change a shiur's title and visibility, and read a profile's public shiurim",
       "description": "PATCH /api/v1/shiurim/{shiurId} lets the owner rename a shiur or set it private, unlisted or public, and answers 404 to anyone else; the public GET /api/v1/profiles/{profileId}/shiurim answers a person's public shiurim with their ready recordings, never an unlisted or private one.",
-      "status": "planned",
+      "status": "built",
       "spec": "079",
       "acs": [
         "079/AC-003",
@@ -279,7 +279,9 @@
         "profile"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/api.shiur-visibility.int.test.ts"
+      ],
       "since": null,
       "changed": []
     },

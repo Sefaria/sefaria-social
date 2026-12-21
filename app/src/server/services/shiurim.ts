@@ -183,6 +183,71 @@ async function ownShiur(db: Executor, identity: Identity, shiurId: string) {
   return s;
 }
 
+/** Spec 079 AC-003/AC-004: the owner's title and/or visibility; anyone else, or an unknown id, is `shiur.not_found`. */
+export async function updateShiur(
+  identity: Identity,
+  shiurId: string,
+  input: { title?: string; visibility?: Visibility },
+  db: Db = getDb(),
+): Promise<ShiurDto> {
+  return db.transaction(async (tx) => {
+    const s = await ownShiur(tx, identity, shiurId);
+    const [updated] = await tx
+      .update(shiurim)
+      .set({
+        ...(input.title !== undefined ? { title: input.title } : {}),
+        ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
+        updatedAt: sql`now()`,
+      })
+      .where(eq(shiurim.id, s.id))
+      .returning();
+    return shiurDto(tx, updated!);
+  });
+}
+
+/** Spec 079 AC-005: a person's public shiurim, newest first; unknown profile 404, an institution's profile has none. */
+export async function publicShiurimOf(
+  profileId: string,
+  db: Db = getDb(),
+): Promise<{
+  shiurim: { id: string; title: string; createdAt: string; recordings: ShiurDto["recordings"] }[];
+}> {
+  const [p] = await db.select({ userId: profiles.userId }).from(profiles).where(eq(profiles.id, profileId));
+  if (!p) throw new ApiError(404, "profile.not_found");
+  if (p.userId === null) return { shiurim: [] };
+  const rows = await db
+    .select()
+    .from(shiurim)
+    .where(and(eq(shiurim.teacherUserId, p.userId), eq(shiurim.visibility, "public")))
+    .orderBy(desc(shiurim.createdAt))
+    .limit(200);
+  const out = [];
+  for (const s of rows) {
+    const recordings = await db
+      .select({
+        id: sessionRecordings.id,
+        title: sessionRecordings.title,
+        startedAt: sessionRecordings.startedAt,
+        durationMs: sessionRecordings.durationMs,
+      })
+      .from(sessionRecordings)
+      .where(and(eq(sessionRecordings.shiurId, s.id), eq(sessionRecordings.status, "ready")))
+      .orderBy(asc(sessionRecordings.startedAt));
+    out.push({
+      id: s.id,
+      title: s.title,
+      createdAt: s.createdAt.toISOString(),
+      recordings: recordings.map((r) => ({
+        id: r.id,
+        title: r.title,
+        startedAt: r.startedAt.toISOString(),
+        durationMs: r.durationMs,
+      })),
+    });
+  }
+  return { shiurim: out };
+}
+
 /**
  * Pin a version in the caller's shiur, or move its pin (spec 063 AC-003): the caller's own asset (any version, the current one
  * by default) or a published, not hidden one (its published version only).
