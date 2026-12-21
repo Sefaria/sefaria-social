@@ -5,7 +5,7 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Identity } from "../auth/identity";
 import { getDb, type Db } from "../db/client";
-import { assetVersions, assets, profiles, sessionRecordings, shiurAssets, shiurim, userDisplay } from "../db/schema";
+import { assetVersions, assets, profiles, rooms, sessionRecordings, shiurAssets, shiurim, userDisplay } from "../db/schema";
 import { ApiError } from "../http/errors";
 import { contentUrl, shiurContentUrl } from "./asset-content";
 import type { StoredManifest } from "./claude-assets";
@@ -104,7 +104,8 @@ export async function createShiur(
       const [own] = await tx
         .select({ id: sessionRecordings.id })
         .from(sessionRecordings)
-        .where(and(eq(sessionRecordings.id, input.recordingId), eq(sessionRecordings.ownerUserId, identity.userId)));
+        .where(and(eq(sessionRecordings.id, input.recordingId), eq(sessionRecordings.ownerUserId, identity.userId)))
+        .for("update"); // spec 079: the lock finishing a recording takes, so the two ways of making its shiur are ordered
       if (!own) throw new ApiError(404, "recording.not_found");
     }
     await ensurePersonProfile(tx, identity);
@@ -116,6 +117,38 @@ export async function createShiur(
       await tx.update(sessionRecordings).set({ shiurId: s!.id }).where(eq(sessionRecordings.id, input.recordingId));
     return shiurDto(tx, s!);
   });
+}
+
+/**
+ * Spec 079 AC-001/AC-002: a recording that has just become ready gets its shiur, inside the transaction that made it ready.
+ * A recording already in a shiur is left alone, so a second call makes no second shiur. The shiur is unlisted, the
+ * recorder's, titled with the recording's title or else its room's.
+ */
+export async function shiurForRecording(
+  tx: Executor,
+  recording: { id: string; ownerUserId: number; roomId: string; title: string | null },
+): Promise<void> {
+  const [row] = await tx
+    .select({ shiurId: sessionRecordings.shiurId })
+    .from(sessionRecordings)
+    .where(eq(sessionRecordings.id, recording.id))
+    .for("update");
+  if (!row || row.shiurId) return;
+  const [display] = await tx
+    .select({ name: userDisplay.name })
+    .from(userDisplay)
+    .where(eq(userDisplay.userId, recording.ownerUserId));
+  await ensurePersonProfile(tx, { userId: recording.ownerUserId, name: display?.name ?? "", picture: null, staff: false });
+  let title = recording.title?.trim() || "";
+  if (!title) {
+    const [room] = await tx.select({ title: rooms.title }).from(rooms).where(eq(rooms.id, recording.roomId));
+    title = room?.title.trim() || "Recorded session";
+  }
+  const [s] = await tx
+    .insert(shiurim)
+    .values({ teacherUserId: recording.ownerUserId, title, visibility: "unlisted" })
+    .returning({ id: shiurim.id });
+  await tx.update(sessionRecordings).set({ shiurId: s!.id }).where(eq(sessionRecordings.id, recording.id));
 }
 
 /** The caller's own shiurim, newest first. */
