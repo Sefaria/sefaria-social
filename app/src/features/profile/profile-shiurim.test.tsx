@@ -203,4 +203,23 @@ describe("spec 079: shiurim on a profile", () => {
     expect(box.querySelector("select")!.disabled).toBe(false);
     expect(box.querySelector("select")!.value).toBe("private");
   });
+
+  // @ac 079/AC-007
+  it("refuses a response that is not a list of shiurim instead of rendering it", async () => {
+    const { createSocialApi } = await import("~/features/api/social-api");
+    const fake = createFakeHost();
+    const reply = (body: unknown) =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })),
+      );
+    reply({ shiurim: [{}] });
+    const api = createSocialApi(fake.host);
+    expect(typeof api.profileShiurim, "profileShiurim exists").toBe("function");
+    await expect(api.profileShiurim(P)).rejects.toThrow();
+    await expect(api.myShiurim()).rejects.toThrow();
+    reply({ shiurim: [publicShiur(A, "Bava Metzia 21", "2026-12-14T10:00:00Z", [1000])] });
+    await expect(createSocialApi(fake.host).profileShiurim(P)).resolves.toHaveLength(1);
+    vi.unstubAllGlobals();
+  });
 });

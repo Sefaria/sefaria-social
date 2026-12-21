@@ -1,6 +1,7 @@
 // What the social pages need from the API (specs 023–026), behind one interface like rooms-api.ts and feed-api.ts: the
 // surface builds it from the host (host.config.apiOrigin, host.viewer.identityToken()); component tests give a fake.
 import { createContext, useContext } from "react";
+import { z } from "zod";
 import type { SurfaceHost } from "@sefaria-social/host-contract";
 import {
   createApiClient,
@@ -97,6 +98,24 @@ export type ProfileShiur =
   paths["/api/v1/profiles/{profileId}/shiurim"]["get"]["responses"][200]["content"]["application/json"]["shiurim"][number];
 export type MyShiur = paths["/api/v1/shiurim"]["get"]["responses"][200]["content"]["application/json"]["shiurim"][number];
 export type ShiurVisibility = MyShiur["visibility"];
+
+const recordingsSchema = z.array(
+  z.looseObject({ id: z.string(), startedAt: z.string(), durationMs: z.number().nullable(), title: z.string().nullable() }),
+);
+const shiurListSchema = z.looseObject({
+  shiurim: z.array(z.looseObject({ id: z.string(), title: z.string(), createdAt: z.string(), recordings: recordingsSchema })),
+});
+const myShiurListSchema = z.looseObject({
+  shiurim: z.array(
+    z.looseObject({
+      id: z.string(),
+      title: z.string(),
+      createdAt: z.string(),
+      recordings: recordingsSchema,
+      visibility: z.enum(["private", "unlisted", "public"]),
+    }),
+  ),
+});
 
 /** One posted session's live state (spec 056). */
 export type LiveStatus = paths["/api/v1/live"]["get"]["responses"][200]["content"]["application/json"][number];
@@ -211,10 +230,11 @@ export function createSocialApi(host: SurfaceHost): SocialApi {
       return unwrap(await open.GET("/api/v1/shiurim/{shiurId}", { params: { path: { shiurId } } }));
     },
     async profileShiurim(profileId) {
-      return unwrap(await open.GET("/api/v1/profiles/{profileId}/shiurim", { params: { path: { profileId } } })).shiurim;
+      const body = unwrap(await open.GET("/api/v1/profiles/{profileId}/shiurim", { params: { path: { profileId } } }));
+      return shiurListSchema.parse(body).shiurim as ProfileShiur[];
     },
     async myShiurim() {
-      return unwrap(await c.GET("/api/v1/shiurim")).shiurim;
+      return myShiurListSchema.parse(unwrap(await c.GET("/api/v1/shiurim"))).shiurim as MyShiur[];
     },
     async updateShiur(shiurId, patch) {
       unwrap(await c.PATCH("/api/v1/shiurim/{shiurId}", { params: { path: { shiurId } }, body: patch }));
