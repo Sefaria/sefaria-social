@@ -7,7 +7,7 @@ import { useInterfaceLang } from "~/features/host/host-context";
 import { useStrings } from "~/features/shell/use-strings";
 import type { CallController } from "./call-controller";
 import { Controls } from "./Controls";
-import { ShrinkIcon } from "./icons";
+import { FullScreenIcon, ShrinkIcon } from "./icons";
 import type { CallParticipant } from "./media";
 import { setStageVisible } from "./video-visibility";
 import type { ScreenStageApi } from "./screen-stage-context";
@@ -84,8 +84,27 @@ export function ScreenStage({
   const t = useStrings();
   const dir = useInterfaceLang() === "hebrew" ? "rtl" : "ltr";
   const dialog = useRef<HTMLDialogElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const who = participants.find((p) => p.id === participantId);
   const name = who?.name || t.someone;
+  // Fullscreen is the browser's: the label follows what it reports, so the browser's own Escape needs no handling of ours.
+  const canFullscreen = typeof document !== "undefined" && document.fullscreenEnabled === true;
+  const [inFullscreen, setInFullscreen] = useState(() => !!content.current && document.fullscreenElement === content.current);
+  useEffect(() => {
+    const sync = () => setInFullscreen(!!content.current && document.fullscreenElement === content.current);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+  const [failed, setFailed] = useState(false);
+  const toggleFullscreen = async () => {
+    setFailed(false);
+    try {
+      await (inFullscreen ? document.exitFullscreen() : content.current?.requestFullscreen());
+    } catch {
+      // The browser said no (a policy, a missing user gesture): say so here; the dialog works as it did.
+      setFailed(true);
+    }
+  };
 
   const media = controller.media();
   const remote = who && !who.local ? participantId : null;
@@ -115,16 +134,32 @@ export function ScreenStage({
       aria-label={t.screenOf(name)}
       dir={dir}
       onCancel={(e) => {
-        // Escape: close it our way, so focus goes back to the tile's button.
+        // Escape: close it our way, so focus goes back to the tile's button. In fullscreen the browser's Escape only leaves
+        // fullscreen; a cancel that still reaches us then must not close the dialog.
         e.preventDefault();
+        if (document.fullscreenElement) return;
         onClose();
       }}
     >
-      <div className={styles.stageContent}>
+      <div className={styles.stageContent} ref={content} data-screen-stage-content="">
         <header className={styles.stageBar}>
           <h2 className={styles.stageTitle}>
             <bdi dir="auto">{t.screenOf(name)}</bdi>
           </h2>
+          <span role="status" className={styles.stageNotice} data-screen-stage-notice="">
+            {failed ? t.fullScreenFailed : ""}
+          </span>
+          {canFullscreen && (
+            <button
+              type="button"
+              className={styles.stageButton}
+              data-action="screen-fullscreen"
+              onClick={() => void toggleFullscreen()}
+            >
+              <FullScreenIcon exit={inFullscreen} />
+              <span>{inFullscreen ? t.exitFullScreen : t.fullScreen}</span>
+            </button>
+          )}
           <button type="button" className={styles.stageButton} data-action="screen-back" onClick={onClose}>
             <ShrinkIcon />
             <span>{t.backToCall}</span>

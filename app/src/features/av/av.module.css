@@ -512,6 +512,11 @@
   white-space: nowrap;
 }
 
+.stageNotice {
+  color: #f5c2c2;
+  font-size: 0.875rem;
+}
+
 .stageButton {
   display: inline-flex;
   align-items: center;

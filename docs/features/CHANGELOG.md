@@ -3,6 +3,7 @@
 One line per change to the feature atlas (`docs/features/features.json`): a feature built, verified, retired, or corrected.
 Newest first. Corrections made by a script in `docs/features/tools/` name the script.
 
+- 2026-12-21 — SESS-083 "Enlarge a shared screen to the window or full screen": built (spec 101 T-001 to T-003). Every screen tile, the sharer's own too, enlarges into a modal dialog that fills the window; Full screen appears where the browser allows it and leaves the dialog open on the way back; the dialog closes and says so when the share ends, and the share keeps arriving while the window is a pill. Hebrew names every control.
 - 2026-12-21 — SHIUR-014 "A finished recording becomes a shiur its recorder finds on their profile and shares by link": built (spec 079 T-004, completing T-001 to T-003). The shiur page and the recording page offer Share with their own address; a private shiur, which the public read answers 404 for everyone, opens for its owner from their own list and stays the not-found page for anyone else; anyone with the link replays the recording in step.
 - 2026-12-21 — API-054 "Change a shiur's title and visibility, and read a profile's public shiurim": built (spec 079 T-002). `PATCH /api/v1/shiurim/{shiurId}` lets the owner change the title and/or visibility; a non-owner, a signed-out caller and an unknown id get the same 404. `GET /api/v1/profiles/{profileId}/shiurim` lists a person's public shiurim with their ready recordings, never an unlisted or private one.
 
