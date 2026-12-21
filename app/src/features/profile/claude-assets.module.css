@@ -57,3 +57,38 @@
 .problem ul {
   margin: 0;
 }
+
+/* Shiurim on a profile (spec 079). */
+.shiurRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sefaria-space-2, 8px);
+}
+
+.shiurMeta {
+  display: block;
+  color: var(--sefaria-color-text-secondary, #666);
+}
+
+.choice {
+  display: grid;
+  gap: var(--sefaria-space-1, 4px);
+  color: var(--sefaria-color-text-secondary, #666);
+}
+
+.choice select {
+  min-block-size: 36px;
+  padding-inline: var(--sefaria-space-2, 8px);
+  border: 1px solid var(--sefaria-color-border, #e6e6e6);
+  border-radius: var(--sefaria-radius-md, 6px);
+  background: var(--sefaria-color-surface, transparent);
+  color: var(--sefaria-color-text, inherit);
+  font: inherit;
+}
+
+.choice select:focus-visible {
+  outline: 2px solid var(--sefaria-color-focus, currentColor);
+  outline-offset: 2px;
+}

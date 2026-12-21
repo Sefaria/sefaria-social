@@ -1,24 +1,29 @@
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { useStrings } from "~/features/shell/use-strings";
 import type { CallController } from "./call-controller";
+import { setTilesVisible } from "./video-visibility";
 import type { CallParticipant, TrackSource } from "./media";
 import { useCallWindowSize } from "./CallWindow";
-import { MicIcon, initialsOf } from "./icons";
+import { EnlargeIcon, MicIcon, initialsOf } from "./icons";
+import { ScreenStageContext } from "./screen-stage-context";
 import { TileMenu } from "./TileMenu";
 import { registerTileVideo } from "./tile-registry";
 import type { SizeName } from "./window-geometry";
 import styles from "./av.module.css";
 
-function Video({
+export function Video({
   controller,
   participantId,
   source,
   label,
+  fit = "cover",
 }: {
   controller: CallController;
   participantId: string;
   source: TrackSource;
   label: string;
+  /** `contain` keeps a whole screen share in view, whatever the box (the enlarged dialog). */
+  fit?: "cover" | "contain";
 }) {
   const el = useRef<HTMLVideoElement>(null);
   // The track can arrive after the tile shows (a camera is on before its track is subscribed): try again on every change.
@@ -43,7 +48,16 @@ function Video({
     if (source !== "camera" || !video) return;
     return registerTileVideo(participantId, video);
   }, [participantId, source]);
-  return <video ref={el} className={styles.video} aria-label={label} autoPlay muted playsInline />;
+  return (
+    <video
+      ref={el}
+      className={fit === "contain" ? `${styles.video} ${styles.videoContain}` : styles.video}
+      aria-label={label}
+      autoPlay
+      muted
+      playsInline
+    />
+  );
 }
 
 /** How many tiles each window size holds (spec 035 AC-003); the rest show as "+N". */
@@ -83,6 +97,7 @@ export function Tiles({
   onPick?: (participantId: string) => void;
 }) {
   const t = useStrings();
+  const stage = useContext(ScreenStageContext);
   const size = useCallWindowSize();
   const ordered = size === "strip" ? speakerFirst(participants) : tileOrder(participants);
   const shown = ordered.slice(0, TILE_LIMIT[size]);
@@ -93,8 +108,9 @@ export function Tiles({
     .join(",");
   useEffect(() => {
     const media = controller.media();
-    media?.setVisible(visibleKey ? visibleKey.split(",") : []);
-    return () => media?.setVisible([]);
+    if (!media) return;
+    setTilesVisible(media, visibleKey ? visibleKey.split(",") : []);
+    return () => setTilesVisible(media, []);
   }, [controller, visibleKey]);
   const screens = shown.filter((p) => p.screen);
   return (
@@ -102,6 +118,18 @@ export function Tiles({
       {screens.map((p) => (
         <li key={`${p.id}:screen`} data-participant-screen={p.id} className={styles.tile}>
           <Video controller={controller} participantId={p.id} source="screen" label={t.screenOf(p.name || t.someone)} />
+          {stage && (
+            <button
+              type="button"
+              className={styles.tileEnlarge}
+              data-action="enlarge-screen"
+              aria-label={t.enlargeScreen(p.name || t.someone)}
+              title={t.enlargeScreen(p.name || t.someone)}
+              onClick={(e) => stage.enlarge(p.id, e.currentTarget)}
+            >
+              <EnlargeIcon />
+            </button>
+          )}
         </li>
       ))}
       {shown.map((p) => (

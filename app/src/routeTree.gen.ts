@@ -65,6 +65,7 @@ import { Route as ApiV1PostsPostIdRepliesRouteImport } from './routes/api/v1/pos
 import { Route as ApiV1PostsPostIdRepostRouteImport } from './routes/api/v1/posts.$postId.repost'
 import { Route as ApiV1ProfilesProfileIdClaudeAssetsRouteImport } from './routes/api/v1/profiles.$profileId.claude-assets'
 import { Route as ApiV1ProfilesProfileIdFollowRouteImport } from './routes/api/v1/profiles.$profileId.follow'
+import { Route as ApiV1ProfilesProfileIdShiurimRouteImport } from './routes/api/v1/profiles.$profileId.shiurim'
 import { Route as ApiV1ProfilesByHandleHandleRouteImport } from './routes/api/v1/profiles.by-handle.$handle'
 import { Route as ApiV1RecordingsRecordingIdFinishRouteImport } from './routes/api/v1/recordings.$recordingId.finish'
 import { Route as ApiV1RecordingsRecordingIdMediaRouteImport } from './routes/api/v1/recordings.$recordingId.media'
@@ -383,6 +384,12 @@ const ApiV1ProfilesProfileIdFollowRoute =
     path: '/follow',
     getParentRoute: () => ApiV1ProfilesProfileIdRoute,
   } as any)
+const ApiV1ProfilesProfileIdShiurimRoute =
+  ApiV1ProfilesProfileIdShiurimRouteImport.update({
+    id: '/shiurim',
+    path: '/shiurim',
+    getParentRoute: () => ApiV1ProfilesProfileIdRoute,
+  } as any)
 const ApiV1ProfilesByHandleHandleRoute =
   ApiV1ProfilesByHandleHandleRouteImport.update({
     id: '/by-handle/$handle',
@@ -557,6 +564,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/posts/$postId/repost': typeof ApiV1PostsPostIdRepostRoute
   '/api/v1/profiles/$profileId/claude-assets': typeof ApiV1ProfilesProfileIdClaudeAssetsRoute
   '/api/v1/profiles/$profileId/follow': typeof ApiV1ProfilesProfileIdFollowRoute
+  '/api/v1/profiles/$profileId/shiurim': typeof ApiV1ProfilesProfileIdShiurimRoute
   '/api/v1/profiles/by-handle/$handle': typeof ApiV1ProfilesByHandleHandleRoute
   '/api/v1/recordings/$recordingId/finish': typeof ApiV1RecordingsRecordingIdFinishRoute
   '/api/v1/recordings/$recordingId/media': typeof ApiV1RecordingsRecordingIdMediaRouteWithChildren
@@ -635,6 +643,7 @@ export interface FileRoutesByTo {
   '/api/v1/posts/$postId/repost': typeof ApiV1PostsPostIdRepostRoute
   '/api/v1/profiles/$profileId/claude-assets': typeof ApiV1ProfilesProfileIdClaudeAssetsRoute
   '/api/v1/profiles/$profileId/follow': typeof ApiV1ProfilesProfileIdFollowRoute
+  '/api/v1/profiles/$profileId/shiurim': typeof ApiV1ProfilesProfileIdShiurimRoute
   '/api/v1/profiles/by-handle/$handle': typeof ApiV1ProfilesByHandleHandleRoute
   '/api/v1/recordings/$recordingId/finish': typeof ApiV1RecordingsRecordingIdFinishRoute
   '/api/v1/recordings/$recordingId/media': typeof ApiV1RecordingsRecordingIdMediaRouteWithChildren
@@ -714,6 +723,7 @@ export interface FileRoutesById {
   '/api/v1/posts/$postId/repost': typeof ApiV1PostsPostIdRepostRoute
   '/api/v1/profiles/$profileId/claude-assets': typeof ApiV1ProfilesProfileIdClaudeAssetsRoute
   '/api/v1/profiles/$profileId/follow': typeof ApiV1ProfilesProfileIdFollowRoute
+  '/api/v1/profiles/$profileId/shiurim': typeof ApiV1ProfilesProfileIdShiurimRoute
   '/api/v1/profiles/by-handle/$handle': typeof ApiV1ProfilesByHandleHandleRoute
   '/api/v1/recordings/$recordingId/finish': typeof ApiV1RecordingsRecordingIdFinishRoute
   '/api/v1/recordings/$recordingId/media': typeof ApiV1RecordingsRecordingIdMediaRouteWithChildren
@@ -794,6 +804,7 @@ export interface FileRouteTypes {
     | '/api/v1/posts/$postId/repost'
     | '/api/v1/profiles/$profileId/claude-assets'
     | '/api/v1/profiles/$profileId/follow'
+    | '/api/v1/profiles/$profileId/shiurim'
     | '/api/v1/profiles/by-handle/$handle'
     | '/api/v1/recordings/$recordingId/finish'
     | '/api/v1/recordings/$recordingId/media'
@@ -872,6 +883,7 @@ export interface FileRouteTypes {
     | '/api/v1/posts/$postId/repost'
     | '/api/v1/profiles/$profileId/claude-assets'
     | '/api/v1/profiles/$profileId/follow'
+    | '/api/v1/profiles/$profileId/shiurim'
     | '/api/v1/profiles/by-handle/$handle'
     | '/api/v1/recordings/$recordingId/finish'
     | '/api/v1/recordings/$recordingId/media'
@@ -950,6 +962,7 @@ export interface FileRouteTypes {
     | '/api/v1/posts/$postId/repost'
     | '/api/v1/profiles/$profileId/claude-assets'
     | '/api/v1/profiles/$profileId/follow'
+    | '/api/v1/profiles/$profileId/shiurim'
     | '/api/v1/profiles/by-handle/$handle'
     | '/api/v1/recordings/$recordingId/finish'
     | '/api/v1/recordings/$recordingId/media'
@@ -1401,6 +1414,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1ProfilesProfileIdFollowRouteImport
       parentRoute: typeof ApiV1ProfilesProfileIdRoute
     }
+    '/api/v1/profiles/$profileId/shiurim': {
+      id: '/api/v1/profiles/$profileId/shiurim'
+      path: '/shiurim'
+      fullPath: '/api/v1/profiles/$profileId/shiurim'
+      preLoaderRoute: typeof ApiV1ProfilesProfileIdShiurimRouteImport
+      parentRoute: typeof ApiV1ProfilesProfileIdRoute
+    }
     '/api/v1/profiles/by-handle/$handle': {
       id: '/api/v1/profiles/by-handle/$handle'
       path: '/by-handle/$handle'
@@ -1635,6 +1655,7 @@ const ApiV1PostsRouteWithChildren = ApiV1PostsRoute._addFileChildren(
 interface ApiV1ProfilesProfileIdRouteChildren {
   ApiV1ProfilesProfileIdClaudeAssetsRoute: typeof ApiV1ProfilesProfileIdClaudeAssetsRoute
   ApiV1ProfilesProfileIdFollowRoute: typeof ApiV1ProfilesProfileIdFollowRoute
+  ApiV1ProfilesProfileIdShiurimRoute: typeof ApiV1ProfilesProfileIdShiurimRoute
 }
 
 const ApiV1ProfilesProfileIdRouteChildren: ApiV1ProfilesProfileIdRouteChildren =
@@ -1642,6 +1663,7 @@ const ApiV1ProfilesProfileIdRouteChildren: ApiV1ProfilesProfileIdRouteChildren =
     ApiV1ProfilesProfileIdClaudeAssetsRoute:
       ApiV1ProfilesProfileIdClaudeAssetsRoute,
     ApiV1ProfilesProfileIdFollowRoute: ApiV1ProfilesProfileIdFollowRoute,
+    ApiV1ProfilesProfileIdShiurimRoute: ApiV1ProfilesProfileIdShiurimRoute,
   }
 
 const ApiV1ProfilesProfileIdRouteWithChildren =

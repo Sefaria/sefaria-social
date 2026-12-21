@@ -1,0 +1,51 @@
+- id: T-001
+  title: A screen tile has Enlarge, and it opens the share in a dialog that fills the window, closed by Escape or Back
+  acs: [AC-001, AC-002, AC-005, AC-009, AC-010]
+  files:
+    - "app/src/features/av/Tiles.tsx"
+    - "app/src/features/av/CallPanel.tsx"
+    - "app/src/features/av/screen-stage.tsx"
+    - "app/src/features/av/screen-stage-context.ts"
+    - "app/src/features/av/av.module.css"
+    - "app/src/features/av/icons.tsx"
+    - "app/src/features/shell/strings.ts"
+    - "app/src/surface/screen-stage.test.tsx"
+    - "docs/features/features.json"
+  depends_on: []
+  parallel: false
+  verify: ["npm run typecheck", "npm run lint", "npm run test:arch", "npm test -- screen-stage call"]
+- id: T-002
+  title: The enlarged share keeps playing over a folded window, stops costing video when closed, and closes when the share ends
+  acs: [AC-006, AC-007, AC-008]
+  files:
+    - "app/src/features/av/video-visibility.ts"
+    - "app/src/features/av/Tiles.tsx"
+    - "app/src/features/av/CallPanel.tsx"
+    - "app/src/features/av/screen-stage.tsx"
+    - "app/src/features/av/test-media.ts"
+    - "app/src/features/av/av.module.css"
+    - "app/src/features/shell/strings.ts"
+    - "app/src/surface/screen-stage.test.tsx"
+  depends_on: [T-001]
+  parallel: false
+  verify: ["npm run typecheck", "npm run lint", "npm run test:arch", "npm test -- screen-stage call"]
+- id: T-003
+  title: Full screen where the browser has it, and the whole journey in a real browser
+  acs: [AC-003, AC-004, AC-010]
+  files:
+    - "app/src/features/av/screen-stage.tsx"
+    - "app/src/features/av/av.module.css"
+    - "app/src/features/av/icons.tsx"
+    - "app/src/features/shell/strings.ts"
+    - "app/src/surface/screen-stage.test.tsx"
+    - "e2e/screen-share.spec.ts"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-002]
+  parallel: false
+  verify:
+    - "npm run typecheck"
+    - "npm run lint"
+    - "npm test -- screen-stage call"
+    - "npm run test:e2e -- screen-share call-window calls"
+  completes: [SESS-083]

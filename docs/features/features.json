@@ -267,7 +267,7 @@
       "area": "api",
       "name": "Change a shiur's title and visibility, and read a profile's public shiurim",
       "description": "PATCH /api/v1/shiurim/{shiurId} lets the owner rename a shiur or set it private, unlisted or public, and answers 404 to anyone else; the public GET /api/v1/profiles/{profileId}/shiurim answers a person's public shiurim with their ready recordings, never an unlisted or private one.",
-      "status": "planned",
+      "status": "built",
       "spec": "079",
       "acs": [
         "079/AC-003",
@@ -279,7 +279,9 @@
         "profile"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/api.shiur-visibility.int.test.ts"
+      ],
       "since": null,
       "changed": []
     },
@@ -3614,6 +3616,33 @@
       "changed": []
     },
     {
+      "id": "SESS-083",
+      "area": "sess",
+      "name": "Enlarge a shared screen to the window or full screen",
+      "description": "Every screen tile has an Enlarge button, for the sharer too; it opens a modal dialog filling the browser window with the share kept whole, whose screen it is, Back to the call, Full screen where the browser has it, and the call's controls. Escape or Back returns focus to the button; the dialog closes and says so when the share ends; the share keeps arriving while the window is a pill, and stops again when the dialog closes. Each viewer enlarges for themself.",
+      "status": "built",
+      "spec": "101",
+      "acs": [
+        "101/AC-001",
+        "101/AC-002",
+        "101/AC-003",
+        "101/AC-004",
+        "101/AC-005",
+        "101/AC-006",
+        "101/AC-007",
+        "101/AC-008",
+        "101/AC-009",
+        "101/AC-010"
+      ],
+      "surfaces": [
+        "call"
+      ],
+      "depends_on": {},
+      "tests": ["app/src/surface/screen-stage.test.tsx", "e2e/screen-share.spec.ts"],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "SHIUR-001",
       "area": "shiur",
       "name": "Shiur page at /social/s/$shiurId",
@@ -3936,7 +3965,7 @@
       "area": "shiur",
       "name": "A finished recording becomes a shiur its recorder finds on their profile and shares by link",
       "description": "Finishing a recording creates one unlisted shiur owned by the recorder, never a second; the profile lists a person's public shiurim, the owner's own page lists all of theirs with a visibility choice (Only me, Anyone with the link, Public on my profile), and the shiur and recording pages offer Share; anyone with the link replays it in step.",
-      "status": "planned",
+      "status": "built",
       "spec": "079",
       "acs": [
         "079/AC-001",
@@ -3955,7 +3984,11 @@
         "recording"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/features/shiur/shiur-page.test.tsx",
+        "app/src/features/replay/RecordingPage.test.tsx",
+        "e2e/recording.spec.ts"
+      ],
       "since": null,
       "changed": []
     }

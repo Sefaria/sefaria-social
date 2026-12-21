@@ -1,6 +1,7 @@
 // What the social pages need from the API (specs 023–026), behind one interface like rooms-api.ts and feed-api.ts: the
 // surface builds it from the host (host.config.apiOrigin, host.viewer.identityToken()); component tests give a fake.
 import { createContext, useContext } from "react";
+import { z } from "zod";
 import type { SurfaceHost } from "@sefaria-social/host-contract";
 import {
   createApiClient,
@@ -14,7 +15,6 @@ import {
   type Timeline,
   type paths,
 } from "@sefaria-social/api-client";
-import { z } from "zod";
 import { useHost } from "~/features/host/host-context";
 
 export type {
@@ -81,6 +81,12 @@ export interface SocialApi {
   publishAsset(assetId: string, on: boolean): Promise<void>;
   /** An unlisted or public shiur with its recordings and pinned assets (spec 063); public. */
   shiur(shiurId: string): Promise<Shiur>;
+  /** A person's public shiurim, newest first (spec 079); public. */
+  profileShiurim(profileId: string): Promise<ProfileShiur[]>;
+  /** The viewer's own shiurim, private ones included (spec 079). */
+  myShiurim(): Promise<MyShiur[]>;
+  /** The owner changes a shiur's title and/or visibility (spec 079). */
+  updateShiur(shiurId: string, patch: { title?: string; visibility?: ShiurVisibility }): Promise<void>;
 }
 
 /** Claude assets and shiurim (specs 060–063). */
@@ -108,6 +114,29 @@ export type InvitedRoom = z.infer<typeof invitedRoomSchema>;
  * invitation from before spec 100 (a Join to the lobby), not as an answer.
  */
 const notificationInvitationSchema = z.object({ id: z.uuid(), status: z.enum(["pending", "accepted", "declined"]) });
+
+export type ProfileShiur =
+  paths["/api/v1/profiles/{profileId}/shiurim"]["get"]["responses"][200]["content"]["application/json"]["shiurim"][number];
+export type MyShiur = paths["/api/v1/shiurim"]["get"]["responses"][200]["content"]["application/json"]["shiurim"][number];
+export type ShiurVisibility = MyShiur["visibility"];
+
+const recordingsSchema = z.array(
+  z.looseObject({ id: z.string(), startedAt: z.string(), durationMs: z.number().nullable(), title: z.string().nullable() }),
+);
+const shiurListSchema = z.looseObject({
+  shiurim: z.array(z.looseObject({ id: z.string(), title: z.string(), createdAt: z.string(), recordings: recordingsSchema })),
+});
+const myShiurListSchema = z.looseObject({
+  shiurim: z.array(
+    z.looseObject({
+      id: z.string(),
+      title: z.string(),
+      createdAt: z.string(),
+      recordings: recordingsSchema,
+      visibility: z.enum(["private", "unlisted", "public"]),
+    }),
+  ),
+});
 
 /** One posted session's live state (spec 056). */
 export type LiveStatus = paths["/api/v1/live"]["get"]["responses"][200]["content"]["application/json"][number];
@@ -236,6 +265,16 @@ export function createSocialApi(host: SurfaceHost): SocialApi {
     },
     async shiur(shiurId) {
       return unwrap(await open.GET("/api/v1/shiurim/{shiurId}", { params: { path: { shiurId } } }));
+    },
+    async profileShiurim(profileId) {
+      const body = unwrap(await open.GET("/api/v1/profiles/{profileId}/shiurim", { params: { path: { profileId } } }));
+      return shiurListSchema.parse(body).shiurim as ProfileShiur[];
+    },
+    async myShiurim() {
+      return myShiurListSchema.parse(unwrap(await c.GET("/api/v1/shiurim"))).shiurim as MyShiur[];
+    },
+    async updateShiur(shiurId, patch) {
+      unwrap(await c.PATCH("/api/v1/shiurim/{shiurId}", { params: { path: { shiurId } }, body: patch }));
     },
   };
 }
