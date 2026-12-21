@@ -2,6 +2,7 @@
 // Spec 063 AC-007: a shiur page lists its recordings and its pinned Claude assets, each opening (its signed shiur URL) in a new
 // tab; a private or unknown shiur keeps the placeholder and says so.
 // @feature FEED-077 Claude assets as post cards and on profile and shiur pages
+// @feature SHIUR-014 A finished recording becomes a shiur its recorder finds on their profile and shares by link
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,8 +21,8 @@ const SHIUR = "11111111-2222-4333-8444-555555555555";
 const REC = "22222222-2222-4333-8444-555555555555";
 const ASSET = "33333333-2222-4333-8444-555555555555";
 
-async function mount(el: ReactElement, api: Partial<SocialApi>) {
-  const fake = createFakeHost();
+async function mount(el: ReactElement, api: Partial<SocialApi>, viewer: { id: number; name: string } | null = null) {
+  const fake = createFakeHost(viewer ? { viewer } : {});
   const box = document.createElement("div");
   document.body.append(box);
   const root = createRoot(box);
@@ -86,5 +87,82 @@ describe("spec 063: the shiur page", () => {
     await vi.waitFor(() =>
       expect(missing.querySelector("[data-shiur-missing]")?.textContent).toBe("This shiur is private or does not exist."),
     );
+  });
+});
+
+const notFound = () =>
+  vi.fn(async () => {
+    throw new SocialApiError(404, "shiur.not_found");
+  });
+const mineList = (visibility: "private" | "unlisted" | "public" = "private") =>
+  vi.fn(async () => [
+    {
+      id: SHIUR,
+      title: "My private shiur",
+      createdAt: "2026-11-27T00:00:00Z",
+      updatedAt: "2026-11-27T00:00:00Z",
+      visibility,
+      owner: { name: "Rachel", profileId: null },
+      assets: [],
+      recordings: [{ id: REC, title: "Week 1", startedAt: "2026-11-27T00:00:00Z", durationMs: 1000 }],
+    },
+  ]);
+
+describe("spec 079: sharing a shiur and opening one's own private shiur", () => {
+  // @ac 079/AC-009
+  it("offers Share, and Copy link puts the shiur page's own address on the clipboard", async () => {
+    const writeText = vi.fn(async (_link: string) => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const shiur = vi.fn(async () => ({
+      id: SHIUR,
+      title: "Bereshit",
+      visibility: "unlisted" as const,
+      owner: { name: "Rav U", profileId: null },
+      recordings: [],
+      assets: [],
+      createdAt: "2026-11-27T00:00:00Z",
+      updatedAt: "2026-11-27T00:00:00Z",
+    }));
+    const box = await mount(createElement(ShiurPage, { shiurId: SHIUR }), { shiur });
+    await vi.waitFor(() => expect(box.querySelector("[data-action=share]")).not.toBeNull());
+    await act(async () => box.querySelector<HTMLButtonElement>("[data-action=share]")!.click());
+    await act(async () => box.querySelector<HTMLButtonElement>("[data-share-item=copy]")!.click());
+    expect(writeText.mock.calls.map((c) => new URL(c[0]).pathname)).toEqual([`/social/s/${SHIUR}`]);
+  });
+
+  // @ac 079/AC-011
+  it("shows the owner their own private shiur, which the public read answers 404", async () => {
+    const myShiurim = mineList();
+    const box = await mount(
+      createElement(ShiurPage, { shiurId: SHIUR }),
+      { shiur: notFound(), myShiurim },
+      { id: 7, name: "Rachel" },
+    );
+    await vi.waitFor(() => expect(box.querySelector("h1")?.textContent).toBe("My private shiur"));
+    expect([
+      myShiurim.mock.calls.length,
+      box.querySelector("[data-shiur-missing]"),
+      box.querySelector(`[data-shiur-recording="${REC}"] a`)?.getAttribute("href"),
+      box.querySelector("[data-action=share]") !== null,
+    ]).toEqual([1, null, `/social/rec/${REC}`, true]);
+  });
+
+  // @ac 079/AC-011
+  it("keeps the not-found page for a signed-in viewer whose list lacks the shiur, and for a signed-out one", async () => {
+    const other = vi.fn(async () => []);
+    const signedIn = await mount(
+      createElement(ShiurPage, { shiurId: SHIUR }),
+      { shiur: notFound(), myShiurim: other },
+      { id: 8, name: "Ben" },
+    );
+    await vi.waitFor(() =>
+      expect(signedIn.querySelector("[data-shiur-missing]")?.textContent).toBe("This shiur is private or does not exist."),
+    );
+    const myShiurim = mineList();
+    const out = await mount(createElement(ShiurPage, { shiurId: SHIUR }), { shiur: notFound(), myShiurim });
+    await vi.waitFor(() =>
+      expect(out.querySelector("[data-shiur-missing]")?.textContent).toBe("This shiur is private or does not exist."),
+    );
+    expect([out.querySelector("h1")?.textContent, myShiurim.mock.calls.length]).toEqual(["Shiur", 0]);
   });
 });

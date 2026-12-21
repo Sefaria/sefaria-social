@@ -5,6 +5,8 @@
 import { useEffect, useState } from "react";
 import { SocialApiError, useSocialApi, type Shiur } from "~/features/api/social-api";
 import { HostLink } from "~/features/host/HostLink";
+import { useViewer } from "~/features/host/use-viewer";
+import { ShareMenu } from "~/features/share/ShareMenu";
 import { ReaderRefLink } from "~/features/host/ReaderRefLink";
 import { besideTextHref } from "~/features/profile/beside-text";
 import { AssetItem } from "~/features/profile/ClaudeAssets";
@@ -16,20 +18,34 @@ type State = { kind: "loading" } | { kind: "ready"; shiur: Shiur } | { kind: "mi
 export function ShiurPage({ shiurId }: { shiurId: string }) {
   const t = useStrings();
   const api = useSocialApi();
+  const viewer = useViewer();
   const [state, setState] = useState<State>({ kind: "loading" });
 
   useEffect(() => {
     if (!api) return;
     let live = true;
     setState({ kind: "loading" });
-    api.shiur(shiurId).then(
-      (shiur) => live && setState({ kind: "ready", shiur }),
-      (e: unknown) => live && setState({ kind: e instanceof SocialApiError && e.status === 404 ? "missing" : "error" }),
-    );
+    void (async () => {
+      try {
+        const shiur = await api.shiur(shiurId);
+        if (live) setState({ kind: "ready", shiur });
+      } catch (e) {
+        if (!(e instanceof SocialApiError && e.status === 404)) return live ? setState({ kind: "error" }) : undefined;
+        // 404 is also how a private shiur answers its owner: a signed-in viewer looks it up among their own.
+        const mine = viewer
+          ? await api.myShiurim().then(
+              (list) => list.find((m) => m.id === shiurId) ?? null,
+              () => null,
+            )
+          : null;
+        if (!live) return;
+        setState(mine ? { kind: "ready", shiur: mine } : { kind: "missing" });
+      }
+    })();
     return () => {
       live = false;
     };
-  }, [api, shiurId]);
+  }, [api, shiurId, viewer]);
 
   if (state.kind !== "ready")
     return (
@@ -53,6 +69,7 @@ export function ShiurPage({ shiurId }: { shiurId: string }) {
       <p className={assetStyles.muted} dir="auto">
         {t.assetBy(shiur.owner.name)}
       </p>
+      <ShareMenu path={`/social/s/${shiur.id}`} text={shiur.title} />
       {shiur.recordings.length ? (
         <section aria-labelledby="shiur-recordings" className={assetStyles.section}>
           <h2 id="shiur-recordings" className={assetStyles.heading}>

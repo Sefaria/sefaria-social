@@ -3881,7 +3881,7 @@
       "area": "shiur",
       "name": "A finished recording becomes a shiur its recorder finds on their profile and shares by link",
       "description": "Finishing a recording creates one unlisted shiur owned by the recorder, never a second; the profile lists a person's public shiurim, the owner's own page lists all of theirs with a visibility choice (Only me, Anyone with the link, Public on my profile), and the shiur and recording pages offer Share; anyone with the link replays it in step.",
-      "status": "planned",
+      "status": "built",
       "spec": "079",
       "acs": [
         "079/AC-001",
@@ -3900,7 +3900,11 @@
         "recording"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/features/shiur/shiur-page.test.tsx",
+        "app/src/features/replay/RecordingPage.test.tsx",
+        "e2e/recording.spec.ts"
+      ],
       "since": null,
       "changed": []
     }
