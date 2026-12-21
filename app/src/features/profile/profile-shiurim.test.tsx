@@ -14,6 +14,10 @@ import type * as ModuleUnderTest from "./ProfileShiurim";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const modules = import.meta.glob<typeof ModuleUnderTest>("./ProfileShiurim.tsx");
+async function load() {
+  expect(modules["./ProfileShiurim.tsx"], "ProfileShiurim exists").toBeDefined();
+  return modules["./ProfileShiurim.tsx"]!();
+}
 const cleanup: (() => void)[] = [];
 afterEach(() => {
   while (cleanup.length) cleanup.pop()!();
@@ -78,8 +82,7 @@ const choose = async (select: HTMLSelectElement, value: string) => {
 describe("spec 079: shiurim on a profile", () => {
   // @ac 079/AC-006
   it("lists a person's public shiurim as links with date and total length, and no heading when there are none", async () => {
-    expect(modules["./ProfileShiurim.tsx"], "ProfileShiurim exists").toBeDefined();
-    const { ProfileShiurim } = await modules["./ProfileShiurim.tsx"]!();
+    const { ProfileShiurim } = await load();
     const profileShiurim = vi.fn(async () => [publicShiur(A, "Bava Metzia 21", "2026-12-14T10:00:00Z", [60_000, 90_000])]);
     const box = await mount(createElement(ProfileShiurim, { profileId: P, isOwn: false }), { profileShiurim });
     expect(profileShiurim).toHaveBeenCalledWith(P);
@@ -99,7 +102,7 @@ describe("spec 079: shiurim on a profile", () => {
 
   // @ac 079/AC-007
   it("on one's own profile lists every shiur newest first with a labelled visibility choice showing its value", async () => {
-    const { ProfileShiurim } = await modules["./ProfileShiurim.tsx"]!();
+    const { ProfileShiurim } = await load();
     const myShiurim = vi.fn(async () => [
       mineShiur(A, "Old private", "2026-12-01T10:00:00Z", "private"),
       mineShiur(B, "Newest unlisted", "2026-12-14T10:00:00Z", "unlisted"),
@@ -131,7 +134,7 @@ describe("spec 079: shiurim on a profile", () => {
 
   // @ac 079/AC-008
   it("saves a changed choice at once, moves the shiur into Shiurim without a reload, and announces it politely", async () => {
-    const { ProfileShiurim } = await modules["./ProfileShiurim.tsx"]!();
+    const { ProfileShiurim } = await load();
     const updateShiur = vi.fn(async () => undefined);
     const box = await mount(createElement(ProfileShiurim, { profileId: P, isOwn: true }), {
       myShiurim: async () => [mineShiur(A, "Bava Metzia 21", "2026-12-14T10:00:00Z", "unlisted")],
@@ -154,7 +157,7 @@ describe("spec 079: shiurim on a profile", () => {
 
   // @ac 079/AC-008
   it("puts the choice back and says it was not saved when the change fails", async () => {
-    const { ProfileShiurim } = await modules["./ProfileShiurim.tsx"]!();
+    const { ProfileShiurim } = await load();
     const updateShiur = vi.fn(async () => {
       throw new SocialApiError(500, "internal");
     });
@@ -170,7 +173,7 @@ describe("spec 079: shiurim on a profile", () => {
 
   // @ac 079/AC-012
   it("is operable by keyboard: a native select with a visible name, no focus trap, and strings in Hebrew", async () => {
-    const { ProfileShiurim } = await modules["./ProfileShiurim.tsx"]!();
+    const { ProfileShiurim } = await load();
     const box = await mount(
       createElement(ProfileShiurim, { profileId: P, isOwn: true }),
       { myShiurim: async () => [mineShiur(A, "Bava Metzia 21", "2026-12-14T10:00:00Z", "unlisted")] },
