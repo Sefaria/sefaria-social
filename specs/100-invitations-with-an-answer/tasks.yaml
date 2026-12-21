@@ -26,6 +26,7 @@
     - "packages/api-client/openapi.json"
     - "packages/api-client/src/schema.ts"
     - "app/src/features/notifications/sentence.test.ts"
+    - "docs/features/features.json"
   depends_on: []
   parallel: false
   verify: ["npm run test:integration", "npm run test:contract", "npm run typecheck", "npm run lint"]
@@ -62,6 +63,7 @@
     - "app/src/surface/invitations.test.tsx"
     - "e2e/invitations.spec.ts"
     - "e2e/rooms.spec.ts"
+    - "docs/features/features.json"
   depends_on: [T-001]
   parallel: false
   verify: ["npm run typecheck", "npm run lint", "npm run test:arch", "npm test -- invitations sentence"]
@@ -71,6 +73,7 @@
   files:
     - "app/src/features/room/InvitationList.tsx"
     - "app/src/features/room/InvitePanel.tsx"
+    - "app/src/features/room/RoomLobbyPage.tsx"
     - "app/src/features/room/InviteBar.tsx"
     - "app/src/features/room/lobby.module.css"
     - "app/src/features/room/invitation-list.test.tsx"
