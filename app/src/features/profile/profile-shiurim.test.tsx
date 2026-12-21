@@ -187,4 +187,20 @@ describe("spec 079: shiurim on a profile", () => {
     expect(select.closest("label")?.textContent).toContain("Bava Metzia 21");
     expect(box.querySelector("[lang]")?.getAttribute("dir")).toBe("rtl");
   });
+
+  // @ac 079/AC-008
+  it("holds a shiur's choice while its change is being saved, so a late failure cannot overwrite a newer value", async () => {
+    const { ProfileShiurim } = await load();
+    let finish: () => void = () => {};
+    const updateShiur = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const box = await mount(createElement(ProfileShiurim, { profileId: P, isOwn: true }), {
+      myShiurim: async () => [mineShiur(A, "Bava Metzia 21", "2026-12-14T10:00:00Z", "unlisted")],
+      updateShiur,
+    });
+    await choose(box.querySelector("select")!, "private");
+    expect(box.querySelector("select")!.disabled).toBe(true);
+    await act(async () => finish());
+    expect(box.querySelector("select")!.disabled).toBe(false);
+    expect(box.querySelector("select")!.value).toBe("private");
+  });
 });

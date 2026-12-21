@@ -61,6 +61,7 @@ export function ProfileShiurim({ profileId, isOwn }: { profileId: string; isOwn:
   const [others, setOthers] = useState<ProfileShiur[]>([]);
   const [mine, setMine] = useState<MyShiur[]>([]);
   const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
     if (!api) return;
@@ -88,12 +89,19 @@ export function ProfileShiurim({ profileId, isOwn }: { profileId: string; isOwn:
     if (!api) return;
     const previous = shiur.visibility;
     setVisibility(shiur.id, next);
+    setSaving((s) => new Set(s).add(shiur.id));
     try {
       await api.updateShiur(shiur.id, { visibility: next });
       setMessage(t.shiurVisibilitySaved(shiur.title));
     } catch {
       setVisibility(shiur.id, previous);
       setMessage(t.shiurVisibilityNotSaved(shiur.title));
+    } finally {
+      setSaving((s) => {
+        const rest = new Set(s);
+        rest.delete(shiur.id);
+        return rest;
+      });
     }
   };
 
@@ -118,7 +126,11 @@ export function ProfileShiurim({ profileId, isOwn }: { profileId: string; isOwn:
                 <ShiurLink shiur={s} />
                 <label className={styles.choice}>
                   <span>{t.shiurVisibilityLabel(s.title || t.shiurUntitled)}</span>
-                  <select value={s.visibility} onChange={(e) => void change(s, e.currentTarget.value as ShiurVisibility)}>
+                  <select
+                    value={s.visibility}
+                    disabled={saving.has(s.id)}
+                    onChange={(e) => void change(s, e.currentTarget.value as ShiurVisibility)}
+                  >
                     {VISIBILITIES.map((v) => (
                       <option key={v} value={v}>
                         {optionLabel[v]}
