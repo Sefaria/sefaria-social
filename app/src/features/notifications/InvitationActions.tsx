@@ -3,7 +3,11 @@
 // replaces the buttons with "Accepted" or "Declined", moves focus to it and says it in a polite live region; a failed answer
 // keeps the buttons and says so. The buttons are named with the room's title, so a screen reader tells one invitation from
 // another.
-import { useEffect, useRef, useState } from "react";
+//
+// A person told again on a later day has two notifications of one invitation. Its answer, and whether an answer is on its way,
+// are kept once per invitation (InvitationAnswers, around Activity's list): every notification of it shows the same answer,
+// and one answer at a time is sent for it, so two rows cannot send Decline and Join together.
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSocialApi, type InvitedRoom } from "~/features/api/social-api";
 import { useCallController } from "~/features/av/use-call";
 import { useHost, useInterfaceLang } from "~/features/host/host-context";
@@ -15,46 +19,84 @@ import kit from "~/ui/kit.module.css";
 import styles from "./activity.module.css";
 
 export type InvitationStatus = "pending" | "accepted" | "declined";
+type Answer = Exclude<InvitationStatus, "pending">;
+
+interface Answers {
+  /** Answers given on this page, by invitation id. */
+  answers: Readonly<Record<string, Answer>>;
+  /** Invitations whose answer is on its way. */
+  sending: Readonly<Record<string, true>>;
+  /** Start answering; false when an answer to this invitation is already on its way. */
+  begin(id: string): boolean;
+  /** The answer arrived (or, with none, failed). */
+  end(id: string, answer?: Answer): void;
+}
+
+const AnswersContext = createContext<Answers | null>(null);
+
+/** Keeps answers once per invitation for every InvitationActions inside it. */
+export function InvitationAnswers({ children }: { children: ReactNode }) {
+  const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const [sending, setSending] = useState<Record<string, true>>({});
+  const inFlight = useRef(new Set<string>());
+  const value = useMemo<Answers>(
+    () => ({
+      answers,
+      sending,
+      begin(id) {
+        if (inFlight.current.has(id)) return false;
+        inFlight.current.add(id);
+        setSending((s) => ({ ...s, [id]: true }));
+        return true;
+      },
+      end(id, answer) {
+        inFlight.current.delete(id);
+        setSending(({ [id]: _done, ...rest }) => rest);
+        if (answer) setAnswers((a) => ({ ...a, [id]: answer }));
+      },
+    }),
+    [answers, sending],
+  );
+  return <AnswersContext.Provider value={value}>{children}</AnswersContext.Provider>;
+}
 
 export interface InvitationActionsProps {
   invitation: { id: string; status: InvitationStatus };
   room: { id: string; title: string };
-  /**
-   * Told of an answer given here, so that Activity shows it on every notification of the same invitation (a person told again
-   * on a later day has two). The invitation's status in props is then that answer.
-   */
-  onAnswered?: (invitationId: string, status: Exclude<InvitationStatus, "pending">) => void;
 }
 
-export function InvitationActions({ invitation, room, onAnswered }: InvitationActionsProps) {
+export function InvitationActions(props: InvitationActionsProps) {
+  // Outside Activity's list (a single invitation) it keeps its own answers.
+  return useContext(AnswersContext) ? (
+    <Actions {...props} />
+  ) : (
+    <InvitationAnswers>
+      <Actions {...props} />
+    </InvitationAnswers>
+  );
+}
+
+function Actions({ invitation, room }: InvitationActionsProps) {
   const t = useStrings();
   const lang = useInterfaceLang();
   const api = useSocialApi();
   const host = useHost();
   const { controller } = useRoomController();
   const call = useCallController();
-  // The answer given in this row, shown at once; otherwise what Activity knows (the server's, or one given in another row).
-  const [answeredHere, setAnsweredHere] = useState<InvitationStatus | null>(null);
-  const status = answeredHere ?? invitation.status;
+  const shared = useContext(AnswersContext)!;
+  const status: InvitationStatus = shared.answers[invitation.id] ?? invitation.status;
+  const busy = shared.sending[invitation.id] === true;
   const [announcement, setAnnouncement] = useState("");
-  const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const answerRef = useRef<HTMLSpanElement>(null);
-  const justAnswered = useRef(false);
+  const answeredHere = useRef(false);
 
   // The buttons are gone once answered here: focus goes to the answer that replaced them, not to the page.
   useEffect(() => {
-    if (!justAnswered.current || status === "pending") return;
-    justAnswered.current = false;
+    if (!answeredHere.current || status === "pending") return;
+    answeredHere.current = false;
     answerRef.current?.focus();
   }, [status]);
-
-  const answered = (next: Exclude<InvitationStatus, "pending">) => {
-    justAnswered.current = true;
-    setAnsweredHere(next);
-    onAnswered?.(invitation.id, next);
-    setAnnouncement(next === "accepted" ? t.youAcceptedInvitation(room.title) : t.youDeclinedInvitation(room.title));
-  };
 
   const enter = async (joined: InvitedRoom) => {
     if (!controller) {
@@ -75,23 +117,23 @@ export function InvitationActions({ invitation, room, onAnswered }: InvitationAc
   };
 
   const answer = async (accept: boolean) => {
-    if (!api || busy) return;
-    setBusy(true);
+    if (!api || !shared.begin(invitation.id)) return;
     setFailed(false);
+    let given: Answer | undefined;
+    let joined: InvitedRoom | null = null;
     try {
-      if (accept) {
-        const joined = await api.acceptInvitation(invitation.id);
-        answered("accepted");
-        await enter(joined);
-      } else {
-        await api.declineInvitation(invitation.id);
-        answered("declined");
-      }
+      if (accept) joined = await api.acceptInvitation(invitation.id);
+      else await api.declineInvitation(invitation.id);
+      given = accept ? "accepted" : "declined";
     } catch {
       setFailed(true);
-    } finally {
-      setBusy(false);
     }
+    if (given) {
+      answeredHere.current = true;
+      setAnnouncement(given === "accepted" ? t.youAcceptedInvitation(room.title) : t.youDeclinedInvitation(room.title));
+    }
+    shared.end(invitation.id, given);
+    if (joined) await enter(joined);
   };
 
   return (
@@ -109,6 +151,7 @@ export function InvitationActions({ invitation, room, onAnswered }: InvitationAc
             className={`${kit.button} ${kit.primary}`}
             data-action="accept-invitation"
             aria-label={t.joinInvitationTo(room.title)}
+            aria-disabled={busy}
             onClick={() => void answer(true)}
           >
             {t.joinInvitedRoom}
@@ -118,6 +161,7 @@ export function InvitationActions({ invitation, room, onAnswered }: InvitationAc
             className={`${kit.button} ${kit.secondary}`}
             data-action="decline-invitation"
             aria-label={t.declineInvitationTo(room.title)}
+            aria-disabled={busy}
             onClick={() => void answer(false)}
           >
             {t.declineInvitation}

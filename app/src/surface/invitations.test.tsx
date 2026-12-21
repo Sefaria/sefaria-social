@@ -5,7 +5,7 @@
 // reader and a fake social API stands in for the server. The component loads through import.meta.glob so that, on a base
 // without it, the first assertion fails.
 // @feature ROOM-057 Answering an invitation, and the inviter's list
-import { act, createElement, useState, type ReactElement } from "react";
+import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeHost } from "@sefaria-social/host-contract/fake-host";
@@ -28,16 +28,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-type Actions = typeof ActionsModule.InvitationActions;
+type Mod = typeof ActionsModule;
 
 async function mount(
   api: Partial<SocialApi>,
   lang: "english" | "hebrew" = "english",
-  rows: (C: Actions) => ReactElement = (C) => createElement(C, { invitation: INVITATION, room: ROOM }),
+  rows: (m: Mod) => ReactElement = (m) => createElement(m.InvitationActions, { invitation: INVITATION, room: ROOM }),
 ) {
   const mod = await mods["../features/notifications/InvitationActions.tsx"]?.();
   expect(mod, "app/src/features/notifications/InvitationActions.tsx exists").toBeDefined();
-  const { InvitationActions } = mod!;
   const fake = createFakeHost({
     url: "/social/notifications",
     viewer: { id: 4242, name: "Miriam" },
@@ -53,7 +52,7 @@ async function mount(
       createElement(
         HostContext.Provider,
         { value: fake.host },
-        createElement(SocialApiContext.Provider, { value: api as SocialApi }, rows(InvitationActions)),
+        createElement(SocialApiContext.Provider, { value: api as SocialApi }, rows(mod!)),
       ),
     ),
   );
@@ -73,20 +72,11 @@ const accepted = {
   calls: { available: true },
 } as unknown as Awaited<ReturnType<SocialApi["acceptInvitation"]>>;
 
-/** Two notifications of one invitation (told again on a later day), their answers kept by invitation as Activity keeps them. */
-function twoRows(C: Actions): ReactElement {
-  function Rows() {
-    const [answers, setAnswers] = useState<Record<string, "accepted" | "declined">>({});
-    const onAnswered = (id: string, status: "accepted" | "declined") => setAnswers((a) => ({ ...a, [id]: status }));
-    const invitation = { id: INVITATION.id, status: answers[INVITATION.id] ?? INVITATION.status };
-    return createElement(
-      "ul",
-      null,
-      createElement("li", { "data-row": "1" }, createElement(C, { invitation, room: ROOM, onAnswered })),
-      createElement("li", { "data-row": "2" }, createElement(C, { invitation, room: ROOM, onAnswered })),
-    );
-  }
-  return createElement(Rows);
+/** Two notifications of one invitation (told again on a later day) in one list, as Activity shows them. */
+function twoRows(m: Mod): ReactElement {
+  const row = (n: string) =>
+    createElement("li", { "data-row": n }, createElement(m.InvitationActions, { invitation: INVITATION, room: ROOM }));
+  return createElement(m.InvitationAnswers, null, createElement("ul", null, row("1"), row("2")));
 }
 
 describe("spec 100: answering an invitation in Activity", () => {
@@ -102,6 +92,52 @@ describe("spec 100: answering an invitation in Activity", () => {
     expect(box.querySelectorAll("button")).toHaveLength(0);
     expect([...box.querySelectorAll("[data-invitation-answer]")].map((e) => e.textContent)).toEqual(["Declined", "Declined"]);
     expect(document.activeElement, "focus stays in the row pressed").toBe(q("[data-row='1'] [data-invitation-answer]"));
+  });
+
+  // @ac 100/AC-002
+  it("sends one answer at a time for an invitation, whichever of its notifications is pressed", async () => {
+    let release = () => {};
+    const declineInvitation = vi.fn(() => new Promise<void>((r) => (release = r)));
+    const acceptInvitation = vi.fn(async () => accepted);
+    const { box, q, settle, enlarge } = await mount({ declineInvitation, acceptInvitation }, "english", twoRows);
+    await act(async () => q<HTMLButtonElement>("[data-row='1'] button[data-action=decline-invitation]")!.click());
+    expect(q("[data-row='2'] button[data-action=accept-invitation]")?.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => q<HTMLButtonElement>("[data-row='2'] button[data-action=accept-invitation]")!.click());
+    expect(acceptInvitation).not.toHaveBeenCalled();
+    await act(async () => release());
+    await settle();
+    expect(enlarge).not.toHaveBeenCalled();
+    expect([...box.querySelectorAll("[data-invitation-answer]")].map((e) => e.textContent)).toEqual(["Declined", "Declined"]);
+  });
+
+  it("parses each notification's invitation, and shows one that does not parse as an invitation without an answer", async () => {
+    const fake = createFakeHost({ viewer: { id: 4242, name: "Miriam" } });
+    const notification = (id: string, invitation: unknown) => ({
+      id,
+      kind: "room_invite",
+      actor: null,
+      post: null,
+      room: ROOM,
+      invitation,
+      createdAt: "2026-12-01T00:00:00Z",
+      read: false,
+    });
+    const body = {
+      unread: 0,
+      notifications: [
+        notification("a", { id: INVITATION.id, status: "pending" }),
+        notification("b", { id: "not-a-uuid", status: "pending" }),
+        notification("c", { id: INVITATION.id, status: "maybe" }),
+        notification("d", null),
+      ],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })),
+    );
+    cleanup.push(() => vi.unstubAllGlobals());
+    const list = await createSocialApi(fake.host).notifications();
+    expect(list.notifications.map((n) => n.invitation)).toEqual([{ id: INVITATION.id, status: "pending" }, null, null, null]);
   });
 
   it("refuses an accept answer that is not a room, before it can take the person anywhere", async () => {

@@ -103,6 +103,12 @@ const invitedRoomSchema = z.object({
 });
 export type InvitedRoom = z.infer<typeof invitedRoomSchema>;
 
+/**
+ * A room_invite's invitation (spec 100), parsed before Activity answers it by id; one that does not parse is shown as an
+ * invitation from before spec 100 (a Join to the lobby), not as an answer.
+ */
+const notificationInvitationSchema = z.object({ id: z.uuid(), status: z.enum(["pending", "accepted", "declined"]) });
+
 /** One posted session's live state (spec 056). */
 export type LiveStatus = paths["/api/v1/live"]["get"]["responses"][200]["content"]["application/json"][number];
 
@@ -183,7 +189,14 @@ export function createSocialApi(host: SurfaceHost): SocialApi {
       );
     },
     async notifications() {
-      return unwrap(await c.GET("/api/v1/notifications"));
+      const list = unwrap(await c.GET("/api/v1/notifications"));
+      return {
+        ...list,
+        notifications: list.notifications.map((n) => {
+          const invitation = notificationInvitationSchema.safeParse(n.invitation);
+          return { ...n, invitation: invitation.success ? invitation.data : null };
+        }),
+      };
     },
     async readNotifications() {
       ok(await c.POST("/api/v1/notifications/read"));
