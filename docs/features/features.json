@@ -2639,7 +2639,7 @@
       "area": "room",
       "name": "Answering an invitation, and the inviter's list",
       "description": "In Activity a pending invitation has Join (accepts and enters the room) and Decline; joining any other way accepts it. Under Invite people the owner sees everyone invited, another member the ones they sent, each Waiting, Accepted or Declined; one made from an email is listed only once accepted.",
-      "status": "planned",
+      "status": "built",
       "spec": "100",
       "acs": [
         "100/AC-001",
@@ -2658,10 +2658,11 @@
       "tests": [
         "app/src/api.email-invites.int.test.ts",
         "app/src/api.invitations.int.test.ts",
+        "app/src/features/room/invitation-list.test.tsx",
         "app/src/surface/invitations.test.tsx",
         "e2e/invitations.spec.ts"
       ],
-      "since": null,
+      "since": "2026-12-22",
       "changed": []
     },
     {
