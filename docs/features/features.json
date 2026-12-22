@@ -3036,7 +3036,12 @@
         "app/src/surface/call.test.tsx"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "105",
+          "date": "2026-12-22"
+        }
+      ]
     },
     {
       "id": "SESS-059",
@@ -3665,7 +3670,9 @@
         "call"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/surface/call-tile-order.test.tsx"
+      ],
       "since": null,
       "changed": []
     },
