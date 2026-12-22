@@ -349,6 +349,29 @@
   font-weight: 600;
 }
 
+.initials {
+  position: relative;
+  overflow: hidden;
+}
+
+.initialsPhoto {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+/* The pill's avatar is a 28px grid (window.module.css): the photo takes the same cell as the initials and covers them. */
+.pillPhoto {
+  grid-area: 1 / 1;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
 .name {
   position: absolute;
   inset-block-end: 6px;
