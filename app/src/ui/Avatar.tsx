@@ -3,7 +3,14 @@
 // out the Labs signals (teal is live, violet is a model). Institutions are rounded squares, people are circles. Decorative: the
 // name next to it is the accessible label.
 import { useState, type CSSProperties } from "react";
+import { z } from "zod";
 import styles from "./kit.module.css";
+
+/** The server serves only https photos; the avatar checks that again before it hands the address to an <img>. */
+const photoUrl = z
+  .string()
+  .url()
+  .refine((u) => u.startsWith("https://"));
 
 /** The Labs cursor colours: each at 3:1 or more on white, none of them a signal colour. */
 export const CURSOR_TONES = {
@@ -45,7 +52,7 @@ export function Avatar({
   picture?: string | null;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
-  const showPhoto = typeof picture === "string" && picture !== "" && failed !== picture;
+  const showPhoto = typeof picture === "string" && photoUrl.safeParse(picture).success && failed !== picture;
   return (
     <span
       aria-hidden="true"

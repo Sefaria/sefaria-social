@@ -76,4 +76,21 @@ describe("the avatar's photo (spec 106)", () => {
     expect(img.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(img.hasAttribute("crossorigin")).toBe(false);
   });
+
+  // @ac 106/AC-004
+  it("draws only an https address: an http, relative, script or junk value leaves the initials alone", async () => {
+    expect((await draw({ picture: PHOTO })).querySelector("img"), "an https photo is drawn").not.toBeNull();
+    for (const picture of [
+      "http://example.org/photo.png",
+      "/unexpected-path",
+      "javascript:alert(1)",
+      "data:image/png;base64,AAAA",
+      "not a url",
+      "",
+    ]) {
+      const box = await draw({ picture });
+      expect(box.querySelector("img"), picture).toBeNull();
+      expect(box.textContent).toBe("NS");
+    }
+  });
 });
