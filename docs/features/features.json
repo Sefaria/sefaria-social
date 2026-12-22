@@ -2246,6 +2246,45 @@
       ]
     },
     {
+      "id": "OPS-105",
+      "area": "ops",
+      "name": "A build's report leaves out what came from the landing branch",
+      "description": "`factory report` and `landable` do not count as a difference a file no task names whose content on the build branch is what the landing branch has at the newest of its commits the build branch contains; the report says how many it left out and from which commit. `/build-spec` merges the landing branch into the build branch when the build's pull request conflicts, resolving only files a task names.",
+      "status": "planned",
+      "spec": "093",
+      "acs": [
+        "093/AC-001",
+        "093/AC-002",
+        "093/AC-003",
+        "093/AC-004"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-106",
+      "area": "ops",
+      "name": "An owner's merge of a task after a review-limit stop accepts its findings",
+      "description": "When a `review-limit` stop was recorded for a task and a code owner then merged the task's pull request, the report lists the task's findings as accepted by that owner and `landable` does not refuse the build for them; anything less, or a fact that cannot be read, leaves them open.",
+      "status": "planned",
+      "spec": "093",
+      "acs": [
+        "093/AC-005",
+        "093/AC-006",
+        "093/AC-007",
+        "093/AC-008",
+        "093/AC-009"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "ROOM-001",
       "area": "room",
       "name": "Room lobby page at /social/r/$roomId",
@@ -3638,7 +3677,10 @@
         "call"
       ],
       "depends_on": {},
-      "tests": ["app/src/surface/screen-stage.test.tsx", "e2e/screen-share.spec.ts"],
+      "tests": [
+        "app/src/surface/screen-stage.test.tsx",
+        "e2e/screen-share.spec.ts"
+      ],
       "since": null,
       "changed": []
     },

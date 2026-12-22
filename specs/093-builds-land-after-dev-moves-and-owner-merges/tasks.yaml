@@ -1,0 +1,68 @@
+- id: T-001
+  title: factory report leaves out files that came from the landing branch and says how many
+  acs: [AC-001, AC-002, AC-003]
+  files:
+    - "factory/build.mjs"
+    - "factory/present.mjs"
+    - "factory/README.md"
+    - "factory/test/acceptance-093.test.mjs"
+    - "factory/test/build.test.mjs"
+    - "factory/test/present.test.mjs"
+    - "factory/test/helpers.mjs"
+    - "docs/features/features.json"
+  depends_on: []
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-002
+  title: The build skill says what to do when the build's pull request conflicts, and doctor checks it
+  acs: [AC-004]
+  files:
+    - ".claude/skills/build-spec/SKILL.md"
+    - "factory/doctor.mjs"
+    - "factory/README.md"
+    - "docs/runbooks/working-in-the-factory.md"
+    - "factory/test/acceptance-093.test.mjs"
+    - "factory/test/doctor.test.mjs"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-001]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+  completes: [OPS-105]
+- id: T-003
+  title: An owner's merge of a task after a review-limit stop accepts its findings in report and landable
+  acs: [AC-005, AC-006, AC-007]
+  files:
+    - "factory/build.mjs"
+    - "factory/lib/gh.mjs"
+    - "factory/cli.mjs"
+    - "factory/present.mjs"
+    - "factory/doctor.mjs"
+    - ".claude/skills/build-spec/SKILL.md"
+    - "factory/README.md"
+    - "factory/test/acceptance-093.test.mjs"
+    - "factory/test/build.test.mjs"
+    - "factory/test/doctor.test.mjs"
+    - "factory/test/helpers.mjs"
+    - "docs/features/features.json"
+  depends_on: [T-002]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-004
+  title: The result page shows accepted findings apart, and the stop message says what the owner's merge means
+  acs: [AC-008, AC-009]
+  files:
+    - "factory/present.mjs"
+    - ".claude/skills/build-spec/SKILL.md"
+    - "factory/doctor.mjs"
+    - "factory/README.md"
+    - "docs/runbooks/working-in-the-factory.md"
+    - "factory/test/acceptance-093.test.mjs"
+    - "factory/test/present.test.mjs"
+    - "factory/test/doctor.test.mjs"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-003]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+  completes: [OPS-106]
