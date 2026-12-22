@@ -37,8 +37,8 @@ it.
 - AC-007 WHEN the dialog closes THE SYSTEM SHALL show the call window as it was before enlarging (place, size and pill state),
   unchanged by anything done to the panel
 - AC-008 WHILE the dialog is open THE SYSTEM SHALL keep the panel and its controls inside the dialog's focus order, each
-  control named in the interface language (English and Hebrew), at least 24 px, with a visible focus ring, and the panel on
-  the inline-start side by default in no interface: it follows the inline-end rule of spec 035 AC-002
+  control named in the interface language (English and Hebrew), at least 24 px, with a visible focus ring; the panel's
+  default corner SHALL follow the inline-end rule of spec 035 AC-002 (right in English, left in Hebrew)
 
 ## Out of scope
 
