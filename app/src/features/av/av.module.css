@@ -364,6 +364,10 @@
 }
 
 /* The pill's avatar is a 28px grid (window.module.css): the photo takes the same cell as the initials and covers them. */
+.pillInitials {
+  grid-area: 1 / 1;
+}
+
 .pillPhoto {
   grid-area: 1 / 1;
   inline-size: 100%;

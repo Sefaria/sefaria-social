@@ -49,7 +49,7 @@ export function Pill({
           aria-label={`${p.name || t.someone}${p.speaking ? `, ${t.speaking}` : ""}`}
           role="img"
         >
-          {initials(p.name || t.someone)}
+          <span className={avStyles.pillInitials}>{initials(p.name || t.someone)}</span>
           {!p.camera && <ParticipantPhoto picture={p.picture} className={avStyles.pillPhoto} />}
         </span>
       ))}
