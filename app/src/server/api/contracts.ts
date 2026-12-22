@@ -205,6 +205,8 @@ export const Notification = z.object({
   post: z.object({ id: z.uuid(), snippet: z.string() }).nullable(),
   /** Spec 058: the room a room_invite is to. */
   room: z.object({ id: z.uuid(), title: z.string() }).nullable(),
+  /** Spec 100: a room_invite's invitation and its answer; null for other kinds and for invitations from before spec 100. */
+  invitation: z.object({ id: z.uuid(), status: z.enum(["pending", "accepted", "declined"]) }).nullable(),
   createdAt: Iso,
   read: z.boolean(),
 });
@@ -1117,6 +1119,56 @@ export const inviteToRoom = defineEndpoint({
   responses: { 200: { description: "What happened to each entry, in order.", schema: RoomInviteResults } },
 });
 
+// ── Invitations with an answer (spec 100) ──────────────────────────────────────────────────────────────────────────────────
+const InvitationParams = z.object({ invitationId: z.uuid() });
+
+export const acceptInvitation = defineEndpoint({
+  operationId: "acceptInvitation",
+  method: "POST",
+  path: "/api/v1/invitations/{invitationId}/accept",
+  summary:
+    "Accept an invitation to a room: join it and answer the room as joining does. The invitee only (anyone else: 404). Idempotent; a declined invitation can be accepted.",
+  tags: ["rooms"],
+  params: InvitationParams,
+  errors: [404],
+  responses: { 200: { description: "The room, with the caller's role.", schema: Room } },
+});
+
+export const declineInvitation = defineEndpoint({
+  operationId: "declineInvitation",
+  method: "POST",
+  path: "/api/v1/invitations/{invitationId}/decline",
+  summary:
+    "Decline an invitation to a room. The invitee only (anyone else: 404). Idempotent; an accepted invitation cannot be declined (409).",
+  tags: ["rooms"],
+  params: InvitationParams,
+  errors: [404, 409],
+  responses: { 204: { description: "Declined." } },
+});
+
+export const RoomInvitation = z.object({
+  id: z.uuid(),
+  /** The invitee's person profile; null for a person who has not yet opened Social (an address that joined by its link). */
+  invitee: z.object({ id: z.uuid(), handle: z.string(), name: z.string() }).nullable(),
+  status: z.enum(["pending", "accepted", "declined"]),
+  sentAt: z.iso.datetime({ offset: true }),
+  answeredAt: z.iso.datetime({ offset: true }).nullable(),
+});
+
+export const RoomInvitationList = z.object({ invitations: z.array(RoomInvitation) });
+
+export const listRoomInvitations = defineEndpoint({
+  operationId: "listRoomInvitations",
+  method: "GET",
+  path: "/api/v1/rooms/{roomId}/invitations",
+  summary:
+    "The room's invitations, newest first, at most 200 (members only): the owner sees every one, any other member those they sent. An invitation made from an email address is left out until accepted.",
+  tags: ["rooms"],
+  params: RoomParams,
+  errors: [404],
+  responses: { 200: { description: "The invitations the caller may see.", schema: RoomInvitationList } },
+});
+
 export const Person = z.object({
   id: z.uuid(),
   handle: z.string(),
@@ -1611,6 +1663,9 @@ export const ENDPOINTS = [
   getProfile,
   getProfileByHandle,
   inviteToRoom,
+  acceptInvitation,
+  declineInvitation,
+  listRoomInvitations,
   searchPeople,
   followProfile,
   unfollowProfile,

@@ -286,6 +286,32 @@
       "changed": []
     },
     {
+      "id": "API-055",
+      "area": "api",
+      "name": "Invitation answers and a room's invitations",
+      "description": "POST /invitations/{id}/accept and /decline (the invitee only, otherwise 404; idempotent; an accepted one cannot be declined); GET /rooms/{roomId}/invitations (members; the owner all, others their own); invitations go with the room and with a deleted user.",
+      "status": "built",
+      "spec": "100",
+      "acs": [
+        "100/AC-006",
+        "100/AC-007",
+        "100/AC-008"
+      ],
+      "surfaces": [
+        "room-lobby",
+        "notifications",
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/api.email-invites.int.test.ts",
+        "app/src/api.invitations.int.test.ts",
+        "app/src/api.user-deleted.int.test.ts"
+      ],
+      "since": "2026-12-21",
+      "changed": []
+    },
+    {
       "id": "FEED-015",
       "area": "feed",
       "name": "Feed API: live, scheduled and recent for the viewer",
@@ -2608,6 +2634,37 @@
         "app/src/features/room/invite-bar.test.tsx"
       ],
       "since": null,
+      "changed": []
+    },
+    {
+      "id": "ROOM-057",
+      "area": "room",
+      "name": "Answering an invitation, and the inviter's list",
+      "description": "In Activity a pending invitation has Join (accepts and enters the room) and Decline; joining any other way accepts it. Under Invite people the owner sees everyone invited, another member the ones they sent, each Waiting, Accepted or Declined; one made from an email is listed only once accepted.",
+      "status": "built",
+      "spec": "100",
+      "acs": [
+        "100/AC-001",
+        "100/AC-002",
+        "100/AC-003",
+        "100/AC-004",
+        "100/AC-005",
+        "100/AC-009"
+      ],
+      "surfaces": [
+        "room-lobby",
+        "notifications",
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/api.email-invites.int.test.ts",
+        "app/src/api.invitations.int.test.ts",
+        "app/src/features/room/invitation-list.test.tsx",
+        "app/src/surface/invitations.test.tsx",
+        "e2e/invitations.spec.ts"
+      ],
+      "since": "2026-12-22",
       "changed": []
     },
     {

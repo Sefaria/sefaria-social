@@ -490,6 +490,38 @@ export const roomInvites = pgTable(
   ],
 );
 
+/**
+ * Spec 100: the invitation a person answers, one per room and invitee, kept as long as the room. `room_invites` above stays the
+ * two-day ledger the limits count on. `via` is how the current inviter named the person (an @handle, or an email address that
+ * belongs to their account); the inviter's list leaves out an email-made invitation until it is accepted (AC-005).
+ */
+export const roomInvitations = pgTable(
+  "room_invitations",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    inviteeUserId: userId("invitee_user_id").notNull(),
+    inviterUserId: userId("inviter_user_id").notNull(),
+    /** pending | accepted | declined */
+    status: text("status").notNull().default("pending"),
+    /** handle | email */
+    via: text("via").notNull(),
+    createdAt: createdAt(),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("room_invitations_room_invitee_idx").on(t.roomId, t.inviteeUserId),
+    index("room_invitations_invitee_idx").on(t.inviteeUserId),
+    index("room_invitations_inviter_idx").on(t.inviterUserId),
+    check("room_invitations_status_check", sql`${t.status} in ('pending', 'accepted', 'declined')`),
+    check("room_invitations_via_check", sql`${t.via} in ('handle', 'email')`),
+  ],
+);
+
 // ── Claude assets (specs 060–063) ─────────────────────────────────────────────────────────────────────────────────────────
 /**
  * A Claude asset (spec 060): an interactive HTML file made in Claude, kept as immutable versions (files in the object store

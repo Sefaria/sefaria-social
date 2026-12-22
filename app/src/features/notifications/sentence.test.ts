@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { stringsFor } from "~/features/shell/strings";
 import { sentence } from "./ActivityPage";
 
-const base = { id: "x", post: null, room: null, createdAt: "2026-11-24T00:00:00Z", read: false };
+const base = { id: "x", post: null, room: null, invitation: null, createdAt: "2026-11-24T00:00:00Z", read: false };
 const actor = { id: "a", name: "Dina" };
 
 describe("activity sentences", () => {

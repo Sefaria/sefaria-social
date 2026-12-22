@@ -40,6 +40,8 @@ export type ErrorCode =
   | "profile.handle_invalid"
   | "profile.handle_taken"
   | "invite.rate_limited"
+  | "invitation.not_found"
+  | "invitation.already_accepted"
   | "follow.self"
   | "asset.not_found"
   | "asset.daily_limit"
@@ -90,6 +92,8 @@ const MESSAGES: Record<ErrorCode, string> = {
   "profile.handle_invalid": "A handle is 3 to 30 letters a–z, digits or _, starting with a letter.",
   "profile.handle_taken": "That handle is taken.",
   "invite.rate_limited": "Too many invitations in the last hour. Try again later.",
+  "invitation.not_found": "Invitation not found.",
+  "invitation.already_accepted": "This invitation was accepted; leave the room instead.",
   "follow.self": "You cannot follow yourself.",
   "asset.not_found": "Asset not found.",
   "asset.daily_limit": "You have saved the most assets allowed in 24 hours. Try again tomorrow.",

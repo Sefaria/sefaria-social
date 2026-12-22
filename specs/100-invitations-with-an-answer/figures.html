@@ -1,0 +1,56 @@
+<figure>
+  <svg
+    viewBox="0 0 900 300"
+    width="100%"
+    role="img"
+    aria-label="An invitation starts as pending when a member invites a person. Join in Activity, or joining the room any other way, makes it accepted. Decline makes it declined. A declined invitation becomes pending again when the person is invited again, and accepted when they join. An accepted invitation cannot be declined."
+  >
+    <title>The life of one invitation</title>
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0L10 5L0 10z" fill="currentColor" />
+      </marker>
+    </defs>
+
+    <g fill="none" stroke="currentColor" stroke-width="1.5">
+      <rect x="20" y="118" width="150" height="56" rx="4" stroke-dasharray="5 4" />
+      <rect x="290" y="118" width="150" height="56" rx="4" />
+      <rect x="630" y="40" width="170" height="56" rx="4" />
+      <rect x="630" y="204" width="170" height="56" rx="4" />
+    </g>
+
+    <g fill="currentColor" font-size="14" font-family="system-ui, sans-serif" text-anchor="middle">
+      <text x="95" y="142">a member invites</text>
+      <text x="95" y="160" font-size="12" opacity="0.7">by @handle or email</text>
+      <text x="365" y="142">pending</text>
+      <text x="365" y="160" font-size="12" opacity="0.7">inviter sees Waiting</text>
+      <text x="715" y="64">accepted</text>
+      <text x="715" y="82" font-size="12" opacity="0.7">the person is a member</text>
+      <text x="715" y="228">declined</text>
+      <text x="715" y="246" font-size="12" opacity="0.7">not a member</text>
+    </g>
+
+    <g fill="none" stroke="currentColor" stroke-width="1.5">
+      <path d="M170 146H288" marker-end="url(#arrow)" />
+      <path d="M440 132L628 72" marker-end="url(#arrow)" />
+      <path d="M440 160L628 222" marker-end="url(#arrow)" />
+      <path d="M700 204V98" marker-end="url(#arrow)" />
+      <path d="M630 246H365V176" stroke-dasharray="5 4" marker-end="url(#arrow)" />
+      <path d="M740 96V202" stroke-dasharray="2 5" opacity="0.6" />
+    </g>
+
+    <g fill="currentColor" font-size="12" font-family="system-ui, sans-serif" opacity="0.8">
+      <text x="450" y="84" text-anchor="middle">Join in Activity,</text>
+      <text x="450" y="100" text-anchor="middle">the link, or the lobby's Join</text>
+      <text x="548" y="180" text-anchor="start">Decline</text>
+      <text x="497" y="264" text-anchor="middle">invited again: pending, with the new inviter</text>
+      <text x="688" y="156" text-anchor="end">joins later</text>
+      <text x="752" y="156" text-anchor="start">decline: refused (409)</text>
+    </g>
+  </svg>
+  <figcaption>
+    One invitation is kept for each person and room, for as long as the room exists. Only the invitee moves it: accepting is
+    joining, and joining any way accepts. A decline can be undone by joining or by a new invitation; an accepted invitation cannot
+    be declined. An invitation made from an email address is shown to the inviter only once it is accepted.
+  </figcaption>
+</figure>
