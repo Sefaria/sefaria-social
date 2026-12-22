@@ -5,7 +5,7 @@
   "approved": false,
   "spec_sha": "sha256:ba2d011f2cf0137622f9da18222ad457fa299f6873f5b80ebb0fc8586f02db6c",
   "feature_sha": "sha256:f4cb85c22390d72c82876de6ea842083056e7567c8d893a6e7129699f8add515",
-  "tasks_sha": "sha256:aac75fe980774b1e8cb3e703453890269ab94de42131e714c65b58d042a472f2",
+  "tasks_sha": "sha256:069fa581e6c52b1279ccda86584cf7a8c1fd58d4bb5016cbaa71eeace2f77a16",
   "risk": "normal",
   "features": [
     "IDENT-108"
