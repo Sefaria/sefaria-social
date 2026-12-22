@@ -49,6 +49,12 @@ Feature: One "send it" after a grilling on the architecture document, and one re
     When a pull request changes that spec with a recorded change
     Then the gate asks for a new approval
 
+  @AC-014
+  Scenario: The spec's pull request was merged into dev first
+    Given a spec approved on a pull request that is now merged into the landing branch
+    When the next command asks GitHub for the approval
+    Then it finds it and hands out the first task
+
   @AC-006
   Scenario: The build goes on past a task set aside
     Given a plan where one task was set aside and another does not wait on it

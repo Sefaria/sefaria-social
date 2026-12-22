@@ -3,9 +3,9 @@
   "spec": "094",
   "title": "One \"send it\" after a grilling on the architecture document, and one review at the end",
   "approved": false,
-  "spec_sha": "sha256:19c7c2318b93ab25f9b960f234d15ffabfcf34c8d9a31aa37bdbf42f397cee1b",
-  "feature_sha": "sha256:8f0fe6aed874664891fd6f1e2920c9bd56977fa22477def8e89664b7f5c2b601",
-  "tasks_sha": "sha256:52d9a17c4a679d77a9c590596c3ddf147cfc8b2dd0a51247d34af2cf7e4395ea",
+  "spec_sha": "sha256:3160f250d56d52fc1a29290ba32f1a030cc5dd748a8214c4764ce01289a919bf",
+  "feature_sha": "sha256:a8e2f565e7c06fb9557b3714b45a0c81ceca7db0f1db6a7c9dfaffbb09933150",
+  "tasks_sha": "sha256:f20cbfb3910ff0c0d7726f89b06a6aac51e0036be2b8a09ab045303186c05c5d",
   "risk": "high",
   "features": [
     "OPS-107",
@@ -22,7 +22,8 @@
         "AC-002",
         "AC-003",
         "AC-004",
-        "AC-005"
+        "AC-005",
+        "AC-014"
       ],
       "files": [
         "factory/since-approval.mjs",
@@ -195,6 +196,15 @@
       "text": "WHEN a pull request changes a spec whose every approved task is already in its base THE SYSTEM SHALL ask for a new approval: a finished spec's approval does not cover new work",
       "scenarios": [
         "New work on a finished spec"
+      ],
+      "passes": false,
+      "evidence": null
+    },
+    {
+      "ac": "AC-014",
+      "text": "WHEN the pull request an owner approved a spec on was merged into the landing branch THE SYSTEM SHALL still find the approval there",
+      "scenarios": [
+        "The spec's pull request was merged into dev first"
       ],
       "passes": false,
       "evidence": null

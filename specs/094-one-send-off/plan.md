@@ -7,7 +7,7 @@ everything that changed on record?" instead of "is this the same text?". That on
 follows: a build that may correct its own spec has no reason to stop, and a build that does not stop has to say, at the end and
 in one place, everything it did differently.
 
-### One approval lasts for the whole build (`factory/since-approval.mjs`, AC-001 to AC-005)
+### One approval lasts for the whole build (`factory/since-approval.mjs`, AC-001 to AC-005, AC-014)
 
 - `approvalFromEvidence` keeps deciding on the exact text. When that fails it also answers the newest valid approval of another
   text. `approvalOf` takes it from there: it walks the commits since the approved one and accepts only recorded changes.
@@ -15,7 +15,9 @@ in one place, everything it did differently.
   it holds the spec's hash, so a change that carried it could never be reverted alone.
 - The bounds are checked by code, not asked of the agent: an approved criterion that is gone, another `risk`, a protected path
   the approved plan does not name, or a spec already built on the base each end the approval's reach.
-- CI looks for the approval on the pull requests of the first commit of the spec as well as of the latest ones.
+- The approval is looked for on the pull requests from the spec's own branches (`s/<folder>`, `b/<folder>`), open or merged, and
+  on those of the spec's first and latest commits. By commit alone GitHub answers only open ones until `dev` reaches main:
+  the approvals of 100, 101, 103, 104 and 105 were not found that way on 2026-12-22, and are with this change.
 
 ### A build goes on (`factory/build.mjs`, `review.mjs`, the skills, AC-006 to AC-009)
 
@@ -66,6 +68,7 @@ merge base and fail there on an assertion. Cases below the commands are in `sinc
 | AC-011    | Two specs in one comment give two records; one missing gives none. Today the phrase is refused.                                   |
 | AC-012    | `report` answers exactly the four new differences, and the result page shows them.                                                |
 | AC-013    | `promotion` prints them for the spec, and the test of main that lost a line.                                                      |
+| AC-014    | `next` with a `gh` that answers as GitHub does after the merge hands out T-001. Today it is refused as not approved.              |
 
 ## Risks
 

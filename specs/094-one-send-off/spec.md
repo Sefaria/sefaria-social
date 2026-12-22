@@ -17,6 +17,10 @@ on it, approve once, and review at the end. Today the factory asks again and aga
 not even meaningful"). A build also stops and waits for a person when a review blocks three times, when CI is red after two
 fixes, when a task needs a file outside its list, and when the spec turns out wrong.
 
+An approval also gets lost by itself: GitHub names a commit's merged pull request only when the commit is on the default
+branch, so once a spec's pull request is merged into `dev` the factory no longer finds the approval on it and asks again, for
+the build and for the promotion of `dev` to main.
+
 The owner decided on 2026-12-22: questions come first, from Claude, on the owner's document; one approval at the end of them;
 Claude acts on failing tests and on review findings itself; when the spec is wrong Claude changes it, goes on, and says what
 it changed ("I would rather that Claude executes and I revert than Claude stopping and waiting on me"); one review at the end.
@@ -39,6 +43,9 @@ One approval lasts for the whole build (OPS-107):
   the gate and ask for the owner's approval, though a task's file list was widened to cover it
 - AC-005 WHEN a pull request changes a spec whose every approved task is already in its base THE SYSTEM SHALL ask for a new
   approval: a finished spec's approval does not cover new work
+
+- AC-014 WHEN the pull request an owner approved a spec on was merged into the landing branch THE SYSTEM SHALL still find the
+  approval there
 
 A build goes on instead of stopping (OPS-108):
 
