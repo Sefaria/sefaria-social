@@ -3638,7 +3638,34 @@
         "call"
       ],
       "depends_on": {},
-      "tests": ["app/src/surface/screen-stage.test.tsx", "e2e/screen-share.spec.ts"],
+      "tests": [
+        "app/src/surface/screen-stage.test.tsx",
+        "e2e/screen-share.spec.ts"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-085",
+      "area": "sess",
+      "name": "Faces in the call window stay in place when someone starts speaking",
+      "description": "",
+      "status": "planned",
+      "spec": "105",
+      "acs": [
+        "105/AC-001",
+        "105/AC-002",
+        "105/AC-003",
+        "105/AC-004",
+        "105/AC-005",
+        "105/AC-006",
+        "105/AC-007"
+      ],
+      "surfaces": [
+        "call"
+      ],
+      "depends_on": {},
+      "tests": [],
       "since": null,
       "changed": []
     },
