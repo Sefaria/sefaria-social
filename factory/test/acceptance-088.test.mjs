@@ -419,19 +419,21 @@ describe("spec 088: a Codex review before the pull request", () => {
     expect(forbidden.code).toBe(1);
   });
 
-  // @ac 088/AC-007
-  it("AC-007 after three blocking reviews of the active task, a fourth does not call Codex and says the limit is reached", () => {
+  // The limit was three until spec 094 raised it.
+  // @ac 088/AC-007 094/AC-008
+  // @feature OPS-108 A build goes on past a task it cannot finish, and fixes the rest itself
+  it("AC-007 after six blocking reviews of the active task, a seventh does not call Codex and says the limit is reached", () => {
     const { root } = repo();
     write(root, { ".factory/active.json": { spec: "900", task: "T-001" } });
     const blockingOutput = (n) =>
       [finding("HIGH", `app/src/new.ts:${n}`, `Blocking finding number ${n}.`), "", COUNTS({ high: 1 })].join("\n");
-    const codes = [1, 2, 3].map((n) => run(root, { output: blockingOutput(n) }).code);
-    expect(codes).toEqual([1, 1, 1]);
+    const codes = [1, 2, 3, 4, 5, 6].map((n) => run(root, { output: blockingOutput(n) }).code);
+    expect(codes).toEqual([1, 1, 1, 1, 1, 1]);
     const r = run(root, { output: COUNTS() });
-    expect(reviewCalls(root)).toHaveLength(3);
+    expect(reviewCalls(root)).toHaveLength(6);
     expect(r.out).toContain("review: LIMIT REACHED");
-    expect(r.out).toContain("limit of three");
-    expect(r.out).toContain("Blocking finding number 3.");
+    expect(r.out).toContain("limit of 6");
+    expect(r.out).toContain("Blocking finding number 6.");
     expect(r.out).not.toContain("review: PASSED");
     expect(r.code).toBe(1);
   });

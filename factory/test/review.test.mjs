@@ -165,7 +165,8 @@ describe("review", () => {
     const b = { result: "blocking" };
     const p = { result: "passed" };
     const n = { result: "not-run" };
-    expect(blockingStreak([b, b, b])).toBe(LIMIT);
+    expect(LIMIT).toBe(6);
+    expect(blockingStreak([b, b, b, b, b, b])).toBe(LIMIT);
     expect(blockingStreak([b, b, n, b, n])).toBe(3);
     expect(blockingStreak([b, b, p, b])).toBe(1);
     expect(blockingStreak([b, b, b, p])).toBe(0);

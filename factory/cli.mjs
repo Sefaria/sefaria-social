@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The factory CLI: `npm run factory -- <command>`. Commands: compile, approve, approval, gate, doctor, prove-red, atlas, atlas:build, present, next, stop,
-// landable, report, promotion,
+// aside, landable, report, promotion,
 // and the agent-lane commands (F2): preflight, metrics, surfaces, qa-recount, collection, flake, quarantine, retro,
 // quality-score, holdout, review.
 // Each prints what failed, why, and the command that fixes it; exit code 0 = pass, 1 = fail, 2 = usage error.
@@ -23,13 +23,17 @@ const USAGE = `usage: npm run factory -- <command> [args]   (global: --root <dir
        [--result --report <file>]   the result band instead, from the build report (factory report NNN --json)
   next NNN [--evidence <file>] [--branch <ref>] [--json]   the task(s) to build next on the build branch, done, the stop
                                that blocks the build, or a refusal without an approval that covers the plan
-  stop NNN --reason <id> --task T-xxx --detail <text>   record why the build stopped (specs/NNN-slug/stop.json); reasons:
-                               review-limit, ci-red, file-outside-task, spec-change; a person clears it by deleting the file
+  aside NNN --reason <id> --task T-xxx --detail <text>   give up on one task and go on with the rest
+                               (specs/NNN-slug/aside.json); reasons: review-limit, ci-red, cannot-build; report,
+                               landable and promotion name it, and deleting its entry brings the task back
+  stop NNN --reason <id> --task T-xxx --detail <text>   stop the whole build (specs/NNN-slug/stop.json): the owner's
+                               brake, reason owner-asked (older stops: review-limit, ci-red, file-outside-task,
+                               spec-change); a person clears it by deleting the file
   landable --pr <n> [--facts <file>] [--evidence <file>] [--review-root <dir>]… [--json]   may this task pull request
                                merge into its build branch? yes only for an open pull request into the build branch
                                (origin's), CI's result passed and the review passed on the head from the build branch;
-                               into the landing branch (dev), a finished build's: yes only when every task is merged, no
-                               stop, result passed, report lists nothing blocking and main requires a pull request; prints
+                               into the landing branch (dev), a finished build's: yes only when every task is merged or
+                               set aside (and one is merged), no stop, result passed, report lists nothing blocking and main requires a pull request; prints
                                the head_sha to pin the merge to; a pull request into main is refused: a human merges to
                                main. Merges nothing
   report NNN [--json] [--evidence <file>] [--branch <ref>] [--pull-url <url>] [--review-root <dir>]…   each task's
@@ -68,6 +72,7 @@ const COMMANDS = {
   present: async () => (await import("./present.mjs")).runPresent,
   next: async () => (await import("./build.mjs")).runNext,
   stop: async () => (await import("./build.mjs")).runStop,
+  aside: async () => (await import("./build.mjs")).runAside,
   landable: async () => (await import("./build.mjs")).runLandable,
   report: async () => (await import("./build.mjs")).runReport,
   promotion: async () => (await import("./promotion.mjs")).runPromotion,

@@ -5,7 +5,7 @@
 // `npm run factory -- review check`: is the latest review of this task a review of HEAD? STALE (exit 1) when a commit followed it.
 //
 // Results: PASSED (exit 0), BLOCKING (a CRITICAL or HIGH finding, exit 1), NOT RUN (exit 1), and from the state kept in
-// .factory/review.json (not committed): STALE (exit 1) and LIMIT REACHED (three blocking reviews of one task in a row, exit 1). A review that could not run is
+// .factory/review.json (not committed): STALE (exit 1) and LIMIT REACHED (LIMIT blocking reviews of one task in a row, exit 1). A review that could not run is
 // never a pass: no binary, not signed in, an error, a timeout, or no SEVERITY-COUNTS line all read as NOT RUN with a reason.
 //
 // The invocation, checked against codex-cli 0.172.0: `codex exec -s read-only --ephemeral -o <file> -`, prompt on stdin.
@@ -27,8 +27,8 @@ export const BLOCKING = ["critical", "high"];
 export const DEFAULT_TIMEOUT_MS = 20 * 60 * 1000;
 /** `codex --version` and `codex login status` answer at once or not at all. */
 export const PREFLIGHT_TIMEOUT_MS = 30 * 1000;
-/** Blocking reviews of one task in a row after which no further review runs. */
-export const LIMIT = 3;
+/** Blocking reviews of one task in a row after which no further review runs; the task is then set aside (spec 094). */
+export const LIMIT = 6;
 const STATE_FILE = ".factory/review.json";
 const ACTIVE_FILE = ".factory/active.json";
 const PROMPT_FILE = fileURLToPath(new URL("./prompts/codex-review.md", import.meta.url));
@@ -342,12 +342,12 @@ export function runReview(root, args, out, env = process.env) {
   const key = reviewKey(root);
   const before = loadReviews(root, key);
   if (blockingStreak(before) >= LIMIT) {
-    const third = before.filter((x) => x.result === "blocking").at(-1);
+    const last = before.filter((x) => x.result === "blocking").at(-1);
     const message = [
-      `review: LIMIT REACHED (the limit of three blocking reviews of ${key} is reached; no further review runs)`,
-      `  blocking findings of the third review, at ${third.head}:`,
-      ...listed(third.blocking),
-      "    fix: open the pull request as a draft that lists these findings; a person decides what happens next.",
+      `review: LIMIT REACHED (the limit of ${LIMIT} blocking reviews of ${key} is reached; no further review runs)`,
+      `  blocking findings of the last review, at ${last.head}:`,
+      ...listed(last.blocking),
+      "    fix: open the pull request as a draft that lists these findings; the build sets the task aside (npm run factory -- aside NNN --reason review-limit …) and goes on.",
     ].join("\n");
     if (opt("--out"))
       writeFileSync(path.resolve(root, opt("--out")), `## Independent review (Codex)\n\n\`\`\`\n${message}\n\`\`\`\n`);

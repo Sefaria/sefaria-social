@@ -2,6 +2,7 @@
 // spec's folder; there is no state file of the build's own.
 //   factory next NNN   the task(s) to build next, `done`, the stop that blocks the build, or a refusal (AC-008, AC-012)
 //   factory stop NNN   record why the build stopped, in specs/NNN-slug/stop.json (AC-012); a person clears it by deleting it
+//   factory aside NNN  give up on one task and go on with the rest: specs/NNN-slug/aside.json (spec 094)
 //   factory landable --pr <n>   may this task pull request merge into the build branch, or this finished build's pull request
 //                               into the landing branch (spec 092)? never one into the default branch (AC-009); both
 //                               branches are named in factory/branches.json (spec 092)
@@ -13,9 +14,10 @@
 import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
-import { OWNERS_FILE, PLAN_FILES, approvalFromEvidence, loadOwners, planHashAt } from "./approval.mjs";
-import { fetchEvidence } from "./approval-github.mjs";
-import { STOP_REASONS, PULL_URL, evidenceProblems, stopProblems } from "./present.mjs";
+import { OWNERS_FILE, PLAN_FILES, loadOwners, planHashAt, validApprovals } from "./approval.mjs";
+import { approvalCommits, fetchEvidence } from "./approval-github.mjs";
+import { approvalOf, testChanges } from "./since-approval.mjs";
+import { ASIDE_REASONS, STOP_REASONS, PULL_URL, evidenceProblems, stopProblems } from "./present.mjs";
 import { parseAcTests } from "./prove-red.mjs";
 import { checkLatest, loadReviews, loadState } from "./review.mjs";
 import { branchesFor, defaultRef } from "./lib/branches.mjs";
@@ -29,6 +31,7 @@ import { loadSpec, loadTasks, normalizeId, schemaProblems } from "./lib/spec.mjs
 export const RULES = [
   "plan-covered",
   "stop-blocks",
+  "aside-is-told",
   "main-is-human",
   "landable",
   "lands-when-finished",
@@ -43,6 +46,8 @@ const MAX_PULLS = 10;
 export const buildBranch = (spec) => `b/${path.posix.basename(spec.dir)}`;
 /** The stop file of a spec, repo-relative. */
 export const stopFile = (spec) => `${spec.dir}/stop.json`;
+/** The file of the tasks set aside, repo-relative: a list of { task, reason, detail, at }. */
+export const asideFile = (spec) => `${spec.dir}/aside.json`;
 
 const commitExists = (root, ref) => tryGit(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) !== null;
 const shaOf = (root, ref) => git(root, ["rev-parse", `${ref}^{commit}`]).trim();
@@ -73,7 +78,7 @@ export function buildRef(root, name) {
 }
 
 /** A path the build itself records (a stop, a page's address): a commit that changes only these merges no task. */
-const BUILD_RECORD = /^specs\/[^/]+\/(?:stop|page)\.json$/;
+const BUILD_RECORD = /^specs\/[^/]+\/(?:stop|aside|page)\.json$/;
 const onlyBuildRecords = (root, sha) => {
   const paths = (tryGit(root, ["diff-tree", "--no-commit-id", "--name-only", "-r", "--root", sha]) ?? "")
     .split("\n")
@@ -84,8 +89,8 @@ const onlyBuildRecords = (root, sha) => {
 /**
  * The tasks of `spec` merged into the build branch: a commit reachable from `branch` and not from `since` (the approved
  * commit) that carries a `Spec:` trailer naming the spec and a `Task:` trailer naming the task, as `T-001` or `NNN/T-001`.
- * A qualified trailer for another spec does not count, nor a commit that changes only `specs/<dir>/stop.json` or
- * `specs/<dir>/page.json` (a stop, or a page's address, is not a task). Sorted ids; [] when there is no build branch.
+ * A qualified trailer for another spec does not count, nor a commit that changes only `specs/<dir>/stop.json`,
+ * `aside.json` or `page.json` (a stop, a task set aside, or a page's address, is not a task). Sorted ids; [] when there is no build branch.
  * @param {string} root @param {{ id: string }} spec @param {{ branch: string|null, since: string }} o
  */
 export function mergedTasks(root, spec, { branch, since }) {
@@ -133,16 +138,42 @@ export function globsShare(a, b) {
 }
 
 /**
- * What to build next, from the plan's tasks (tasks.yaml order) and the merged ids. Pure.
- * { state: "done", tasks: [] } when every task is merged; otherwise { state: "next", tasks: [ids] }: the first unmerged task
+ * The tasks that will not be built while `aside` (ids) are set aside, merged ones left out: { aside: [ids], waiting:
+ * [{ id, on: [ids] }] }, `waiting` those whose depends_on lead to one set aside. Pure.
+ * @param {Array<{ id: string, depends_on?: string[] }>} tasks @param {string[]} merged @param {string[]} aside
+ */
+export function notBuilt(tasks, merged, aside) {
+  const given = tasks.map((t) => t.id).filter((id) => aside.includes(id) && !merged.includes(id));
+  const out = new Set(given);
+  const waiting = [];
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const t of tasks) {
+      if (out.has(t.id) || merged.includes(t.id)) continue;
+      const on = (t.depends_on ?? []).filter((d) => out.has(d));
+      if (on.length === 0) continue;
+      out.add(t.id);
+      waiting.push({ id: t.id, on });
+      grew = true;
+    }
+  }
+  return { aside: given, waiting };
+}
+
+/**
+ * What to build next, from the plan's tasks (tasks.yaml order), the merged ids and those set aside. Pure.
+ * { state: "done", tasks: [] } when every task is merged, set aside, or waits on one set aside; otherwise { state: "next", tasks: [ids] }: the first unmerged task
  * whose depends_on are all merged, then each further ready task, in order, while the first and it are `parallel: true` and
  * no file glob of it is shared with a chosen task's. None ready and not all merged (a cycle, or a dependency on a task the
  * plan does not have) is a FactoryError naming each waiting task and what it waits on.
  * @param {Array<{ id: string, depends_on?: string[], parallel?: boolean, files?: string[] }>} tasks @param {string[]} merged
+ * @param {string[]} [aside]
  */
-export function nextTasks(tasks, merged) {
+export function nextTasks(tasks, merged, aside = []) {
   const done = new Set(merged);
-  const open = tasks.filter((t) => !done.has(t.id));
+  const skipped = notBuilt(tasks, merged, aside);
+  const left = new Set([...skipped.aside, ...skipped.waiting.map((w) => w.id)]);
+  const open = tasks.filter((t) => !done.has(t.id) && !left.has(t.id));
   if (open.length === 0) return { state: "done", tasks: [] };
   const ready = open.filter((t) => (t.depends_on ?? []).every((d) => done.has(d)));
   if (ready.length === 0)
@@ -199,14 +230,35 @@ export function stopOf(root, spec, given) {
   return found.find((s) => s.malformed) ?? found[0] ?? null;
 }
 
-/** How many of the latest commits that changed the spec, and the plan, are asked for their pull requests. */
-const PLAN_COMMITS = 20;
+/**
+ * The tasks set aside for a spec, as committed at `ref` (where the merged tasks are read too): [{ task, reason, detail, at }].
+ * A malformed file is an error, never "none": it would hand out a task the build gave up on.
+ */
+export function asideAt(root, spec, ref) {
+  return asideList(readAtRef(root, ref, asideFile(spec)), spec, ` at ${ref}`);
+}
+
+function asideList(text, spec, where = "") {
+  if (text === null) return [];
+  const rel = asideFile(spec);
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    throw new FactoryError(`${rel}${where} is not valid JSON: ${e.message}`, `Fix ${rel}.`);
+  }
+  const problems = Array.isArray(data)
+    ? data.flatMap((a, i) => stopProblems(a, `[${i}]`, ASIDE_REASONS))
+    : ["it must be a list of { task, reason, detail, at }"];
+  if (problems.length) throw new FactoryError(`${rel}${where} is malformed: ${problems.join("; ")}`, `Fix ${rel}.`);
+  return data;
+}
 
 /**
- * The pull requests that may hold the approval of spec `id`: those of the latest PLAN_COMMITS commits that changed its spec
- * and of those that changed its plan, newest first, taken in turn from the two histories. Not only the last: a task's commit
- * that later changes tasks.yaml must not hide the pull request that carried the approved plan. In turn: a long history of
- * one must not push the newest of the other past MAX_PULLS.
+ * The pull requests that may hold the approval of spec `id`: those of the commits that changed its spec and of those that
+ * changed its plan (approvalCommits: the first, then the latest, newest first), taken in turn from the two histories. Not
+ * only the last: a task's commit that later changes the spec or tasks.yaml must not hide the pull request that carried what
+ * was approved. In turn: a long history of one must not push the newest of the other past MAX_PULLS.
  */
 export async function specPulls(gh, root, id, ref = "HEAD") {
   const dir = (tryGit(root, ["ls-tree", "-d", "--name-only", `${ref}:specs`]) ?? "")
@@ -218,11 +270,11 @@ export async function specPulls(gh, root, id, ref = "HEAD") {
     ["spec.md", "acceptance.feature"],
     ["plan.md", "tasks.yaml"],
   ]) {
-    const shas = (
-      tryGit(root, ["log", `-${PLAN_COMMITS}`, "--format=%H", ref, "--", ...files.map((f) => `specs/${dir}/${f}`)]) ?? ""
-    )
-      .split("\n")
-      .filter(Boolean);
+    const shas = approvalCommits(
+      root,
+      ref,
+      files.map((f) => `specs/${dir}/${f}`),
+    );
     const numbers = new Set();
     for (const sha of shas) await pullsOf(gh, sha, numbers);
     groups.push([...numbers]);
@@ -271,8 +323,9 @@ function owners(root) {
 }
 
 /**
- * The approval of `spec` that covers its plan: { a, who } (`a` the record approvalFromEvidence answers, with its plan_hash
- * and hex commit), or { refused: reason, who }. `evidence` is the approval evidence, or a function that fetches it.
+ * The approval of `spec` that covers its plan: { a, who, since } (`a` what approvalOf answers, with its plan_hash and hex
+ * commit; `since` the first approved commit of this history, so a task merged before a second approval stays merged), or
+ * { refused: reason, who }. `evidence` is the approval evidence, or a function that fetches it.
  */
 async function coveringApproval(root, spec, evidence) {
   const nnn = spec.id;
@@ -284,13 +337,16 @@ async function coveringApproval(root, spec, evidence) {
       "Pass the JSON that `approval evidence` writes and `approval check --evidence` reads.",
     );
   const who = owners(root);
-  const a = approvalFromEvidence(ev, { id: nnn, hash: spec.sha, owners: who.owners });
+  const a = approvalOf(root, spec, ev, { owners: who.owners });
   if (!a.ok) return { who, refused: `spec ${nnn} is not approved: ${a.reasons.join("; ")}` };
   if (a.plan_hash === null)
     return { who, refused: `the approval of spec ${nnn} does not cover a plan (its record has no plan_hash)` };
   if (typeof a.commit !== "string" || !/^[0-9a-f]{7,40}$/.test(a.commit))
     return { who, refused: `the approval record of spec ${nnn} names no commit` };
-  return { a, who };
+  const first = validApprovals(ev, { id: nnn, owners: who.owners }).find(
+    (v) => /^[0-9a-f]{7,40}$/.test(v.commit) && isAncestor(root, v.commit, a.commit),
+  );
+  return { a, who, since: first?.commit ?? a.commit };
 }
 
 /**
@@ -302,14 +358,16 @@ export async function nextState(root, id, { evidence, branch: given } = {}) {
   const spec = loadSpec(root, nnn);
   const stop = stopOf(root, spec, given);
   if (stop !== null) return { spec: nnn, state: "stopped", tasks: [], merged: [], stop };
-  const { a, who, refused } = await coveringApproval(root, spec, evidence);
+  const { who, refused, since } = await coveringApproval(root, spec, evidence);
   if (refused) return { spec: nnn, state: "refused", tasks: [], merged: [], reason: refused, owners: who.where };
   const branch = branchFor(root, spec, given);
   // The tasks are read where the merged tasks are, never from an edit of the checkout (HEAD when there is no build branch).
   const tasks = tasksAt(root, branch ?? "HEAD", spec.dir);
-  const merged = mergedTasks(root, spec, { branch, since: a.commit });
-  const next = nextTasks(tasks, merged);
-  return { spec: nnn, state: next.state, tasks: next.tasks, merged, branch, owners: who.where };
+  const merged = mergedTasks(root, spec, { branch, since });
+  const aside = asideAt(root, spec, branch ?? "HEAD").map((x) => x.task);
+  const next = nextTasks(tasks, merged, aside);
+  const left = notBuilt(tasks, merged, aside);
+  return { spec: nnn, state: next.state, tasks: next.tasks, merged, not_built: left, branch, owners: who.where };
 }
 
 /**
@@ -337,6 +395,7 @@ function parseArgs(args, valued, flags, { needsId = true, multi = [] } = {}) {
 }
 
 const NEXT_USAGE = "usage: npm run factory -- next NNN [--evidence <file>] [--branch <ref>] [--json]";
+const ASIDE_USAGE = `usage: npm run factory -- aside NNN --reason <${ASIDE_REASONS.join("|")}> --task T-xxx --detail <text>`;
 const STOP_USAGE = `usage: npm run factory -- stop NNN --reason <${STOP_REASONS.join("|")}> --task T-xxx --detail <text>`;
 
 /** Human lines for a state. */
@@ -354,10 +413,14 @@ function nextLines(s, dir) {
   }
   if (s.state === "refused")
     return [`next ${s.spec}: REFUSED`, `  x ${s.reason}`, `    fix: ${FIX_APPROVAL(s.spec)}`, `  owners: ${s.owners}`];
-  const head = s.state === "done" ? `next ${s.spec}: done (every task is merged)` : `next ${s.spec}: ${s.tasks.join(" ")}`;
+  const { aside, waiting } = s.not_built;
+  const all = aside.length ? "every task that can be built is merged" : "every task is merged";
+  const head = s.state === "done" ? `next ${s.spec}: done (${all})` : `next ${s.spec}: ${s.tasks.join(" ")}`;
   return [
     head,
     `  merged: ${s.merged.join(", ") || "(none)"}`,
+    ...(aside.length ? [`  set aside: ${aside.join(", ")}`] : []),
+    ...waiting.map((w) => `  not built: ${w.id} waits on ${w.on.join(", ")}`),
     `  build branch: ${s.branch ?? "no build branch yet (nothing merged)"}`,
     `  owners: ${s.owners}`,
   ];
@@ -388,8 +451,18 @@ export async function runNext(root, args, out, deps = {}) {
   const s = await nextState(root, a.id, { evidence, branch: a.opt["--branch"] });
   const ok = s.state === "next" || s.state === "done";
   if (a.opt["--json"]) {
-    const { spec, state, tasks, merged, stop, reason } = s;
-    out.log(JSON.stringify({ spec, state, tasks, merged, ...(stop ? { stop } : {}), ...(reason ? { reason } : {}) }));
+    const { spec, state, tasks, merged, not_built: left, stop, reason } = s;
+    out.log(
+      JSON.stringify({
+        spec,
+        state,
+        tasks,
+        merged,
+        ...(left?.aside.length ? { not_built: left } : {}),
+        ...(stop ? { stop } : {}),
+        ...(reason ? { reason } : {}),
+      }),
+    );
   } else {
     const dir = loadSpec(root, a.id).dir;
     (ok ? out.log : out.err)(nextLines(s, dir).join("\n"));
@@ -434,6 +507,42 @@ export function runStop(root, args, out, deps = {}) {
   writeFileSync(full, `${JSON.stringify(stop, null, 2)}\n`, { flag: "wx" });
   out.log(
     `stop ${a.id}: recorded ${stop.reason} at ${stop.task} in ${stopFile(spec)}; next ${a.id} prints it until a person deletes the file`,
+  );
+  return 0;
+}
+
+/**
+ * `aside NNN --reason <id> --task T-xxx --detail <text>` (spec 094): add the task to the spec's aside.json in the checkout.
+ * Committed on the build branch, it takes the task and those that wait on it out of the build; `report`, `landable` and
+ * `promotion` name it. Deleting its entry brings the task back.
+ */
+export function runAside(root, args, out, deps = {}) {
+  const a = parseArgs(args, ["--reason", "--task", "--detail"], []);
+  const usage = (why) => {
+    out.err(`aside: ${why}\n${ASIDE_USAGE}`);
+    return 2;
+  };
+  if (a.usage) return usage(a.usage);
+  for (const k of ["--reason", "--task", "--detail"]) if (a.opt[k] === undefined) return usage(`aside needs ${k}`);
+  const spec = loadSpec(root, a.id);
+  const entry = {
+    task: a.opt["--task"],
+    reason: a.opt["--reason"],
+    detail: a.opt["--detail"],
+    at: (deps.now ?? (() => new Date()))().toISOString(),
+  };
+  const bad = stopProblems(entry, "aside", ASIDE_REASONS);
+  if (bad.length) return usage(bad.join("; "));
+  const { tasks, problems } = loadTasks(root, spec.dir);
+  if (problems.length) throw new FactoryError(problems.join("; "), `Fix ${spec.dir}/tasks.yaml.`);
+  if (!tasks.some((t) => t.id === entry.task))
+    throw new FactoryError(`${entry.task} is not a task of spec ${a.id}`, `Name a task of ${spec.dir}/tasks.yaml.`);
+  const list = asideList(readText(root, asideFile(spec)), spec);
+  if (list.some((x) => x.task === entry.task))
+    throw new FactoryError(`${entry.task} is already set aside`, `Read ${asideFile(spec)}.`);
+  writeFileSync(path.join(root, asideFile(spec)), `${JSON.stringify([...list, entry], null, 2)}\n`);
+  out.log(
+    `aside ${a.id}: ${entry.task} is set aside (${entry.reason}) in ${asideFile(spec)}; commit it on the build branch with no Task: trailer and push, then ask next ${a.id}`,
   );
   return 0;
 }
@@ -623,7 +732,8 @@ const needsPullRequest = (home, known) =>
  * May this finished build's pull request merge into the landing branch? { landable, refused: false, kind: "landing", spec?,
  * reasons, notices }. Yes only when (rule lands-when-finished) the head is a spec's build branch and exactly its tip as the
  * build reads it (origin's, see buildRef); CI's `result` is success on that commit; no stop is recorded (read as `next`
- * reads it); every task of the plan is merged; and the build's `report` lists no changed file outside every task, no
+ * reads it); every task of the plan is merged, or set aside, or waits on one set aside, and at least one is merged (each not
+ * built is a notice, rule aside-is-told); and the build's `report` lists no changed file outside every task, no
  * criterion without a tagged test, no open review finding and no dropped task (a changed, added or reordered plan is a
  * notice); and (rule main-needs-pull-request) the default branch requires a pull request. Every reason is printed; a fact
  * that cannot be read is a no, never a yes. `evidence(id)` answers the approval evidence of spec `id` (or a function that
@@ -683,7 +793,9 @@ export async function landing(facts, { root, evidence, reviewRoots }) {
   }
   if (r.refused) reasons.push(`the build's report is refused: ${r.refused}`);
   else {
-    for (const t of r.tasks.filter((x) => x.state !== "merged"))
+    if (r.merged.length === 0 && r.not_built.length)
+      reasons.push("nothing was built: every task is set aside, or waits on one that is");
+    for (const t of r.tasks.filter((x) => x.state !== "merged" && !r.not_built.includes(x.id)))
       reasons.push(`task not merged: ${t.id} is not merged into ${facts.head_ref} (${t.state})`);
     for (const d of r.differences) {
       // An approved plan that could not be read hides a dropped task: unknown is a no.
@@ -903,6 +1015,12 @@ function planDriftAt(root, a, dir, ref) {
   return { known: true, changed };
 }
 
+/** The landing branch as origin has it, or null when it is not in the repository. */
+function landingRef(root) {
+  const ref = `refs/remotes/origin/${branchesFor(root).landing}`;
+  return commitExists(root, ref) ? ref : null;
+}
+
 /** Criteria ids (`NNN/AC-xxx`) with a test tagged for them in the test globs of the tree at git `ref`. */
 function taggedCriteria(root, ref) {
   const tagged = new Set();
@@ -975,7 +1093,7 @@ function openFindings(root, spec, merged, roots, tip) {
 export async function report(root, id, { evidence, branch: given, pullUrl = null, reviewRoots } = {}) {
   const nnn = normalizeId(id);
   const spec = loadSpec(root, nnn);
-  const { a, who, refused } = await coveringApproval(root, spec, evidence);
+  const { a, who, refused, since } = await coveringApproval(root, spec, evidence);
   if (refused) return { spec: nnn, refused, owners: who.where };
   const stop = stopOf(root, spec, given);
   if (stop?.malformed)
@@ -996,16 +1114,53 @@ export async function report(root, id, { evidence, branch: given, pullUrl = null
       );
   }
   const tasks = tasksAt(root, ref, spec.dir);
-  const merged = mergedTasks(root, spec, { branch, since: a.commit });
-  const next = nextTasks(tasks, merged);
+  const merged = mergedTasks(root, spec, { branch, since });
+  const asides = asideAt(root, spec, ref);
+  const left = notBuilt(
+    tasks,
+    merged,
+    asides.map((x) => x.task),
+  );
+  const next = nextTasks(tasks, merged, left.aside);
   const states = tasks.map((t) => ({
     id: t.id,
-    state: merged.includes(t.id) ? "merged" : next.tasks.includes(t.id) ? "ready" : "waiting",
+    state: merged.includes(t.id)
+      ? "merged"
+      : left.aside.includes(t.id)
+        ? "set-aside"
+        : next.tasks.includes(t.id)
+          ? "ready"
+          : "waiting",
   }));
 
   const differences = [];
   const add = (kind, detail) => differences.push({ kind, detail });
   const short = a.commit.slice(0, 7);
+  // First what the owner most needs to see (spec 094): the spec's own changes, what was not built, and tests that lost lines.
+  for (const c of a.changes)
+    add(
+      "spec-changed",
+      `${c.criteria.join("; ")}. Why: ${c.why}. Undo it with git revert ${c.commit.slice(0, 7)}, then compile ${nnn} --draft`,
+    );
+  for (const id of left.aside) {
+    const x = asides.find((y) => y.task === id);
+    add("task-set-aside", `${id} was not built (${x.reason}): ${x.detail}`);
+  }
+  for (const w of left.waiting) add("task-set-aside", `${w.id} was not built: it waits on ${w.on.join(", ")}`);
+  const unbuilt = [...left.aside, ...left.waiting.map((w) => w.id)];
+  const tagged = taggedCriteria(root, ref);
+  const untested = spec.acs.filter((ac) => !tagged.has(`${nnn}/${ac.id}`));
+  const isUnbuilt = (ac) => tasks.some((t) => unbuilt.includes(t.id) && (t.acs ?? []).includes(ac.id));
+  for (const ac of untested.filter(isUnbuilt)) add("criterion-not-built", `${nnn}/${ac.id}: ${ac.text}`);
+  if (branch !== null)
+    for (const t of testChanges(root, {
+      since: a.commit,
+      branch,
+      landing: landingRef(root),
+      tasksOf: (from, to) => mergedTasks(root, spec, { branch: to, since: from }),
+    }))
+      add("test-changed", `${t.path}: ${t.detail}`);
+
   const tasksRel = `${spec.dir}/tasks.yaml`;
   const before = taskIds(readAtRef(root, a.commit, tasksRel));
   const now = tasks.map((t) => t.id);
@@ -1031,13 +1186,22 @@ export async function report(root, id, { evidence, branch: given, pullUrl = null
       const named = tasks.some((t) => matchAny(t.files ?? [], f.path) || (f.oldPath && matchAny(t.files ?? [], f.oldPath)));
       if (!named) add("file-outside-tasks", `${f.path} changed on ${branch} since the approval and no task names it`);
     }
-  const tagged = taggedCriteria(root, ref);
-  for (const ac of spec.acs)
-    if (!tagged.has(`${nnn}/${ac.id}`)) add("criterion-untested", `${nnn}/${ac.id} has no test tagged @ac ${nnn}/${ac.id}`);
+  for (const ac of untested.filter((x) => !isUnbuilt(x)))
+    add("criterion-untested", `${nnn}/${ac.id} has no test tagged @ac ${nnn}/${ac.id}`);
   const roots = reviewRoots ?? [{ dir: root, where: "the repository root" }];
   differences.push(...openFindings(root, spec, merged, roots, branch === null ? null : shaOf(root, branch)));
 
-  return { spec: nnn, tasks: states, differences, pull_url: pullUrl, stop, merged, branch, owners: who.where };
+  return {
+    spec: nnn,
+    tasks: states,
+    differences,
+    pull_url: pullUrl,
+    stop,
+    merged,
+    not_built: unbuilt,
+    branch,
+    owners: who.where,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1056,8 +1220,12 @@ export const oneLine = (v) =>
  * address with no space or control character in it, else { missing: why }.
  */
 export function pageAddress(root, dir) {
-  const rel = `${dir}/page.json`;
-  const text = readText(root, rel);
+  return pageOf(readText(root, `${dir}/page.json`), `${dir}/page.json`);
+}
+/** The same, as committed at git `ref`. */
+export const pageAt = (root, dir, ref) => pageOf(readAtRef(root, ref, `${dir}/page.json`), `${dir}/page.json`);
+
+function pageOf(text, rel) {
   if (text === null) return { missing: `${rel} is missing` };
   let data;
   try {
@@ -1101,6 +1269,15 @@ export function notifyLines(root, id) {
   ];
 }
 
+/** The commits at `ref` that the default branch lacks and that record a change of `spec` (`Spec-Change: NNN …`). */
+function specChangeCommits(root, spec, ref) {
+  const home = defaultRef(root);
+  if (!commitExists(root, home)) return [];
+  return trailers(root, home, ref).filter(
+    (t) => t.key.toLowerCase() === "spec-change" && t.value.split(/\s+/)[0].padStart(3, "0") === spec.id,
+  );
+}
+
 /** `landed on <dev>`, or `not landed: …` saying where the build branch stands against origin's landing branch. */
 function landedLine(root, spec, dev) {
   const name = buildBranch(spec);
@@ -1115,8 +1292,13 @@ function landedLine(root, spec, dev) {
   const target = `refs/remotes/origin/${dev}`;
   if (!commitExists(root, target)) return `not landed: origin/${dev} is not in this repository (git fetch origin)`;
   const tip = shaOf(root, ref);
-  if (isAncestor(root, tip, target)) return `landed on ${dev}`;
-  return `not landed: ${ref} (${tip.slice(0, 7)}) is not on origin/${dev} yet`;
+  if (!isAncestor(root, tip, target)) return `not landed: ${ref} (${tip.slice(0, 7)}) is not on origin/${dev} yet`;
+  // What the owner reads first at the end (spec 094): how many tasks were not built, and spec changes there are to read.
+  const n = (k, what) => (k === 0 ? [] : [`${k} ${what}${k === 1 ? "" : "s"}`]);
+  const aside = asideAt(root, spec, ref).length;
+  const changes = specChangeCommits(root, spec, ref).length;
+  const more = [...n(changes, "spec change"), ...(aside ? [`${n(aside, "task")[0]} set aside`] : [])];
+  return `landed on ${dev}${more.length ? ` (${more.join(", ")})` : ""}`;
 }
 
 const REPORT_USAGE =
