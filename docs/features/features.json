@@ -1606,7 +1606,10 @@
       "tests": [
         "app/src/api.posts.int.test.ts",
         "app/src/api.profiles.int.test.ts",
-        "app/src/api.repost.int.test.ts"
+        "app/src/api.repost.int.test.ts",
+        "app/src/features/post/RepostQuote.test.tsx",
+        "app/src/features/profile/profile-handle.test.tsx",
+        "app/src/ui/Avatar.test.tsx"
       ],
       "since": null,
       "changed": []

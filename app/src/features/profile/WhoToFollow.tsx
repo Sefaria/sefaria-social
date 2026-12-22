@@ -47,7 +47,7 @@ export function WhoToFollow() {
         <ul className={styles.railList}>
           {profiles.map((p) => (
             <li key={p.id} className={styles.suggestion} data-suggestion={p.id}>
-              <Avatar id={p.id} name={p.name} kind={p.kind} size={40} />
+              <Avatar id={p.id} name={p.name} kind={p.kind} picture={p.picture} size={40} />
               <span className={styles.suggestionText}>
                 <Link to="/social/u/$profileId" params={{ profileId: p.id }} className={styles.suggestionName}>
                   {p.name}
