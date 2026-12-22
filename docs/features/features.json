@@ -1603,7 +1603,11 @@
         "api"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/api.posts.int.test.ts",
+        "app/src/api.profiles.int.test.ts",
+        "app/src/api.repost.int.test.ts"
+      ],
       "since": null,
       "changed": []
     },
