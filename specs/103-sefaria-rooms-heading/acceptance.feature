@@ -10,7 +10,7 @@ Feature: The Social page is headed Sefaria Rooms, with no developer line under i
   Scenario: AC-001 the page is headed in Hebrew in the Hebrew interface
     Given the interface language is Hebrew
     When a learner opens "/social"
-    Then the page's only level-one heading reads "ספריא רומס"
+    Then the page's only level-one heading reads "ספריא חדרים"
 
   @AC-002
   Scenario: AC-002 no surface or contract line is shown
