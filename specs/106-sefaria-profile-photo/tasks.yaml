@@ -1,0 +1,63 @@
+- id: T-001
+  title: The API carries each person's https Sefaria photo as picture, on profiles, authors and activity actors
+  acs: [AC-001, AC-002, AC-006]
+  files:
+    - "app/src/server/services/picture.ts"
+    - "app/src/server/services/profiles.ts"
+    - "app/src/server/services/posts.ts"
+    - "app/src/server/services/notifications.ts"
+    - "app/src/server/api/contracts.ts"
+    - "packages/api-client/openapi.json"
+    - "packages/api-client/src/schema.ts"
+    - "app/src/api.profiles.int.test.ts"
+    - "app/src/api.posts.int.test.ts"
+    - "app/src/api.feed.int.test.ts"
+    - "app/src/api.repost.int.test.ts"
+    - "app/src/api.contract.test.ts"
+  depends_on: []
+  parallel: false
+  verify: ["npm run test:integration", "npm run test:contract", "npm run api:breaking", "npm run typecheck", "npm run lint"]
+- id: T-002
+  title: Avatars draw the photo over the initials, lazily, without credentials, falling back to initials on error
+  acs: [AC-003, AC-004, AC-007]
+  files:
+    - "app/src/ui/Avatar.tsx"
+    - "app/src/ui/Avatar.test.tsx"
+    - "app/src/ui/kit.module.css"
+    - "app/src/features/post/PostCard.tsx"
+    - "app/src/features/post/PostPage.tsx"
+    - "app/src/features/post/QuotedPost.tsx"
+    - "app/src/features/post/Composer.tsx"
+    - "app/src/features/post/RepostQuote.test.tsx"
+    - "app/src/features/post/avatar-colours.test.tsx"
+    - "app/src/features/profile/ProfilePage.tsx"
+    - "app/src/features/profile/WhoToFollow.tsx"
+    - "app/src/features/profile/profile-handle.test.tsx"
+    - "app/src/features/notifications/ActivityPage.tsx"
+  depends_on: [T-001]
+  parallel: false
+  verify: ["npm test -- Avatar", "npm test -- RepostQuote", "npm test -- profile-handle", "npm run typecheck", "npm run lint"]
+- id: T-003
+  title: A call participant's photo travels in the token's metadata and shows on their tile and in the pill when the camera is off
+  acs: [AC-005, AC-007]
+  files:
+    - "app/src/server/services/livekit.ts"
+    - "app/src/server/services/rooms.ts"
+    - "app/src/server/services/broadcasts.ts"
+    - "app/src/features/av/livekit-engine.ts"
+    - "app/src/features/av/media.ts"
+    - "app/src/features/av/test-media.ts"
+    - "app/src/features/av/call-controller.ts"
+    - "app/src/features/av/call-controller.test.ts"
+    - "app/src/features/av/Tiles.tsx"
+    - "app/src/features/av/Pill.tsx"
+    - "app/src/features/av/av.module.css"
+    - "app/src/features/av/Tiles.test.tsx"
+    - "app/src/api.calls.int.test.ts"
+    - "app/src/api.broadcasts.int.test.ts"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-002]
+  parallel: false
+  verify: ["npm test -- Tiles", "npm test -- call-controller", "npm run test:integration", "npm run typecheck", "npm run lint", "npm run factory -- atlas"]
+  completes: [IDENT-108]

@@ -1552,6 +1552,35 @@
       "changed": []
     },
     {
+      "id": "IDENT-108",
+      "area": "ident",
+      "name": "A learner's Sefaria profile photo shows wherever Rooms shows them",
+      "description": "",
+      "status": "planned",
+      "spec": "106",
+      "acs": [
+        "106/AC-001",
+        "106/AC-002",
+        "106/AC-003",
+        "106/AC-004",
+        "106/AC-005",
+        "106/AC-006",
+        "106/AC-007"
+      ],
+      "surfaces": [
+        "profile",
+        "feed",
+        "post",
+        "notifications",
+        "call",
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "OPS-005",
       "area": "ops",
       "name": "Postgres schema, migrations and a public health check",
@@ -3638,7 +3667,10 @@
         "call"
       ],
       "depends_on": {},
-      "tests": ["app/src/surface/screen-stage.test.tsx", "e2e/screen-share.spec.ts"],
+      "tests": [
+        "app/src/surface/screen-stage.test.tsx",
+        "e2e/screen-share.spec.ts"
+      ],
       "since": null,
       "changed": []
     },
