@@ -59,5 +59,13 @@
     - "docs/features/CHANGELOG.md"
   depends_on: [T-002]
   parallel: false
-  verify: ["npm test -- Tiles", "npm test -- call-controller", "npm run test:integration", "npm run typecheck", "npm run lint", "npm run factory -- atlas"]
+  verify:
+    [
+      "npm test -- Tiles",
+      "npm test -- call-controller",
+      "npm run test:integration",
+      "npm run typecheck",
+      "npm run lint",
+      "npm run factory -- atlas",
+    ]
   completes: [IDENT-108]

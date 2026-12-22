@@ -60,23 +60,23 @@ production headers turn out to block Google Cloud Storage images, that is a stop
 
 ## Risks
 
-| Risk | What the plan does |
-| --- | --- |
-| A test asserts the exact old token metadata `{v:1, role}` or the exact old DTO shape | T-001 and T-003 list those tests (`api.calls.int.test.ts`, `api.broadcasts.int.test.ts`, `call-controller.test.ts`, the profile and post integration tests) and update them |
-| An `http:` photo or a junk URL reaches an `<img>` | `servedPicture` serves only `https:`; the client draws only what the API or metadata gave, and the engine's zod schema drops anything else |
-| A photo that 404s shows a broken image or shifts the layout | the initials are always rendered underneath; the `<img>` is removed on `error`; the box has a fixed size |
-| Lane B's changes to `Tiles.tsx` and `Pill.tsx` conflict | T-003 is last; `origin/dev` is merged in before it and before landing; conflicts keep both behaviours |
-| The reader page blocks the photo host by CSP | none found; if found, a `spec-change` stop, no proxy |
-| Avatars outside the listed places (presence on the text, recordings) change by accident | they do not use `Avatar` or the call tiles; out of scope and untouched |
+| Risk                                                                                    | What the plan does                                                                                                                                                          |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A test asserts the exact old token metadata `{v:1, role}` or the exact old DTO shape    | T-001 and T-003 list those tests (`api.calls.int.test.ts`, `api.broadcasts.int.test.ts`, `call-controller.test.ts`, the profile and post integration tests) and update them |
+| An `http:` photo or a junk URL reaches an `<img>`                                       | `servedPicture` serves only `https:`; the client draws only what the API or metadata gave, and the engine's zod schema drops anything else                                  |
+| A photo that 404s shows a broken image or shifts the layout                             | the initials are always rendered underneath; the `<img>` is removed on `error`; the box has a fixed size                                                                    |
+| Lane B's changes to `Tiles.tsx` and `Pill.tsx` conflict                                 | T-003 is last; `origin/dev` is merged in before it and before landing; conflicts keep both behaviours                                                                       |
+| The reader page blocks the photo host by CSP                                            | none found; if found, a `spec-change` stop, no proxy                                                                                                                        |
+| Avatars outside the listed places (presence on the text, recordings) change by accident | they do not use `Avatar` or the call tiles; out of scope and untouched                                                                                                      |
 
 ## Test strategy
 
-| Criterion | Test, and why it fails today |
-| --- | --- |
-| AC-001 | `api.profiles.int.test.ts`: a user signed in with an https `picture`, one without, one with an `http:` URL and an institution; `/profiles/me`, `/profiles/{id}` and `?suggested=1` return the URL, `null`, `null`, `null`; today there is no `picture` field |
-| AC-002 | `api.posts.int.test.ts`: a post, a reply, a quoted post and a feed item carry `author.picture`; `api.profiles.int.test.ts` (activity): the actor carries `picture`; today absent |
-| AC-006 | `api.profiles.int.test.ts`: a second token with a new `picture`, then the profile returns the new URL; fails today for want of the field |
-| AC-003 | `app/src/ui/Avatar.test.tsx`: with `picture`, an `img` fills the circle at the avatar's size; caller tests (`profile-handle.test.tsx`, `RepostQuote.test.tsx`) see the photo on a profile page and a post card; today no `img` |
-| AC-004 | `Avatar.test.tsx`: without `picture` only initials; after the `img` fires `error` it is gone and the initials remain, the box's size unchanged; today the prop does not exist |
-| AC-007 | `Avatar.test.tsx`: the `img` has `alt=""`, `loading="lazy"`, `referrerpolicy="no-referrer"` and no `crossorigin`; `Tiles.test.tsx` the same for tiles |
-| AC-005 | `Tiles.test.tsx`: a camera-off participant with `picture` shows the photo on the tile and in the pill, one without shows initials; `api.calls.int.test.ts`: the token's metadata carries the https picture or `null`; today the metadata is `{v:1, role}` |
+| Criterion | Test, and why it fails today                                                                                                                                                                                                                                 |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| AC-001    | `api.profiles.int.test.ts`: a user signed in with an https `picture`, one without, one with an `http:` URL and an institution; `/profiles/me`, `/profiles/{id}` and `?suggested=1` return the URL, `null`, `null`, `null`; today there is no `picture` field |
+| AC-002    | `api.posts.int.test.ts`: a post, a reply, a quoted post and a feed item carry `author.picture`; `api.profiles.int.test.ts` (activity): the actor carries `picture`; today absent                                                                             |
+| AC-006    | `api.profiles.int.test.ts`: a second token with a new `picture`, then the profile returns the new URL; fails today for want of the field                                                                                                                     |
+| AC-003    | `app/src/ui/Avatar.test.tsx`: with `picture`, an `img` fills the circle at the avatar's size; caller tests (`profile-handle.test.tsx`, `RepostQuote.test.tsx`) see the photo on a profile page and a post card; today no `img`                               |
+| AC-004    | `Avatar.test.tsx`: without `picture` only initials; after the `img` fires `error` it is gone and the initials remain, the box's size unchanged; today the prop does not exist                                                                                |
+| AC-007    | `Avatar.test.tsx`: the `img` has `alt=""`, `loading="lazy"`, `referrerpolicy="no-referrer"` and no `crossorigin`; `Tiles.test.tsx` the same for tiles                                                                                                        |
+| AC-005    | `Tiles.test.tsx`: a camera-off participant with `picture` shows the photo on the tile and in the pill, one without shows initials; `api.calls.int.test.ts`: the token's metadata carries the https picture or `null`; today the metadata is `{v:1, role}`    |
