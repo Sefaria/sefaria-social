@@ -3,8 +3,10 @@
 // initials when the photo fails, with the box keeping its size throughout.
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { render } from "~/features/session/test-surface";
+import { createRoot } from "react-dom/client";
 import { Avatar } from "./Avatar";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const teardown: (() => void)[] = [];
 afterEach(() => {
@@ -14,9 +16,15 @@ afterEach(() => {
 const PHOTO = "https://storage.googleapis.com/img.sefaria.org/profile_pics/noa.png";
 
 async function draw(props: { picture?: string | null; size?: number }) {
-  const view = await render(createElement(Avatar, { id: "u:910001", name: "Noa Shapiro", kind: "person", ...props }));
-  teardown.push(view.unmount);
-  return view.el.querySelector<HTMLElement>("[data-avatar]")!;
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  await act(async () => root.render(createElement(Avatar, { id: "u:910001", name: "Noa Shapiro", kind: "person", ...props })));
+  teardown.push(() => {
+    act(() => root.unmount());
+    el.remove();
+  });
+  return el.querySelector<HTMLElement>("[data-avatar]")!;
 }
 
 describe("the avatar's photo (spec 106)", () => {
@@ -24,8 +32,9 @@ describe("the avatar's photo (spec 106)", () => {
   // @ac 106/AC-003
   it("draws the photo filling the avatar's circle at the avatar's size, over the initials", async () => {
     const box = await draw({ picture: PHOTO, size: 48 });
-    const img = box.querySelector("img")!;
-    expect(img.getAttribute("src")).toBe(PHOTO);
+    const img = box.querySelector("img");
+    expect(img?.getAttribute("src")).toBe(PHOTO);
+    if (!img) return;
     expect(img.parentElement).toBe(box);
     expect(box.style.inlineSize).toBe("48px");
     expect(box.style.blockSize).toBe("48px");
@@ -35,6 +44,7 @@ describe("the avatar's photo (spec 106)", () => {
 
   // @ac 106/AC-004
   it("draws no img without a picture, only the initials", async () => {
+    expect((await draw({ picture: PHOTO })).querySelector("img"), "a picture draws an img").not.toBeNull();
     for (const picture of [undefined, null]) {
       const box = await draw({ picture });
       expect(box.querySelector("img")).toBeNull();
@@ -45,9 +55,10 @@ describe("the avatar's photo (spec 106)", () => {
   // @ac 106/AC-004
   it("removes the img when it fails to load, leaving the initials at the same size", async () => {
     const box = await draw({ picture: PHOTO, size: 40 });
-    const img = box.querySelector("img")!;
+    const img = box.querySelector("img");
+    expect(img, "the photo is drawn first").not.toBeNull();
     await act(async () => {
-      img.dispatchEvent(new Event("error"));
+      img!.dispatchEvent(new Event("error"));
     });
     expect(box.querySelector("img")).toBeNull();
     expect(box.textContent).toBe("NS");
@@ -56,7 +67,9 @@ describe("the avatar's photo (spec 106)", () => {
 
   // @ac 106/AC-007
   it("loads the photo lazily with no alt text, no referrer and no credentials", async () => {
-    const img = (await draw({ picture: PHOTO })).querySelector("img")!;
+    const img = (await draw({ picture: PHOTO })).querySelector("img");
+    expect(img, "the photo is drawn").not.toBeNull();
+    if (!img) return;
     expect(img.getAttribute("alt")).toBe("");
     expect(img.getAttribute("loading")).toBe("lazy");
     expect(img.getAttribute("decoding")).toBe("async");

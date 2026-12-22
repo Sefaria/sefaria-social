@@ -69,6 +69,45 @@ async function mount(updateMe: SocialApi["updateMe"], lang: "english" | "hebrew"
   return { box, q, typeHandle, save };
 }
 
+// @ac 106/AC-003
+describe("a profile page draws the person's photo (spec 106)", () => {
+  // @feature IDENT-108 A learner's Sefaria profile photo shows wherever Rooms shows them
+  it("draws the Sefaria photo in the profile's avatar", async () => {
+    const photo = "https://storage.googleapis.com/img.sefaria.org/profile_pics/rachel.png";
+    const fake = createFakeHost({ viewer: { id: 4242, name: "Rachel Cohen" } });
+    const profile = { ...ME, isOwn: false, canManage: false, picture: photo };
+    const api = {
+      profile: vi.fn(async () => ({ profile, posts: [], nextCursor: null })),
+      profileAssets: vi.fn(async () => []),
+      profileShiurim: vi.fn(async () => []),
+    } as unknown as SocialApi;
+    const router = createRouter({
+      routeTree: createRootRoute({
+        component: () =>
+          createElement(
+            HostContext.Provider,
+            { value: fake.host },
+            createElement(SocialApiContext.Provider, { value: api }, createElement(ProfilePage, { profileId: ME.id })),
+          ),
+      }),
+      history: createMemoryHistory({ initialEntries: ["/social"] }),
+    });
+    await router.load();
+    const box = document.createElement("div");
+    document.body.append(box);
+    const root = createRoot(box);
+    await act(async () => root.render(createElement(RouterProvider, { router: router as never })));
+    await act(async () => new Promise((r) => setTimeout(r, 0)));
+    cleanup.push(() => {
+      act(() => root.unmount());
+      box.remove();
+    });
+    const avatar = box.querySelector<HTMLElement>("[data-avatar]")!;
+    expect(avatar.style.inlineSize).toBe("88px");
+    expect(avatar.querySelector("img")?.getAttribute("src")).toBe(photo);
+  });
+});
+
 describe("spec 057: the handle in settings", () => {
   // @ac 057/AC-004
   it("shows the Handle field with its label and rules, saves it, and says a taken handle under the field keeping the text", async () => {
@@ -107,44 +146,5 @@ describe("spec 057: the handle in settings", () => {
     await typeHandle("1x");
     await save();
     expect(q("[data-handle-error]")?.textContent).toMatch(/^כינוי הוא 3 עד 30/);
-  });
-});
-
-describe("a profile page draws the person's photo (spec 106)", () => {
-  // @feature IDENT-108 A learner's Sefaria profile photo shows wherever Rooms shows them
-  // @ac 106/AC-003
-  it("draws the Sefaria photo in the profile's avatar", async () => {
-    const photo = "https://storage.googleapis.com/img.sefaria.org/profile_pics/rachel.png";
-    const fake = createFakeHost({ viewer: { id: 4242, name: "Rachel Cohen" } });
-    const profile = { ...ME, isOwn: false, canManage: false, picture: photo };
-    const api = {
-      profile: vi.fn(async () => ({ profile, posts: [], nextCursor: null })),
-      profileAssets: vi.fn(async () => []),
-      profileShiurim: vi.fn(async () => []),
-    } as unknown as SocialApi;
-    const router = createRouter({
-      routeTree: createRootRoute({
-        component: () =>
-          createElement(
-            HostContext.Provider,
-            { value: fake.host },
-            createElement(SocialApiContext.Provider, { value: api }, createElement(ProfilePage, { profileId: ME.id })),
-          ),
-      }),
-      history: createMemoryHistory({ initialEntries: ["/social"] }),
-    });
-    await router.load();
-    const box = document.createElement("div");
-    document.body.append(box);
-    const root = createRoot(box);
-    await act(async () => root.render(createElement(RouterProvider, { router: router as never })));
-    await act(async () => new Promise((r) => setTimeout(r, 0)));
-    cleanup.push(() => {
-      act(() => root.unmount());
-      box.remove();
-    });
-    const avatar = box.querySelector<HTMLElement>("[data-avatar]")!;
-    expect(avatar.style.inlineSize).toBe("88px");
-    expect(avatar.querySelector("img")?.getAttribute("src")).toBe(photo);
   });
 });
