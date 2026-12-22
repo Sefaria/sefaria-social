@@ -3638,7 +3638,34 @@
         "call"
       ],
       "depends_on": {},
-      "tests": ["app/src/surface/screen-stage.test.tsx", "e2e/screen-share.spec.ts"],
+      "tests": [
+        "app/src/surface/screen-stage.test.tsx",
+        "e2e/screen-share.spec.ts"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-084",
+      "area": "sess",
+      "name": "Your own camera shows as a mirror, as in other video calls, while everyone else sees you the right way round",
+      "description": "",
+      "status": "planned",
+      "spec": "104",
+      "acs": [
+        "104/AC-001",
+        "104/AC-002",
+        "104/AC-003",
+        "104/AC-004",
+        "104/AC-005",
+        "104/AC-006"
+      ],
+      "surfaces": [
+        "call",
+        "room-lobby"
+      ],
+      "depends_on": {},
+      "tests": [],
       "since": null,
       "changed": []
     },
