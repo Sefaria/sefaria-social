@@ -76,13 +76,12 @@ export function speakerFirst(participants: CallParticipant[]): CallParticipant[]
     .map(({ p }) => p);
 }
 
-/** The viewer first, then whoever is speaking, then everyone else, in a stable order. */
+/**
+ * The viewer first, then everyone else in the order the engine lists them (the order they arrived). Speaking ranks nothing, so
+ * a face never moves when someone starts or stops talking (spec 105); the ring marks the speaker where they are.
+ */
 export function tileOrder(participants: CallParticipant[]): CallParticipant[] {
-  const rank = (p: CallParticipant) => (p.local ? 0 : p.speaking ? 1 : 2);
-  return participants
-    .map((p, i) => ({ p, i }))
-    .sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i)
-    .map(({ p }) => p);
+  return [...participants.filter((p) => p.local), ...participants.filter((p) => !p.local)];
 }
 
 /**
