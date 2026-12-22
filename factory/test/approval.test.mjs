@@ -9,7 +9,7 @@ import {
   judgeSignal,
   loadOwners,
   parseRecords,
-  phraseSpec,
+  phraseSpecs,
   planDrift,
   planHash,
   planHashAt,
@@ -62,7 +62,7 @@ const decide = (signals, o = {}) => approvalFromEvidence(pull(signals), { id: "9
 
 describe("approval: one signal", () => {
   it("an owner's exact comment counts, whatever its letter case or surrounding blank lines", () => {
-    expect([phraseSpec("approve spec 900"), phraseSpec("\n Approve Spec 900 \n")]).toEqual(["900", "900"]);
+    expect([phraseSpecs("approve spec 900"), phraseSpecs("\n Approve Spec 900 \n")]).toEqual([["900"], ["900"]]);
     expect(judgeSignal(comment(), ctx)).toEqual([]);
   });
 
@@ -70,7 +70,7 @@ describe("approval: one signal", () => {
   it.each(["approve spec 900 please", "I approve spec 900", "approve spec 9", "> approve spec 900", "approve spec 900\nand 901"])(
     "a comment that is not exactly the phrase does not count: %j",
     (body) => {
-      expect(phraseSpec(body)).toBe(null);
+      expect(phraseSpecs(body)).toBe(null);
       expect(judgeSignal(comment({ body }), ctx)).toEqual([
         "the comment by @owner-one is not exactly 'approve spec NNN' (one line, nothing else)",
       ]);

@@ -7,7 +7,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { FactoryError, git, readJson, resolveRef, trailers, tryGit } from "./lib/repo.mjs";
-import { loadOwners, phraseSpec, recordSignal, specHashAt } from "./approval.mjs";
+import { loadOwners, phraseSpecs, recordSignal, specHashAt } from "./approval.mjs";
 
 const API_VERSION = "2022-11-28";
 /** The workflow whose failed jobs are re-run after an approval, so `result` is re-evaluated with no new commit. */
@@ -104,10 +104,23 @@ export async function fetchEvidence(gh, numbers) {
   return { repo: gh.repo, pulls };
 }
 
+/** How many of the latest commits that changed a spec's files are asked for their pull requests, besides the first. */
+const SPEC_COMMITS = 20;
+
 /**
- * The pull requests where a spec this change builds on may have been approved: the current one, and the one that brought in
- * the commit that last changed each named spec's spec.md or acceptance.feature (a spec that is already on the base). The
- * current one first, then the specs' in turn, at most MAX_PULLS.
+ * The commits at `ref` that changed `files`, for finding the pull request that holds an approval: the first of all, which
+ * brought them in, then the latest ones, newest first. A spec changed during its build (spec 094) was approved on the pull
+ * request of an older commit, so the last one alone would miss it.
+ */
+export function approvalCommits(root, ref, files) {
+  const shas = (tryGit(root, ["log", "--format=%H", ref, "--", ...files]) ?? "").split("\n").filter(Boolean);
+  return [...new Set([...shas.slice(-1), ...shas.slice(0, SPEC_COMMITS)])];
+}
+
+/**
+ * The pull requests where a spec this change builds on may have been approved: the current one, and those of the commits
+ * that changed each named spec's spec.md or acceptance.feature (approvalCommits). The current one first, then the specs' in
+ * turn, at most MAX_PULLS.
  */
 export async function candidatePulls(gh, root, { pr, base, head = "HEAD" }) {
   const numbers = new Set(pr ? [Number(pr)] : []);
@@ -127,27 +140,21 @@ export async function candidatePulls(gh, root, { pr, base, head = "HEAD" }) {
   for (const id of [...ids].sort()) {
     const found = specHashAt(root, headSha, id);
     if (!found) continue;
-    const sha = tryGit(root, [
-      "log",
-      "-1",
-      "--format=%H",
-      headSha,
-      "--",
-      `${found.dir}/spec.md`,
-      `${found.dir}/acceptance.feature`,
-    ]);
-    if (!sha) continue;
-    const pulls = await gh.get(`/commits/${sha.trim()}/pulls`);
-    // GitHub's answer crosses a boundary: only a list of objects with positive integer numbers is read.
-    if (
-      !Array.isArray(pulls) ||
-      !pulls.every((p) => p !== null && typeof p === "object" && Number.isInteger(p.number) && p.number > 0)
-    )
-      throw new FactoryError(
-        `GitHub's answer to GET /commits/${sha.trim()}/pulls is not a list of pull requests`,
-        "Re-run the job; if it persists, check the API.",
-      );
-    groups.push(pulls.map((p) => p.number));
+    const group = new Set();
+    for (const sha of approvalCommits(root, headSha, [`${found.dir}/spec.md`, `${found.dir}/acceptance.feature`])) {
+      const pulls = await gh.get(`/commits/${sha}/pulls`);
+      // GitHub's answer crosses a boundary: only a list of objects with positive integer numbers is read.
+      if (
+        !Array.isArray(pulls) ||
+        !pulls.every((p) => p !== null && typeof p === "object" && Number.isInteger(p.number) && p.number > 0)
+      )
+        throw new FactoryError(
+          `GitHub's answer to GET /commits/${sha}/pulls is not a list of pull requests`,
+          "Re-run the job; if it persists, check the API.",
+        );
+      for (const p of pulls) group.add(p.number);
+    }
+    groups.push([...group]);
   }
   // The specs in turn (each one's first, then each one's second, …), so one spec's many pull requests never push
   // another spec's out past the limit.
@@ -164,7 +171,7 @@ export function eventSignal(eventName, payload) {
   if (eventName === "issue_comment") {
     if (payload.action !== "created") return { ignore: `comment ${payload.action}, not created` };
     if (!payload.issue?.pull_request) return { ignore: "the comment is on an issue, not a pull request" };
-    if (!/^\s*approve spec\b/i.test(payload.comment?.body ?? "")) return { ignore: "the comment is not an approval" };
+    if (!/^\s*approve specs?\b/i.test(payload.comment?.body ?? "")) return { ignore: "the comment is not an approval" };
     return { signal: commentSignal(payload.comment), number: payload.issue.number };
   }
   if (eventName === "pull_request_review") {
@@ -269,8 +276,8 @@ export async function runOnEvent(root, args, out, env = process.env, deps = {}) 
   const r = problems.length
     ? { ok: false, body: `Not recorded as an approval:\n- ${problems.join("\n- ")}` }
     : recordSignal(root, { signal: ev.signal, author: pull.author, head: pull.head_sha, base, owners });
-  // A comment that names no spec (a near miss of the phrase) still gets the reason; phraseSpec is the single definition.
-  const spec = ev.signal.kind === "comment" ? phraseSpec(ev.signal.body) : null;
+  // A comment that names no spec (a near miss of the phrase) still gets the reason; phraseSpecs is the single definition.
+  const spec = ev.signal.kind === "comment" ? phraseSpecs(ev.signal.body)?.join(", ") : null;
   if (dry) {
     out.log(`would post on pull request ${pull.number}:\n${r.body}`);
     if (r.ok) out.log(`then: re-run the failed jobs of the latest '${CI_WORKFLOW}' run for ${pull.head_sha}`);

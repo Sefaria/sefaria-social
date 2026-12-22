@@ -8,6 +8,8 @@
 import { createHash } from "node:crypto";
 import { FactoryError, git, mergeBase, readAtRef, readJson, readText, resolveRef, tryGit } from "./lib/repo.mjs";
 import { contentHash, loadSpec, normalizeId } from "./lib/spec.mjs";
+// since-approval.mjs imports this module too; both use the other only inside functions.
+import { approvalOf } from "./since-approval.mjs";
 
 /** Rule ids; each has a negative test tagged `@guard approval/<id>` (doctor checks). */
 export const RULES = [
@@ -29,7 +31,7 @@ export const OWNERS_FILE = "factory/owners.json";
 /** The account the recording workflow posts as. A record by anyone else is ignored. */
 export const RECORDER = { login: "github-actions[bot]", type: "Bot" };
 
-const PHRASE = /^approve spec (\d{3})$/i;
+const PHRASE = /^approve specs? (\d{3}(?:(?:\s*,\s*|\s+)\d{3})*)$/i;
 const MARKER = /<!--\s*factory:spec-approval\s+(\{[^\n]*?\})\s*-->/g;
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const SHA256 = /^sha256:[0-9a-f]{64}$/;
@@ -39,12 +41,15 @@ const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 /** The files a plan hash covers, in the order they are hashed. */
 export const PLAN_FILES = ["plan.md", "tasks.yaml"];
 
-/** The spec id an approval comment names, or null: the whole comment is `approve spec NNN`, nothing else. */
-export function phraseSpec(body) {
+/**
+ * The spec ids an approval comment names, or null: the whole comment is `approve spec NNN`, or `approve spec NNN MMM …` for
+ * several (spec 094), on one line and nothing else.
+ */
+export function phraseSpecs(body) {
   const m = String(body ?? "")
     .trim()
     .match(PHRASE);
-  return m ? m[1] : null;
+  return m && !/[\r\n]/.test(m[0]) ? [...new Set(m[1].split(/[\s,]+/))] : null;
 }
 
 /** The logins that may approve a spec, from factory/owners.json in the working tree or at a git ref. */
@@ -93,7 +98,7 @@ export function judgeSignal(signal, ctx) {
     if (sameLogin(signal.login, ctx.author))
       reasons.push(`${who} is the pull request's author; an author approves with the comment, not a review`);
   } else {
-    if (phraseSpec(signal.body) === null)
+    if (phraseSpecs(signal.body) === null)
       reasons.push(`the comment by ${who} is not exactly 'approve spec NNN' (one line, nothing else)`);
     if (signal.updated_at !== signal.created_at)
       reasons.push(`the approval comment by ${who} was edited after it was posted; post a new one`);
@@ -227,8 +232,7 @@ export function recordSignal(root, o) {
     ids = specsChanged(root, o.base, at);
     if (ids.length === 0) reasons.push("this pull request changes no spec, so the review approves none");
   } else {
-    const id = phraseSpec(signal.body);
-    if (id !== null) ids = [id];
+    ids = phraseSpecs(signal.body) ?? [];
   }
   const records = [];
   for (const id of ids) {
@@ -252,8 +256,38 @@ export function recordSignal(root, o) {
 }
 
 /**
+ * Every recorded approval of spec `id` whose comment or review still counts, whatever text it was of, oldest record first:
+ * [{ by, url, pull, commit, hash, plan_hash }]. A record that names a comment which does not name the spec does not count.
+ */
+export function validApprovals(evidence, { id, owners }) {
+  const found = [];
+  for (const pull of evidence.pulls ?? []) {
+    const comments = pull.comments ?? [];
+    const signals = [...comments, ...(pull.reviews ?? [])];
+    for (const c of comments) {
+      if (c.login !== RECORDER.login || c.type !== RECORDER.type) continue;
+      const at = recordTime(c);
+      for (const rec of parseRecords(c.body).filter((r) => r.spec === id)) {
+        const s = signals.find((x) => x.kind === rec.source && String(x.id) === String(rec.source_id));
+        if (!s || !sameLogin(s.login, rec.by) || judgeSignal(s, { owners, author: pull.author }).length) continue;
+        if (s.kind === "comment" && !phraseSpecs(s.body).includes(id)) continue;
+        const { commit, hash, plan_hash = null } = rec;
+        found.push({ at, by: s.login, url: s.url, pull: pull.url, commit, hash, plan_hash });
+      }
+    }
+  }
+  // A stable sort: on a tie the later one in the evidence is the newer.
+  return found.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).map(({ at: _, ...v }) => v);
+}
+
+/** When a record was posted. A time that is not GitHub's UTC form counts as the oldest, so it can never be the newest. */
+const recordTime = (c) => (typeof c.created_at === "string" && UTC_TIME.test(c.created_at) ? c.created_at : "");
+
+/**
  * Is the spec approved at `hash`, going by the evidence? Returns { ok: true, by, url, pull, commit, plan_hash } (the matching
- * record's commit, and its plan hash or null when it covers no plan) or { ok: false, reasons }.
+ * record's commit, and its plan hash or null when it covers no plan) or { ok: false, reasons, earlier? }: `earlier` is the
+ * newest valid approval of another text (one that covers a plan before one that does not), with its `hash`. It approves
+ * nothing by itself; since-approval.mjs's approvalOf asks git whether what changed since was recorded.
  * @param {{ pulls: Array<{ number: number, url: string, author: string, comments: object[], reviews: object[] }> }} evidence
  * @param {{ id: string, hash: string, owners: string[] }} o
  */
@@ -275,6 +309,7 @@ export function approvalFromEvidence(evidence, o) {
       for (const rec of parseRecords(c.body).filter((r) => r.spec === o.id)) {
         recorded.add(`${rec.source}:${rec.source_id}`);
         const source = signals.find((s) => s.kind === rec.source && String(s.id) === String(rec.source_id));
+        const at = recordTime(c);
         if (rec.hash !== o.hash) {
           stale ??= rec;
           continue;
@@ -298,8 +333,6 @@ export function approvalFromEvidence(evidence, o) {
             plan_hash: rec.plan_hash ?? null,
           };
           approved ??= ok;
-          // A time that is not GitHub's UTC form counts as the oldest, so it can never make its record the newest.
-          const at = typeof c.created_at === "string" && UTC_TIME.test(c.created_at) ? c.created_at : "";
           if (ok.plan_hash !== null && (planned === null || at >= planned.at)) planned = { at, ok };
           continue;
         }
@@ -308,7 +341,7 @@ export function approvalFromEvidence(evidence, o) {
     }
     for (const s of signals) {
       if (recorded.has(`${s.kind}:${s.id}`) || (s.login === RECORDER.login && s.type === RECORDER.type)) continue;
-      const names = s.kind === "review" ? s.state === "APPROVED" || s.state === "DISMISSED" : phraseSpec(s.body) === o.id;
+      const names = s.kind === "review" ? s.state === "APPROVED" || s.state === "DISMISSED" : phraseSpecs(s.body)?.includes(o.id);
       if (!names) continue;
       const why = judgeSignal(s, ctx);
       if (why.length) reasons.push(...why);
@@ -322,7 +355,9 @@ export function approvalFromEvidence(evidence, o) {
       `the approval ${unrecorded.kind} by @${unrecorded.login} has not been recorded by ${RECORDER.login} yet (${unrecorded.url})`,
     );
   if (reasons.length === 0) reasons.push(`no code owner has commented 'approve spec ${o.id}' on its pull request`);
-  return { ok: false, reasons: [...new Set(reasons)] };
+  const others = validApprovals(evidence, o).filter((v) => v.hash !== o.hash);
+  const earlier = others.findLast((v) => v.plan_hash !== null) ?? others.at(-1);
+  return { ok: false, reasons: [...new Set(reasons)], ...(earlier ? { earlier } : {}) };
 }
 
 /** Notice lines for `approval check` about the plan: never a refusal, the spec stays approved. */
@@ -377,10 +412,11 @@ export function runApproval(root, args, out) {
     const evidence = readInput(root, option(args, "--evidence"), "--evidence <file> (comments and reviews as JSON)");
     const owners = ownersOrThrow(root, option(args, "--owners-ref"));
     const spec = loadSpec(root, id);
-    const r = approvalFromEvidence(evidence, { id: spec.id, hash: spec.sha, owners });
+    const r = approvalOf(root, spec, evidence, { owners });
     if (r.ok) {
       out.log(`approval ${spec.id}: APPROVED by ${r.by} at ${spec.sha}`);
       out.log(`  ${r.url}`);
+      for (const c of r.changes) out.log(`  notice: changed since the approval in ${c.commit.slice(0, 7)}: ${c.why}`);
       for (const line of planNotices(root, r, spec.dir)) out.log(line);
       return 0;
     }
