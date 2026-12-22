@@ -59,8 +59,8 @@ const ORDER = ["u:ruth", "u:dana", "u:avi", "u:eli"];
 describe("call tile order (spec 105)", () => {
   // @feature SESS-085 Faces in the call window stay in place when someone starts speaking
   // @ac 105/AC-001
-  it("shows the viewer first, then the others in the order they are listed", async () => {
-    expect((await tiles([ruth(), dana(), avi(), eli()])).ids).toEqual(ORDER);
+  it("shows the viewer first, then the others in the order they are listed, while someone speaks", async () => {
+    expect((await tiles([ruth(), dana(), avi(), eli({ speaking: true })])).ids).toEqual(ORDER);
   });
 
   // @ac 105/AC-002
@@ -91,7 +91,7 @@ describe("call tile order (spec 105)", () => {
 
   // @ac 105/AC-004
   it("puts someone who left and rejoined last", async () => {
-    const r = await tiles([ruth(), avi({ speaking: true }), eli(), dana()]);
+    const r = await tiles([ruth(), avi(), eli({ speaking: true }), dana()]);
     expect(r.ids).toEqual(["u:ruth", "u:avi", "u:eli", "u:dana"]);
   });
 
