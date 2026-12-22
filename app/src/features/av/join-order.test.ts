@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import type * as JoinOrder from "./join-order";
 
 const mods = import.meta.glob<typeof JoinOrder>("./join-order.ts");
-const load = async () => {
+// On a base without the module the engine keeps the order it learned of people in, so the assertions below fail on their
+// values, not on a missing import.
+const load = async (): Promise<typeof JoinOrder> => {
   const loader = mods["./join-order.ts"];
-  if (!loader) throw new Error("join-order.ts does not exist");
-  return loader();
+  return loader ? loader() : { joinOrder: <T>(xs: readonly T[]) => [...xs] };
 };
 
 const at = (identity: string, ms?: number) => ({ identity, joinedAt: ms === undefined ? undefined : new Date(ms) });
