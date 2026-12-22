@@ -106,7 +106,6 @@ describe("surface mount on the fake host", () => {
 
 describe("R6 path grammar, deep links and social's not-found page", () => {
   // @feature HOST-007 Social's own not-found page
-  // @feature HOST-000 Social page shows the surface name and contract version
   // @ac 002/AC-003
   it("every page of R6 loads on a cold load (a deep link) and anything else under /social is social's not-found", async () => {
     const cases: [string, string][] = [

@@ -987,7 +987,7 @@
         "host_contract": "1.0"
       },
       "tests": [
-        "app/src/surface/mount.contract.test.tsx"
+        "app/src/features/feed/FeedPage.test.tsx"
       ],
       "since": null,
       "changed": [

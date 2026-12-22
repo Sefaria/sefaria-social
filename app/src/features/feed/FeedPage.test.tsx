@@ -58,6 +58,7 @@ describe("spec 103: the Social page heading", () => {
   });
 
   // @feature HOST-012 The Social page is headed Sefaria Rooms, with no developer line under it
+  // @feature HOST-000 Social page shows the surface name and contract version
   // @ac 103/AC-003
   it("keeps the contract version as data-contract-version on main", async () => {
     const box = await render("english");
