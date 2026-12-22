@@ -3655,7 +3655,7 @@
       "area": "sess",
       "name": "Faces in the call window stay in place when someone starts speaking",
       "description": "",
-      "status": "planned",
+      "status": "built",
       "spec": "105",
       "acs": [
         "105/AC-001",
@@ -3671,7 +3671,9 @@
       ],
       "depends_on": {},
       "tests": [
-        "app/src/surface/call-tile-order.test.tsx"
+        "app/src/surface/call-tile-order.test.tsx",
+        "app/src/features/av/join-order.test.ts",
+        "e2e/call-tile-order.spec.ts"
       ],
       "since": null,
       "changed": []
