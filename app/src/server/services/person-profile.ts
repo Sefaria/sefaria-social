@@ -1,9 +1,9 @@
 // The caller's person profile (spec 025): one per Sefaria user, created on first use with the token's name. Shared by the
 // posts and profiles services so neither imports the other.
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Identity } from "../auth/identity";
 import type { Db } from "../db/client";
-import { profileAdmins, profiles } from "../db/schema";
+import { profileAdmins, profiles, userDisplay } from "../db/schema";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 export type Executor = Db | Tx;
@@ -22,7 +22,30 @@ const FALLBACK_NAME = "Sefaria learner";
 
 const isHandleClash = (e: unknown) => /profiles_handle_idx/.test(`${String(e)} ${JSON.stringify(e)}`);
 
+/**
+ * Spec 106: the display cache (name and Sefaria photo) is refreshed whenever a person's profile is read or made, so the photo
+ * is there for everyone who sees them. A token without a photo only refreshes the name: the shiur path calls this with a
+ * stand-in identity for a recording's owner (picture null), which must not wipe a real photo; a photo the person removed is
+ * cleared by the room writes, which refresh the whole row.
+ */
+async function refreshDisplay(db: Executor, identity: Identity): Promise<void> {
+  await db
+    .insert(userDisplay)
+    .values({ userId: identity.userId, name: identity.name, img: identity.picture })
+    .onConflictDoUpdate({
+      target: userDisplay.userId,
+      set: identity.picture
+        ? { name: identity.name, img: identity.picture, updatedAt: sql`now()` }
+        : { name: identity.name, updatedAt: sql`now()` },
+    });
+}
+
 export async function ensurePersonProfile(db: Executor, identity: Identity): Promise<ProfileRow> {
+  await refreshDisplay(db, identity);
+  return findOrCreatePersonProfile(db, identity);
+}
+
+async function findOrCreatePersonProfile(db: Executor, identity: Identity): Promise<ProfileRow> {
   const [existing] = await db.select().from(profiles).where(eq(profiles.userId, identity.userId));
   if (existing) return existing;
   // The database gives the new profile a handle (spec 057). Two people with the same name signing in at the same moment can
