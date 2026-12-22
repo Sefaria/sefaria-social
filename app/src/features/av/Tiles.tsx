@@ -1,4 +1,5 @@
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { z } from "zod";
 import { useStrings } from "~/features/shell/use-strings";
 import type { CallController } from "./call-controller";
 import { setTilesVisible } from "./video-visibility";
@@ -10,6 +11,32 @@ import { TileMenu } from "./TileMenu";
 import { registerTileVideo } from "./tile-registry";
 import type { SizeName } from "./window-geometry";
 import styles from "./av.module.css";
+
+/** The metadata parser keeps only https photos; the tile checks again before it hands an address to an <img> (as ui/Avatar does). */
+const photoUrl = z
+  .string()
+  .url()
+  .refine((u) => u.startsWith("https://"));
+
+/**
+ * A participant's Sefaria photo over their initials (spec 106), drawn by the same rule as ui/Avatar: decorative, lazy, no
+ * credentials or referrer, and removed when it fails so the initials underneath remain. It fills its parent, so nothing shifts.
+ */
+export function ParticipantPhoto({ picture, className }: { picture?: string | null; className?: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (typeof picture !== "string" || !photoUrl.safeParse(picture).success || failed === picture) return null;
+  return (
+    <img
+      className={className}
+      src={picture}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(picture)}
+    />
+  );
+}
 
 export function Video({
   controller,
@@ -148,6 +175,7 @@ export function Tiles({
           ) : (
             <span className={styles.initials} aria-hidden="true" data-initials="">
               {initialsOf(p.name || t.someone)}
+              <ParticipantPhoto picture={p.picture} className={styles.initialsPhoto} />
             </span>
           )}
           {onPick && !p.local && (

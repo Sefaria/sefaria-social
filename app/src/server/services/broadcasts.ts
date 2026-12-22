@@ -161,5 +161,6 @@ export async function broadcastCallToken(identity: Identity, broadcastId: string
     userId: identity.userId,
     name: identity.name,
     role: roleOf(row, identity),
+    picture: identity.picture,
   });
 }

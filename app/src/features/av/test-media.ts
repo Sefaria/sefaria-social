@@ -88,7 +88,7 @@ export interface FakeEngineOptions {
    * the browser lists no "default" device; without it the fake reports null (the browser's default).
    */
   activeFirst?: boolean;
-  self?: { id: string; name: string };
+  self?: { id: string; name: string; picture?: string | null };
 }
 
 export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
@@ -169,6 +169,7 @@ export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
       }
       const local: CallParticipant = {
         ...self,
+        picture: self.picture ?? null,
         local: true,
         mic: options.mic && !deny,
         camera: options.camera && !deny,

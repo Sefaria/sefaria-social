@@ -3477,6 +3477,7 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 name: string;
+                                picture: string | null;
                             } | null;
                             /** Format: date-time */
                             createdAt: string;
@@ -3681,6 +3682,7 @@ export interface operations {
                             /** @enum {string} */
                             kind: "person" | "institution";
                             name: string;
+                            picture: string | null;
                         };
                         body: string;
                         canDelete: boolean;
@@ -3705,6 +3707,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "person" | "institution";
                                 name: string;
+                                picture: string | null;
                             } | null;
                             body: string | null;
                             createdAt: string | null;
@@ -3725,6 +3728,7 @@ export interface operations {
                             /** @enum {string} */
                             kind: "person" | "institution";
                             name: string;
+                            picture: string | null;
                         } | null;
                     };
                 };
@@ -3819,6 +3823,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "person" | "institution";
                                 name: string;
+                                picture: string | null;
                             };
                             body: string;
                             canDelete: boolean;
@@ -3843,6 +3848,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "person" | "institution";
                                     name: string;
+                                    picture: string | null;
                                 } | null;
                                 body: string | null;
                                 createdAt: string | null;
@@ -3863,6 +3869,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "person" | "institution";
                                 name: string;
+                                picture: string | null;
                             } | null;
                         };
                         replies: {
@@ -3873,6 +3880,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "person" | "institution";
                                 name: string;
+                                picture: string | null;
                             };
                             body: string;
                             canDelete: boolean;
@@ -4140,6 +4148,7 @@ export interface operations {
                             /** @enum {string} */
                             kind: "person" | "institution";
                             name: string;
+                            picture: string | null;
                         };
                         body: string;
                         canDelete: boolean;
@@ -4349,6 +4358,7 @@ export interface operations {
                             /** @enum {string} */
                             kind: "person" | "institution";
                             name: string;
+                            picture: string | null;
                             /** @constant */
                             verified?: true;
                             viewerFollows: boolean;
@@ -4419,6 +4429,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "person" | "institution";
                                 name: string;
+                                picture: string | null;
                             };
                             body: string;
                             canDelete: boolean;
@@ -4443,6 +4454,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "person" | "institution";
                                     name: string;
+                                    picture: string | null;
                                 } | null;
                                 body: string | null;
                                 createdAt: string | null;
@@ -4463,6 +4475,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "person" | "institution";
                                 name: string;
+                                picture: string | null;
                             } | null;
                         }[];
                         profile: {
@@ -4477,6 +4490,7 @@ export interface operations {
                             /** @enum {string} */
                             kind: "person" | "institution";
                             name: string;
+                            picture: string | null;
                             /** @constant */
                             verified?: true;
                             viewerFollows: boolean;
@@ -4783,6 +4797,7 @@ export interface operations {
                         /** @enum {string} */
                         kind: "person" | "institution";
                         name: string;
+                        picture: string | null;
                         /** @constant */
                         verified?: true;
                         viewerFollows: boolean;
@@ -4859,6 +4874,7 @@ export interface operations {
                         /** @enum {string} */
                         kind: "person" | "institution";
                         name: string;
+                        picture: string | null;
                         /** @constant */
                         verified?: true;
                         viewerFollows: boolean;
@@ -4925,6 +4941,7 @@ export interface operations {
                         /** @enum {string} */
                         kind: "person" | "institution";
                         name: string;
+                        picture: string | null;
                         /** @constant */
                         verified?: true;
                         viewerFollows: boolean;
@@ -7582,6 +7599,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "person" | "institution";
                                 name: string;
+                                picture: string | null;
                             };
                             body: string;
                             canDelete: boolean;
@@ -7606,6 +7624,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "person" | "institution";
                                     name: string;
+                                    picture: string | null;
                                 } | null;
                                 body: string | null;
                                 createdAt: string | null;
@@ -7626,6 +7645,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "person" | "institution";
                                 name: string;
+                                picture: string | null;
                             } | null;
                         }[];
                     };

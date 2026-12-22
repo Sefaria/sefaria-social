@@ -25,6 +25,7 @@ import { ApiError } from "../http/errors";
 import { contentUrl } from "./asset-content";
 import { notify, notifyFollowersOfPost, ownersOf } from "./notifications";
 import { canActAs, ensurePersonProfile } from "./person-profile";
+import { servedPicture } from "./picture";
 import { rank, type Candidate } from "./ranking";
 
 export const PAGE_SIZE = 20;
@@ -35,6 +36,8 @@ export interface AuthorDto {
   name: string;
   /** Spec 057. */
   handle: string;
+  /** Spec 106: the https photo Sefaria holds for a person; null for none, an http one and an institution. */
+  picture: string | null;
 }
 
 /** The post a quote quotes; body, ref, author and time are null when it was deleted. */
@@ -102,6 +105,7 @@ function postColumns(viewer: number) {
     authorKind: profiles.kind,
     authorName: profiles.name,
     authorHandle: profiles.handle,
+    authorImg: userDisplay.img,
     replyCount: sql<number>`(select count(*)::int from ${replies} where ${replies.postId} = ${posts.id})`,
     reactionCount: sql<number>`(select count(*)::int from ${reactions} where ${reactions.postId} = ${posts.id})`,
     reacted: sql<boolean>`exists (select 1 from ${reactions} where ${reactions.postId} = ${posts.id} and ${reactions.userId} = ${viewer})`,
@@ -124,6 +128,7 @@ type PostRow = {
   authorKind: string;
   authorName: string;
   authorHandle: string;
+  authorImg: string | null;
   replyCount: number;
   reactionCount: number;
   reacted: boolean;
@@ -140,7 +145,13 @@ const toPost = (r: PostRow): PostDto => ({
   id: r.id,
   body: r.body,
   ref: r.ref,
-  author: { id: r.authorId, kind: kindOf(r.authorKind), name: r.authorName, handle: r.authorHandle },
+  author: {
+    id: r.authorId,
+    kind: kindOf(r.authorKind),
+    name: r.authorName,
+    handle: r.authorHandle,
+    picture: servedPicture(r.authorImg),
+  },
   createdAt: r.createdAt.toISOString(),
   replyCount: Number(r.replyCount),
   reactionCount: Number(r.reactionCount),
@@ -284,9 +295,11 @@ async function withQuoted(db: Db, list: PostDto[]): Promise<PostDto[]> {
       authorKind: profiles.kind,
       authorName: profiles.name,
       authorHandle: profiles.handle,
+      authorImg: userDisplay.img,
     })
     .from(posts)
     .innerJoin(profiles, eq(profiles.id, posts.authorProfileId))
+    .leftJoin(userDisplay, eq(userDisplay.userId, profiles.userId))
     .where(and(inArray(posts.id, ids), isNull(posts.deletedAt)));
   const byId = new Map(rows.map((r) => [r.id, r]));
   return list.map((p) => {
@@ -299,7 +312,13 @@ async function withQuoted(db: Db, list: PostDto[]): Promise<PostDto[]> {
         body: q.body,
         ref: q.ref,
         createdAt: q.createdAt.toISOString(),
-        author: { id: q.authorId, kind: kindOf(q.authorKind), name: q.authorName, handle: q.authorHandle },
+        author: {
+          id: q.authorId,
+          kind: kindOf(q.authorKind),
+          name: q.authorName,
+          handle: q.authorHandle,
+          picture: servedPicture(q.authorImg),
+        },
       },
     };
   });
@@ -310,6 +329,7 @@ async function selectPosts(db: Db, viewer: number, where: SQL | undefined, limit
     .select(postColumns(viewer))
     .from(posts)
     .innerJoin(profiles, eq(profiles.id, posts.authorProfileId))
+    .leftJoin(userDisplay, eq(userDisplay.userId, profiles.userId))
     .where(and(isNull(posts.deletedAt), where))
     .orderBy(desc(posts.createdAt), desc(posts.id))
     .limit(limit);
@@ -327,10 +347,13 @@ async function postsInOrder(db: Db, viewer: number, ids: string[]): Promise<Post
 async function authorsById(db: Db, ids: string[]): Promise<Map<string, AuthorDto>> {
   if (!ids.length) return new Map();
   const rows = await db
-    .select({ id: profiles.id, kind: profiles.kind, name: profiles.name, handle: profiles.handle })
+    .select({ id: profiles.id, kind: profiles.kind, name: profiles.name, handle: profiles.handle, img: userDisplay.img })
     .from(profiles)
+    .leftJoin(userDisplay, eq(userDisplay.userId, profiles.userId))
     .where(inArray(profiles.id, ids));
-  return new Map(rows.map((r) => [r.id, { id: r.id, kind: kindOf(r.kind), name: r.name, handle: r.handle }]));
+  return new Map(
+    rows.map((r) => [r.id, { id: r.id, kind: kindOf(r.kind), name: r.name, handle: r.handle, picture: servedPicture(r.img) }]),
+  );
 }
 
 // ── Cursors ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -646,9 +669,11 @@ async function listReplies(db: Db, viewer: number, postId: string): Promise<Repl
       authorKind: profiles.kind,
       authorName: profiles.name,
       authorHandle: profiles.handle,
+      authorImg: userDisplay.img,
     })
     .from(replies)
     .innerJoin(profiles, eq(profiles.id, replies.authorProfileId))
+    .leftJoin(userDisplay, eq(userDisplay.userId, profiles.userId))
     .where(eq(replies.postId, postId))
     // conversation order (spec 031): the post's author's own replies first (X weights a reply the author engages with
     // highest), then replies from profiles the viewer follows, then everyone else; oldest first within each
@@ -662,7 +687,13 @@ async function listReplies(db: Db, viewer: number, postId: string): Promise<Repl
   return rows.map((r) => ({
     id: r.id,
     body: r.body,
-    author: { id: r.authorId, kind: kindOf(r.authorKind), name: r.authorName, handle: r.authorHandle },
+    author: {
+      id: r.authorId,
+      kind: kindOf(r.authorKind),
+      name: r.authorName,
+      handle: r.authorHandle,
+      picture: servedPicture(r.authorImg),
+    },
     createdAt: r.createdAt.toISOString(),
     canDelete: r.createdBy === viewer,
   }));
@@ -686,7 +717,13 @@ export async function createReply(identity: Identity, postId: string, body: stri
     return {
       id: row!.id,
       body: row!.body,
-      author: { id: own.id, kind: kindOf(own.kind), name: own.name, handle: own.handle },
+      author: {
+        id: own.id,
+        kind: kindOf(own.kind),
+        name: own.name,
+        handle: own.handle,
+        picture: servedPicture(identity.picture),
+      },
       createdAt: row!.createdAt.toISOString(),
       canDelete: true,
     };
