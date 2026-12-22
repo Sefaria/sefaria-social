@@ -81,6 +81,12 @@
   background: #000;
 }
 
+/* Spec 104: the learner's own camera is drawn as a mirror. A physical flip (not a logical property), so the Hebrew interface does
+   not undo it; it changes only the picture drawn here, not what is published or recorded. */
+.videoMirror {
+  transform: scaleX(-1);
+}
+
 .toggles,
 .controls {
   display: flex;

@@ -3665,7 +3665,9 @@
         "room-lobby"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/surface/camera-mirror.test.tsx"
+      ],
       "since": null,
       "changed": []
     },
