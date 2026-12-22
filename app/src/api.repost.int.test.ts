@@ -155,3 +155,21 @@ describe("spec 031: For you and the conversation", () => {
     expect(read.replies.map((r) => r.body)).toEqual(["from the author", "from a friend", "from a stranger"]);
   });
 });
+
+describe("spec 106: the reposter's photo as picture", () => {
+  // @feature IDENT-108 A learner's Sefaria profile photo shows wherever Rooms shows them
+  // @ac 106/AC-002
+  it("carries the photo on repostedBy", async () => {
+    const h = await load();
+    const teacher = await h.token(5151, { name: "Teacher" });
+    const friend = await h.token(4242, { name: "Friend", picture: "https://cdn.example.org/photos/f.png" });
+    const viewer = await h.token(7171, { name: "Viewer" });
+    const p = await post(h, teacher, { body: "A thought" });
+    await h.call("PUT", `/api/v1/posts/${p.id}/repost`, { token: friend });
+    const friendProfile = ((await h.call("GET", "/api/v1/profiles/me", { token: friend })).json as { id: string }).id;
+    await h.call("PUT", `/api/v1/profiles/${friendProfile}/follow`, { token: viewer });
+    const items = await page(h, viewer, "following");
+    const by = items.find((i) => i.repostedBy)?.repostedBy as (Author & { picture?: unknown }) | undefined;
+    expect(by?.picture).toBe("https://cdn.example.org/photos/f.png");
+  });
+});

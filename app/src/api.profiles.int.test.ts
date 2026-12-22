@@ -216,3 +216,80 @@ describe("spec 026: notifications", () => {
     expect([after.unread, after.notifications.every((n) => n.read)]).toEqual([0, true]);
   });
 });
+
+describe("spec 106: the Sefaria photo as picture", () => {
+  const PHOTO = "https://cdn.example.org/photos/dina.png";
+  // @feature IDENT-108 A learner's Sefaria profile photo shows wherever Rooms shows them
+  // @ac 106/AC-001
+  it("carries an https photo as picture on me, a profile and suggestions, and null for none, an http one and an institution", async () => {
+    const h = await load();
+    const withPhoto = await h.token(4242, { name: "Dina", picture: PHOTO });
+    const noPhoto = await h.token(5151, { name: "Plain" });
+    const httpPhoto = await h.token(6161, { name: "Insecure", picture: "http://cdn.example.org/p.png" });
+    const viewer = await h.token(7171, { name: "Viewer" });
+    const mine = await me(h, withPhoto);
+    const plain = await me(h, noPhoto);
+    const insecure = await me(h, httpPhoto);
+    const shul = await institution(h, "Kehilat Ohr");
+    expect((mine as Me & { picture?: unknown }).picture).toBe(PHOTO);
+    expect((plain as Me & { picture?: unknown }).picture).toBeNull();
+    expect((insecure as Me & { picture?: unknown }).picture).toBeNull();
+    const get = async (id: string) =>
+      ((await h.call("GET", `/api/v1/profiles/${id}`, { token: viewer })).json as { profile: { picture?: unknown } }).profile
+        .picture;
+    expect(await get(mine.id)).toBe(PHOTO);
+    expect(await get(plain.id)).toBeNull();
+    expect(await get(shul)).toBeNull();
+    const list = (await h.call("GET", "/api/v1/profiles?suggested=1", { token: viewer })).json as {
+      profiles: { id: string; picture?: unknown }[];
+    };
+    const byId = new Map(list.profiles.map((p) => [p.id, p.picture]));
+    expect(byId.get(shul)).toBeNull();
+    expect(byId.get(mine.id)).toBe(PHOTO);
+  });
+
+  // @feature IDENT-108 A learner's Sefaria profile photo shows wherever Rooms shows them
+  // @ac 106/AC-002
+  it("carries the actor's photo on a notification", async () => {
+    const h = await load();
+    const teacher = await h.token(5151, { name: "Teacher" });
+    const learner = await h.token(4242, { name: "Learner", picture: PHOTO });
+    const tp = await me(h, teacher);
+    await h.call("PUT", `/api/v1/profiles/${tp.id}/follow`, { token: learner });
+    const list = (await h.call("GET", "/api/v1/notifications", { token: teacher })).json as {
+      notifications: { actor: { name: string; picture?: unknown } | null }[];
+    };
+    expect(list.notifications[0]?.actor).toMatchObject({ name: "Learner", picture: PHOTO });
+  });
+
+  // @feature IDENT-108 A learner's Sefaria profile photo shows wherever Rooms shows them
+  // @ac 106/AC-006
+  it("serves the new photo after the person changes it on Sefaria", async () => {
+    const h = await load();
+    const viewer = await h.token(7171, { name: "Viewer" });
+    const first = await h.token(4242, { name: "Dina", picture: PHOTO });
+    const mine = await me(h, first);
+    const read = async () =>
+      ((await h.call("GET", `/api/v1/profiles/${mine.id}`, { token: viewer })).json as { profile: { picture?: unknown } }).profile
+        .picture;
+    expect(await read()).toBe(PHOTO);
+    await me(h, await h.token(4242, { name: "Dina", picture: "https://cdn.example.org/photos/new.png" }));
+    expect(await read()).toBe("https://cdn.example.org/photos/new.png");
+  });
+
+  // @feature IDENT-108 A learner's Sefaria profile photo shows wherever Rooms shows them
+  // @ac 106/AC-006
+  it("keeps the photo when a stand-in identity without one (a recording's owner) makes the profile", async () => {
+    const h = await load();
+    const first = await h.token(4242, { name: "Dina", picture: PHOTO });
+    const mine = await me(h, first);
+    const { ensurePersonProfile } = await import("./server/services/person-profile");
+    const { getDb } = await import("./server/db/client");
+    await ensurePersonProfile(getDb(), { userId: 4242, name: "Dina", picture: null, staff: false });
+    const viewer = await h.token(7171, { name: "Viewer" });
+    const read = (await h.call("GET", `/api/v1/profiles/${mine.id}`, { token: viewer })).json as {
+      profile: { picture?: unknown };
+    };
+    expect(read.profile.picture).toBe(PHOTO);
+  });
+});
