@@ -3,25 +3,26 @@
 The deterministic half of the software factory (plan sections 5.3–5.5, 5.9, 5.10). Plain Node ESM, no build step:
 `npm run factory -- <command>`. How to work with it: `docs/runbooks/working-in-the-factory.md`.
 
-| File               | Command                      | What                                                                                                               |
-| ------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `compile.mjs`      | `compile NNN [--draft]`      | spec + `tasks.yaml` → `workorder.json`; creates planned atlas entries                                              |
-| `approve.mjs`      | `approve NNN --by <email>`   | a human records agreement in `specs/approvals.json`                                                                |
-| `approval.mjs`     | `approval record\|check`     | approval on the pull request: record an owner's comment or review, check a spec against evidence                   |
-| `owners.json`      |                              | the GitHub logins that may approve a spec on its pull request                                                      |
-| `branches.json`    |                              | the default branch (`main`, a person merges to it) and the landing branch (`dev`), spec 092                        |
-| `gate.mjs`         | `gate --base <ref>`          | the CI spec gate                                                                                                   |
-| `doctor.mjs`       | `doctor [--skip-tests]`      | factory health                                                                                                     |
-| `prove-red.mjs`    | `prove-red --base <ref>`     | new `@ac` tests must fail on the merge base, on an assertion                                                       |
-| `atlas.mjs`        | `atlas [--base <ref>]`       | feature atlas checks                                                                                               |
-| `atlas-build.mjs`  | `atlas:build`                | atlas → one HTML page                                                                                              |
-| `present.mjs`      | `present NNN [--out <file>]` | a spec's plan page, one self-contained HTML file rendered from its files                                           |
-| `build.mjs`        | `next NNN`, `stop NNN`       | the build of an approved spec: what to build next on its build branch, and why it stopped                          |
-| `lib/gh.mjs`       |                              | the one place that runs the GitHub CLI (`gh api`, read only; the runner is injectable)                             |
-| `lib/branches.mjs` |                              | `loadBranches`: the two branch names from `branches.json`, validated; the only place that reads it                 |
-| `lib/paths.mjs`    |                              | protected, product, housekeeping paths: the one list hooks, gate and doctor share                                  |
-| `schemas/`         |                              | JSON Schemas: spec frontmatter, `tasks.yaml`, `workorder.json`, `features.json`, `approvals.json`, `branches.json` |
-| `test/`            | `npm run test:factory`       | every rule's negative test, in fixture git repos (`@guard <module>/<rule>`)                                        |
+| File                 | Command                      | What                                                                                                               |
+| -------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `compile.mjs`        | `compile NNN [--draft]`      | spec + `tasks.yaml` → `workorder.json`; creates planned atlas entries                                              |
+| `approve.mjs`        | `approve NNN --by <email>`   | a human records agreement in `specs/approvals.json`                                                                |
+| `approval.mjs`       | `approval record\|check`     | approval on the pull request: record an owner's comment or review, check a spec against evidence                   |
+| `owners.json`        |                              | the GitHub logins that may approve a spec on its pull request                                                      |
+| `branches.json`      |                              | the default branch (`main`, a person merges to it) and the landing branch (`dev`), spec 092                        |
+| `gate.mjs`           | `gate --base <ref>`          | the CI spec gate                                                                                                   |
+| `doctor.mjs`         | `doctor [--skip-tests]`      | factory health                                                                                                     |
+| `prove-red.mjs`      | `prove-red --base <ref>`     | new `@ac` tests must fail on the merge base, on an assertion                                                       |
+| `atlas.mjs`          | `atlas [--base <ref>]`       | feature atlas checks                                                                                               |
+| `atlas-build.mjs`    | `atlas:build`                | atlas → one HTML page                                                                                              |
+| `present.mjs`        | `present NNN [--out <file>]` | a spec's plan page, one self-contained HTML file rendered from its files                                           |
+| `build.mjs`          | `next`, `aside`, `stop`      | the build of an approved spec: what to build next, which tasks were set aside, and why it stopped                  |
+| `since-approval.mjs` |                              | what changed since an owner's approval: recorded spec changes, protected paths, tests that lost lines (spec 094)   |
+| `lib/gh.mjs`         |                              | the one place that runs the GitHub CLI (`gh api`, read only; the runner is injectable)                             |
+| `lib/branches.mjs`   |                              | `loadBranches`: the two branch names from `branches.json`, validated; the only place that reads it                 |
+| `lib/paths.mjs`      |                              | protected, product, housekeeping paths: the one list hooks, gate and doctor share                                  |
+| `schemas/`           |                              | JSON Schemas: spec frontmatter, `tasks.yaml`, `workorder.json`, `features.json`, `approvals.json`, `branches.json` |
+| `test/`              | `npm run test:factory`       | every rule's negative test, in fixture git repos (`@guard <module>/<rule>`)                                        |
 
 Every rule is listed in its module's exported `RULES`; `doctor` fails when a rule has no test tagged `@guard <module>/<rule>`.
 Agent lanes (F2; how to operate them: `docs/runbooks/agent-lanes.md`):
@@ -92,8 +93,8 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
     `https://github.com/<owner>/<repo>/pull/<n>` URL) when given. The button's script, `COPY_SCRIPT`, is a fixed string
     with no value from a file in it, and the only script a page may hold.
   - The result band: `--result --report <file>`. The report is what `factory report NNN --json` will print, checked by
-    `reportProblems`: `{ "spec": "NNN", "tasks": [{ "id": "T-001", "state": "merged" | "ready" | "waiting" }],
-"differences": [{ "kind": "task-added" | "task-dropped" | "task-reordered" | "plan-changed" | "file-outside-tasks" |
+    `reportProblems`: `{ "spec": "NNN", "tasks": [{ "id": "T-001", "state": "merged" | "ready" | "waiting" | "set-aside" }],
+"differences": [{ "kind": "spec-changed" | "task-set-aside" | "criterion-not-built" | "test-changed" | "task-added" | "task-dropped" | "task-reordered" | "plan-changed" | "file-outside-tasks" |
 "criterion-untested" | "finding-open", "detail": "<text>" }], "pull_url": "https://github.com/…/pull/<n>" | null }`;
     an optional `stop` (`null` or `{ "reason", "task", "detail", "at" }`, reason from `STOP_REASONS`, checked by
     `stopProblems`); other top-level keys are ignored. A stop is shown first in the band, before the differences and
@@ -161,6 +162,28 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
   running: `branches-ignore`, `paths`, `paths-ignore`, a negated pattern (`'!dev'`) in `branches`, and `tags` or `tags-ignore` without `branches` (guard
   `doctor/landing-branch`). Branch names follow git's rules (`git check-ref-format --branch`). Pull requests into any base already run CI.
 
+## What changed since the approval (`since-approval.mjs`, spec 094)
+
+- `approvalOf(root, spec, evidence, { owners, head })` is what the gate, `next`, `report`, `landable`, `approval check` and
+  `present` ask. The newest valid approval of exactly this text answers with `changes: []`. Else the newest valid approval of
+  an earlier text (`earlier`, from `approvalFromEvidence`; one that covers a plan before one that does not) answers when, from
+  its commit to `head`, `specChanges` finds only recorded changes, every criterion of the approved text is still in the spec
+  (guard `since-approval/keeps-criteria`) and `risk` is the approved one (`since-approval/keeps-risk`).
+- `specChanges(root, spec, { since, head })` walks every commit that touched `spec.md` or `acceptance.feature` and keeps those
+  whose content hash differs from all their parents'. Each needs the trailer `Spec-Change: NNN <why>`, or to be git's own
+  revert of one already listed, and (a merge aside) to hold those two files alone, so that `git revert` undoes it without
+  touching the others (`since-approval/recorded-change`). Each answers its commit, reason and criteria before and after.
+- `gate/protected-widened`: a changed protected path must be named by a task of `tasks.yaml` at the approved commit, whatever the
+  file list says now; when the approval covers no plan that can be read, the gate says so in a notice.
+- `gate/finished-spec`: a pull request that changes a spec whose approved tasks are all merged in its base needs a new approval.
+- `testChanges` lists, along the build branch's own merges, each test or snapshot that lost lines or was deleted, and by which
+  task. Whether the test is weaker is the owner's to judge; REVIEW.md makes a weakened test CRITICAL for the independent review.
+- Tasks already merged are counted from the first valid approval in this history, so a second approval does not rebuild them.
+- `npm run factory -- aside NNN --reason review-limit|ci-red|cannot-build --task T-xxx --detail <text>` adds
+  `{ task, reason, detail, at }` to `specs/NNN-slug/aside.json`. Read as committed on the build branch: `next` leaves out the
+  task and every task that waits on it (`notBuilt`; `not_built` in its JSON), and answers `done` when nothing else is left. A
+  malformed file is an error, never "none".
+
 ## The build (`next`, `stop`, `landable`, `report`, spec 091)
 
 - The build branch of a spec is `b/<spec folder>` (`buildBranch`), cut from the approved commit (the `commit` of the
@@ -200,7 +223,8 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
   `{ "spec", "reason", "task", "detail", "at" }` (`at` an ISO time). The reasons are a fixed list, `STOP_REASONS` (defined
   in `present.mjs`, re-exported by `build.mjs`): `review-limit` (the review still blocks at its limit), `ci-red` (CI is
   red after two fixes), `file-outside-task` (a task needs a file outside its list), `spec-change` (the spec would have to
-  change). Any other reason, a missing or repeated option, or an unknown argument is a usage error (exit 2). The task must
+  change), and since spec 094 `owner-asked`, the only one a session still records: a build stops only when the owner says so
+  (the others are read in older stops). Any other reason, a missing or repeated option, or an unknown argument is a usage error (exit 2). The task must
   be in `tasks.yaml`. It never overwrites a stop, in the checkout or on the build branch (exit 1, printing the one there).
   The value after an option is taken as given, even when it begins with `--` (`--detail "--force was needed"`). The file
   is committed on the build branch without a `Task:` trailer and pushed, so every later session in any checkout sees it;
@@ -230,7 +254,8 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
   - **A finished build into the landing branch** (`landing`, spec 092): the head must be a spec's build branch, exactly
     its tip as the build reads it (`buildRef`: origin's when it exists). Yes only when all of these hold; each that does
     not is printed as `  x <reason>: <detail>` (guard `build/lands-when-finished`): `task not merged` (every task of the
-    plan, from `report`); `stopped` (a stop wherever `next` reads one, a malformed one included); `result did not pass`
+    plan, from `report`, except one set aside or waiting on one, each a notice; with none merged it is a no, guard
+    `build/aside-is-told`); `stopped` (a stop wherever `next` reads one, a malformed one included); `result did not pass`
     (as in 3); `file outside every task`, `criterion without a test`, `review finding open` (an open CRITICAL or HIGH
     finding, or a task whose review is not known) and `task dropped` (also when the approved plan cannot be read, so a
     dropped task is not known), each one of `report`'s differences; and the default branch requires a pull request (guard
@@ -253,8 +278,10 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
   branch the checked-out HEAD must be its tip: otherwise report refuses (exit 1) with the fix `git switch <branch>`, and
   never prints "no differences" for another tree. `tasks.yaml`, the plan and the tagged tests are read at the build
   branch (HEAD when there is none yet), not from uncommitted edits. A stop counts as `next` counts it. Otherwise each task's state
-  (`merged`; `ready`, what `next` would hand out now; `waiting`), then the differences from the approved plan, in this
+  (`merged`; `ready`, what `next` would hand out now; `waiting`; `set-aside`), then the differences from the approved plan, in this
   order (`DIFFERENCE_KINDS`):
+  - `spec-changed` (each recorded change: the criteria before and after, the reason, the commit to revert), `task-set-aside`
+    (each task not built, and why), `criterion-not-built` (an untested criterion of such a task) and `test-changed` (spec 094).
   - `task-added`, `task-dropped`, `task-reordered`: `tasks.yaml` now against `tasks.yaml` at the approved commit (`git
 show <commit>:<path>`).
   - `plan-changed`: each of `plan.md`, `tasks.yaml` at the build branch changed since the approval. When the approved plan
@@ -284,7 +311,8 @@ malformed`), `landed on <landing>` (the build branch's tip, as `buildRef` reads 
 - `npm run factory -- promotion [--facts <file>] [--json]` (`promotion.mjs`, spec 092, AC-007): what a promotion of the
   landing branch to the default branch would carry, both named in `factory/branches.json`. It prints the specs named by
   `Spec:` trailers in `origin/<default>..origin/<landing>`, each with its tasks (`Task: NNN/T-xxx` for that spec, or an
-  unqualified `Task: T-xxx` on a commit that names one spec; `specsBetween`); whether CI's `result` passed on the landing
+  unqualified `Task: T-xxx` on a commit that names one spec; `specsBetween`), its changes since the approval, its tasks set
+  aside and its result page, and each test of the default branch that lost lines (`finalReview`, spec 094); whether CI's `result` passed on the landing
   branch's head; and whether the landing branch contains the default branch's head. Exit 1 when `result` did not pass or
   the head is not contained, each said in one `  x` line with what to do (guard `build/promotion-ready`, a rule of
   `build.mjs` so doctor collects it); exit 0 otherwise, also when there is no spec to promote. `result` comes from `--facts
@@ -292,7 +320,7 @@ malformed`), `landed on <landing>` (the build branch's tip, as `buildRef` reads 
   `promotionFactsProblems`, and refused when it is of another branch or commit), or through `gh` with `resultOf(gh, sha)`,
   the same validated read of GitHub Actions' `result` check runs that `pullFacts` uses. Missing `origin/<branch>` refs
   are a refusal with the fetch to run. `--json` prints `{ ready, default, landing, default_head, landing_head, specs,
-result, contains, reasons }`. It merges nothing and opens nothing: a person opens and merges the promotion.
+review, result, contains, reasons }`. It merges nothing and opens nothing: a person opens and merges the promotion.
 - `lib/gh.mjs` `ghClient({ run })`: `get(path)` and `getAll(path)` as `gh api repos/{owner}/{repo}<path>` (`--paginate
 --slurp` for lists), the same shape as `approval-github.mjs`'s `client()`, so `fetchEvidence` reads through it
   unchanged. `run` defaults to `execFileSync("gh", …)` in the `--root` repository, with no shell and a 60 s limit; gh's
@@ -307,7 +335,9 @@ result, contains, reasons }`. It merges nothing and opens nothing: a person open
   order, a step naming `factory -- next`, a step that builds one task with the `build-task` skill, a step naming
   `factory -- landable` before the step that merges (`gh pr merge`, a separate later step), and after the merge a step
   naming `factory -- report` with `factory -- present … --result` at or after it; or when the file does not name every stop
-  reason of `STOP_REASONS` (`review-limit`, `ci-red`, `file-outside-task`, `spec-change`) and `factory -- stop`. It also
+  reason of `STOP_REASONS` (`review-limit`, `ci-red`, `file-outside-task`, `spec-change`, `owner-asked`) and `factory -- stop`. (`build-goes-on` checks
+  what both build skills say about failures, file lists, spec changes and tasks set aside; `grill-steps` the order of
+  `/grill-architecture`; spec 094.) It also
   fails when a protection is gone: the step naming `factory -- next` does not first run `` `git fetch origin` ``; more
   than one step runs `gh pr merge`; the merge step lacks `--match-head-commit <head_sha>` or does not say it runs only on
   `` `landable: yes` ``; the file names `--admin` anywhere; a backticked command in a step passes `--facts` or
@@ -340,7 +370,7 @@ evidence block for the pull request body (`--out <file>` also writes it).
   no active task, the branch. `review check` reads the latest one: `STALE` (exit 1) when HEAD is no longer the commit it read,
   otherwise that review's result. Run it right before opening the pull request. Both files are validated on every read; a
   malformed state is an error (`review: FAIL`, with the fix), never an empty state and never a pass.
-- After three blocking reviews of one task in a row, `review run` prints `LIMIT REACHED` with the third review's findings and
+- After six blocking reviews of one task in a row (`LIMIT`; three before spec 094), `review run` prints `LIMIT REACHED` with the last review's findings and
   does not call Codex again (exit 1). A pass resets the count; a review that did not run neither counts nor resets.
 - Tests put a fake `codex` on `PATH` (written by `test/acceptance-088.test.mjs`); no test calls the real one.
 
