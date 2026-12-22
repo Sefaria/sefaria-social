@@ -6,6 +6,8 @@
     - "app/src/server/services/profiles.ts"
     - "app/src/server/services/posts.ts"
     - "app/src/server/services/notifications.ts"
+    - "app/src/server/services/person-profile.ts"
+    - "app/src/features/notifications/sentence.test.ts"
     - "app/src/server/api/contracts.ts"
     - "packages/api-client/openapi.json"
     - "packages/api-client/src/schema.ts"

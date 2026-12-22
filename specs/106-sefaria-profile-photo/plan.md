@@ -22,7 +22,12 @@ This plan serves it, draws it, and carries it into calls. Three tasks, server fi
 - `Profile` gains `picture` the same way. All additions are a new nullable field: additive, `api:breaking` stays green. The
   OpenAPI document and the generated client types are regenerated (`npm run api:generate`); the client does not zod-parse
   these responses today, so the generated types are its whole change.
-- AC-006 needs no new code: the photo is read at request time from `user_display`, which the next token overwrites. An
+- Amended during the build (the owner's call, 2026-12-22): `user_display` is not written on every authenticated request,
+  only on room, broadcast and recording calls, so a learner who only reads, posts or follows would have no photo.
+  `ensurePersonProfile` in `person-profile.ts` (called by `getMe`, `createPost`, `createReply`, follows and the rest) now
+  also calls `upsertDisplay(db, identity)`. `features/notifications/sentence.test.ts` is added because its actor fixture
+  must carry the new `picture` field to type-check. Both files are added to T-001.
+- AC-006 then needs no further code: the photo is read at request time from `user_display`, which the next token overwrites. An
   integration test proves it by sending a second token with a new `picture` and reading the profile again.
 
 ### T-002 Avatars draw the photo (AC-003, AC-004, AC-007)
