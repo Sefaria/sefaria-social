@@ -45,6 +45,29 @@ async function decode(token: string, secret: string): Promise<LiveKitClaims> {
   return payload as LiveKitClaims;
 }
 
+describe("spec 106: a call token carries the learner's photo", () => {
+  // @feature IDENT-108 A learner's Sefaria profile photo shows wherever Rooms shows them
+  // @ac 106/AC-005
+  it("puts an https picture in the token's metadata, and null for none or for an http one", async () => {
+    const { h, livekit } = await load();
+    const photo = "https://storage.googleapis.com/img.sefaria.org/profile_pics/dana.png";
+    const owner = await h.token(5151, { name: "Avi Owner", picture: photo });
+    const plain = await h.token(4242, { name: "Dana Member" });
+    const insecure = await h.token(4243, { name: "Ben Member", picture: "http://example.org/ben.png" });
+    const room = (await h.call("POST", "/api/v1/rooms", { token: owner, body: { title: "Daf Yomi" } })).json as Room;
+    await h.call("POST", `/api/v1/rooms/${room.id}/members`, { token: plain });
+    await h.call("POST", `/api/v1/rooms/${room.id}/members`, { token: insecure });
+    const metaOf = async (t: string) => {
+      const res = await h.call("POST", `/api/v1/rooms/${room.id}/call/token`, { token: t });
+      expect(res.status).toBe(200);
+      return JSON.parse((await decode((res.json as CallToken).token, livekit.secret)).metadata ?? "null");
+    };
+    expect(await metaOf(owner)).toEqual({ v: 1, role: "owner", picture: photo });
+    expect(await metaOf(plain)).toEqual({ v: 1, role: "member", picture: null });
+    expect(await metaOf(insecure)).toEqual({ v: 1, role: "member", picture: null });
+  });
+});
+
 describe("spec 033: call tokens", () => {
   // @feature API-046 Call token endpoint for room members
   // @ac 033/AC-001
@@ -66,7 +89,7 @@ describe("spec 033: call tokens", () => {
     expect(claims.sub).toBe("u:4242");
     expect(claims.name).toBe("Dana Member");
     expect(claims.video?.room).toBe(`room_${room.id}`);
-    expect(JSON.parse(claims.metadata ?? "null")).toEqual({ v: 1, role: "member" });
+    expect(JSON.parse(claims.metadata ?? "null")).toEqual({ v: 1, role: "member", picture: null });
     expect(claims.exp! - before).toBeGreaterThanOrEqual(600 - 2);
     expect(claims.exp! - before).toBeLessThanOrEqual(600 + 2);
     expect(Math.floor(Date.parse(body.expiresAt) / 1000)).toBe(claims.exp);
@@ -75,7 +98,7 @@ describe("spec 033: call tokens", () => {
     expect(own.status).toBe(200);
     const ownClaims = await decode((own.json as CallToken).token, livekit.secret);
     expect([ownClaims.sub, ownClaims.name]).toEqual(["u:5151", "Avi Owner"]);
-    expect(JSON.parse(ownClaims.metadata ?? "null")).toEqual({ v: 1, role: "owner" });
+    expect(JSON.parse(ownClaims.metadata ?? "null")).toEqual({ v: 1, role: "owner", picture: null });
   });
 
   // @feature API-046 Call token endpoint for room members

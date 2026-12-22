@@ -96,7 +96,11 @@ export function ActivityPage() {
                 data-notification={n.kind}
                 data-read={n.read ? "true" : "false"}
               >
-                {n.actor ? <Avatar id={n.actor.id} name={n.actor.name} kind="person" size={36} /> : <span />}
+                {n.actor ? (
+                  <Avatar id={n.actor.id} name={n.actor.name} kind="person" picture={n.actor.picture} size={36} />
+                ) : (
+                  <span />
+                )}
                 <div className={styles.text}>
                   {n.kind === "room_invite" && n.room ? (
                     <span className={styles.inviteLine}>
