@@ -11,6 +11,7 @@ import {
   type RemoteTrack,
 } from "livekit-client";
 import { z } from "zod";
+import { joinOrder } from "./join-order";
 import {
   asPermissionError,
   MediaPermissionError,
@@ -158,7 +159,7 @@ function connected(room: Room): CallMedia & { attachExisting(): void } {
     },
     participants: () => [
       participant(room.localParticipant, true),
-      ...[...room.remoteParticipants.values()].map((p) => participant(p, false)),
+      ...joinOrder([...room.remoteParticipants.values()]).map((p) => participant(p, false)),
     ],
     subscribe(cb) {
       listeners.add(cb);

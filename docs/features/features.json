@@ -3101,7 +3101,12 @@
         "app/src/surface/call.test.tsx"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "105",
+          "date": "2026-12-22"
+        }
+      ]
     },
     {
       "id": "SESS-059",
@@ -3733,6 +3738,34 @@
       "tests": [
         "app/src/surface/camera-mirror.test.tsx",
         "e2e/camera-mirror.spec.ts"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-085",
+      "area": "sess",
+      "name": "Faces in the call window stay in place when someone starts speaking",
+      "description": "",
+      "status": "built",
+      "spec": "105",
+      "acs": [
+        "105/AC-001",
+        "105/AC-002",
+        "105/AC-003",
+        "105/AC-004",
+        "105/AC-005",
+        "105/AC-006",
+        "105/AC-007"
+      ],
+      "surfaces": [
+        "call"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/surface/call-tile-order.test.tsx",
+        "app/src/features/av/join-order.test.ts",
+        "e2e/call-tile-order.spec.ts"
       ],
       "since": null,
       "changed": []
