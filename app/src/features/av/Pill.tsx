@@ -17,7 +17,7 @@ const initials = (name: string) =>
     .toUpperCase() || "?";
 
 /**
- * The call window's smallest size (spec 035 AC-003): who is on the call, who is speaking, the microphone, and Expand. No video
+ * The call window's smallest size (spec 035 AC-003): who is on the call (the viewer, then the others in arrival order, spec 105), who is speaking, the microphone, and Expand. No video
  * is received while it shows (AC-011).
  */
 export function Pill({
