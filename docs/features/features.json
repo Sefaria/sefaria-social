@@ -3650,7 +3650,7 @@
       "area": "sess",
       "name": "Your own camera shows as a mirror, as in other video calls, while everyone else sees you the right way round",
       "description": "",
-      "status": "planned",
+      "status": "built",
       "spec": "104",
       "acs": [
         "104/AC-001",
@@ -3666,7 +3666,8 @@
       ],
       "depends_on": {},
       "tests": [
-        "app/src/surface/camera-mirror.test.tsx"
+        "app/src/surface/camera-mirror.test.tsx",
+        "e2e/camera-mirror.spec.ts"
       ],
       "since": null,
       "changed": []
