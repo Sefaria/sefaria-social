@@ -23,17 +23,17 @@ corrected.
 
 ## Risks
 
-| Risk | What the plan does |
-| --- | --- |
-| A test elsewhere still expects "Sefaria Social" as the page's `h1` and goes red | the task lists the contract test and both e2e specs that assert it; a grep for the old text is part of the build |
-| HOST-000 is left `built` with no tagged test once its test moves | HOST-000 keeps a tagged test (the contract test's `/social` row asserts the page renders) or is marked `changed` per the atlas rules; `factory atlas` in verify catches either |
-| Spec 090 also brands the navigation and lands second | different files (navigation, not the page heading); whichever lands second keeps both |
-| The Hebrew string is wrong for its reader | it is the spec's text verbatim |
+| Risk                                                                            | What the plan does                                                                                                                                                             |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A test elsewhere still expects "Sefaria Social" as the page's `h1` and goes red | the task lists the contract test and both e2e specs that assert it; a grep for the old text is part of the build                                                               |
+| HOST-000 is left `built` with no tagged test once its test moves                | HOST-000 keeps a tagged test (the contract test's `/social` row asserts the page renders) or is marked `changed` per the atlas rules; `factory atlas` in verify catches either |
+| Spec 090 also brands the navigation and lands second                            | different files (navigation, not the page heading); whichever lands second keeps both                                                                                          |
+| The Hebrew string is wrong for its reader                                       | it is the spec's text verbatim                                                                                                                                                 |
 
 ## Test strategy
 
-| Criterion | Test, and why it fails today |
-| --- | --- |
-| AC-001 | `FeedPage.test.tsx` renders `FeedPage` under a fake host in English and in Hebrew and expects one `h1` reading "Sefaria Rooms" / "ספריא חדרים"; today the heading is "Sefaria Social" |
-| AC-002 | `FeedPage.test.tsx` expects no text containing `Surface:` or `SurfaceHost contract`; today the `<p>` shows it |
-| AC-003 | `FeedPage.test.tsx` expects `main[data-contract-version="1.0"]`, equal to `CONTRACT_VERSION`; today `main` has no attribute |
+| Criterion | Test, and why it fails today                                                                                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-001    | `FeedPage.test.tsx` renders `FeedPage` under a fake host in English and in Hebrew and expects one `h1` reading "Sefaria Rooms" / "ספריא חדרים"; today the heading is "Sefaria Social" |
+| AC-002    | `FeedPage.test.tsx` expects no text containing `Surface:` or `SurfaceHost contract`; today the `<p>` shows it                                                                         |
+| AC-003    | `FeedPage.test.tsx` expects `main[data-contract-version="1.0"]`, equal to `CONTRACT_VERSION`; today `main` has no attribute                                                           |
