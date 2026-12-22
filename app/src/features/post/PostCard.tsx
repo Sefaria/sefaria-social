@@ -82,7 +82,13 @@ export function PostCard({
         </p>
       ) : null}
       <Link to="/social/u/$profileId" params={{ profileId: post.author.id }} tabIndex={-1} className={styles.avatarLink}>
-        <Avatar id={post.author.id} name={post.author.name} kind={post.author.kind} size={standalone ? 48 : 40} />
+        <Avatar
+          id={post.author.id}
+          name={post.author.name}
+          kind={post.author.kind}
+          picture={post.author.picture}
+          size={standalone ? 48 : 40}
+        />
       </Link>
       <div className={styles.main}>
         <header className={styles.header}>

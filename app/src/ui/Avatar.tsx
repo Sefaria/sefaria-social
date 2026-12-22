@@ -2,7 +2,7 @@
 // set, the initials in ink. The colour is chosen from the profile's id, so the same person always looks the same. The set leaves
 // out the Labs signals (teal is live, violet is a model). Institutions are rounded squares, people are circles. Decorative: the
 // name next to it is the accessible label.
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import styles from "./kit.module.css";
 
 /** The Labs cursor colours: each at 3:1 or more on white, none of them a signal colour. */
@@ -35,12 +35,17 @@ export function Avatar({
   name,
   kind,
   size = 40,
+  picture,
 }: {
   id: string;
   name: string;
   kind: "person" | "institution";
   size?: number;
+  /** The person's Sefaria photo (an https address), drawn over the initials; a photo that fails to load is dropped. */
+  picture?: string | null;
 }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const showPhoto = typeof picture === "string" && picture !== "" && failed !== picture;
   return (
     <span
       aria-hidden="true"
@@ -51,6 +56,17 @@ export function Avatar({
       data-avatar=""
     >
       {initials(name)}
+      {showPhoto ? (
+        <img
+          className={styles.avatarPhoto}
+          src={picture}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(picture)}
+        />
+      ) : null}
     </span>
   );
 }

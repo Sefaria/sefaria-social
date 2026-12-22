@@ -104,7 +104,12 @@ export function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
   return (
     <form className={styles.composer} onSubmit={(e) => void submit(e)} aria-label={t.composerLabel} data-composer="">
       {me ? (
-        <Avatar id={author?.id ?? me.id} name={author?.name ?? me.name} kind={author ? "institution" : "person"} />
+        <Avatar
+          id={author?.id ?? me.id}
+          name={author?.name ?? me.name}
+          kind={author ? "institution" : "person"}
+          picture={author ? null : me.picture}
+        />
       ) : (
         <span className={`${kit.skeleton} ${styles.avatarSkeleton}`} aria-hidden="true" />
       )}
