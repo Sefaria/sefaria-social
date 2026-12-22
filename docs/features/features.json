@@ -1244,6 +1244,26 @@
       "changed": []
     },
     {
+      "id": "HOST-012",
+      "area": "host",
+      "name": "The Social page is headed Sefaria Rooms, with no developer line under it",
+      "description": "",
+      "status": "planned",
+      "spec": "103",
+      "acs": [
+        "103/AC-001",
+        "103/AC-002",
+        "103/AC-003"
+      ],
+      "surfaces": [
+        "feed"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "IDENT-006",
       "area": "ident",
       "name": "Sefaria identity token verified on every API call",
@@ -3638,7 +3658,10 @@
         "call"
       ],
       "depends_on": {},
-      "tests": ["app/src/surface/screen-stage.test.tsx", "e2e/screen-share.spec.ts"],
+      "tests": [
+        "app/src/surface/screen-stage.test.tsx",
+        "e2e/screen-share.spec.ts"
+      ],
       "since": null,
       "changed": []
     },
