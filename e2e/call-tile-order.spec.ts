@@ -2,6 +2,7 @@
 // order of the faces from the tiles' data-participant attributes only, with no media frames: the viewer first, then the
 // others by when they joined, the same for every viewer; someone who leaves and joins again goes last. Desktop only: the
 // phone's strip is not the tiles' order (spec 037).
+import { z } from "zod";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { STACK } from "./stack/config";
 import { tokenFor, type Persona } from "./stack/tokens";
@@ -35,6 +36,7 @@ const api = (token: string, method: string, p: string, body?: unknown) =>
     method,
     headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(15_000),
   });
 
 /** Join the room's call from its lobby with the camera on and the microphone off. */
@@ -73,7 +75,7 @@ test.describe("the order of faces in a call", () => {
 
     const created = await api(d!.token, "POST", "/api/v1/rooms", { title: "Tile order" });
     expect(created.status).toBe(201);
-    const room = (await created.json()) as { id: string };
+    const room = z.object({ id: z.string().uuid() }).parse(await created.json());
     expect((await api(a!.token, "POST", `/api/v1/rooms/${room.id}/members`)).status).toBe(200);
     expect((await api(r!.token, "POST", `/api/v1/rooms/${room.id}/members`)).status).toBe(200);
 
