@@ -17,6 +17,7 @@ export function Video({
   source,
   label,
   fit = "cover",
+  mirror = false,
 }: {
   controller: CallController;
   participantId: string;
@@ -24,6 +25,8 @@ export function Video({
   label: string;
   /** `contain` keeps a whole screen share in view, whatever the box (the enlarged dialog). */
   fit?: "cover" | "contain";
+  /** Spec 104: the learner's own camera is drawn as a mirror; nothing else is (what is published and recorded is untouched). */
+  mirror?: boolean;
 }) {
   const el = useRef<HTMLVideoElement>(null);
   // The track can arrive after the tile shows (a camera is on before its track is subscribed): try again on every change.
@@ -51,7 +54,8 @@ export function Video({
   return (
     <video
       ref={el}
-      className={fit === "contain" ? `${styles.video} ${styles.videoContain}` : styles.video}
+      className={[styles.video, fit === "contain" && styles.videoContain, mirror && styles.videoMirror].filter(Boolean).join(" ")}
+      data-mirror={mirror ? "" : undefined}
       aria-label={label}
       autoPlay
       muted
@@ -141,7 +145,7 @@ export function Tiles({
           className={`${styles.tile} ${p.speaking ? styles.speaking : ""}`}
         >
           {p.camera ? (
-            <Video controller={controller} participantId={p.id} source="camera" label={p.name || t.someone} />
+            <Video controller={controller} participantId={p.id} source="camera" label={p.name || t.someone} mirror={p.local} />
           ) : (
             <span className={styles.initials} aria-hidden="true" data-initials="">
               {initialsOf(p.name || t.someone)}
