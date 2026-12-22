@@ -44,7 +44,16 @@ export function PreJoin({ controller, devices }: { controller: CallController; d
       )}
       <div className={styles.previewBox} data-preview-box="">
         {devices.camera && preview ? (
-          <video ref={video} data-preview="" className={styles.preview} aria-label={t.yourCamera} autoPlay muted playsInline />
+          <video
+            ref={video}
+            data-preview=""
+            data-mirror=""
+            className={`${styles.preview} ${styles.videoMirror}`}
+            aria-label={t.yourCamera}
+            autoPlay
+            muted
+            playsInline
+          />
         ) : (
           <span className={styles.previewOff}>{t.cameraIsOff}</span>
         )}
