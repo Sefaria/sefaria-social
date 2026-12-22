@@ -6,6 +6,7 @@ const LANGS = {
   english: {
     lang: "en",
     dir: "ltr",
+    pageTitle: "Sefaria Rooms",
     room: "Room",
     shiur: "Shiur",
     settings: "Settings",
@@ -16,6 +17,7 @@ const LANGS = {
   hebrew: {
     lang: "he",
     dir: "rtl",
+    pageTitle: "ספריא חדרים",
     room: "חדר",
     shiur: "שיעור",
     settings: "הגדרות",
@@ -45,7 +47,7 @@ for (const [interfaceLang, t] of Object.entries(LANGS) as [keyof typeof LANGS, (
     // @ac 002/AC-011
     test("every R6 page loads from a deep link, in the interface language", async ({ page }) => {
       const cases: [string, string][] = [
-        ["/social", "Sefaria Social"],
+        ["/social", t.pageTitle],
         ["/social/r/room-00001", t.room],
         ["/social/s/shiur-0001", t.shiur],
         ["/social/settings?tab=notifications", t.settings],

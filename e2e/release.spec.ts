@@ -110,7 +110,7 @@ test("two releases, a rollback, and an altered file, through the stable manifest
   let seen = await load(page);
   expect(seen.state).toBe("loaded");
   expect(seen.label).toBe(`social@${v1}`);
-  await expect(page.locator("[data-surface-mount=page] main h1")).toHaveText("Sefaria Social");
+  await expect(page.locator("[data-surface-mount=page] main h1")).toHaveText("Sefaria Rooms");
   const assets1 = seen.fetched.filter((p) => p.endsWith(".js") || p.endsWith(".css"));
   expect(assets1.length).toBeGreaterThan(1);
   for (const p of assets1) expect(p).toMatch(new RegExp(`^/v/${v1.replace(".", "\\.")}/assets/`));
@@ -138,7 +138,7 @@ test("two releases, a rollback, and an altered file, through the stable manifest
   seen = await load(page);
   expect(seen.state).toBe("loaded");
   expect(seen.label).toBe(`social@${v1}`);
-  await expect(page.locator("[data-surface-mount=page] main h1")).toHaveText("Sefaria Social");
+  await expect(page.locator("[data-surface-mount=page] main h1")).toHaveText("Sefaria Rooms");
   await page.close();
 
   // An altered published chunk: the HTTP smoke test reports it, and the harness refuses to run it (SRI on a chunk alone).
