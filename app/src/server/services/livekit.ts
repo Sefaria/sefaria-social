@@ -4,6 +4,7 @@
 import { AccessToken, RoomServiceClient, TrackSource, WebhookReceiver } from "livekit-server-sdk";
 import { log } from "../log/logger";
 import { getConfig } from "../config";
+import { servedPicture } from "./picture";
 
 /** How long a call token is valid. LiveKit checks it only when a client connects, so this does not cut a live call. */
 export const CALL_TOKEN_TTL_SECONDS = 600;
@@ -35,6 +36,8 @@ export interface CallTokenInput {
   userId: number;
   name: string;
   role: "owner" | "member";
+  /** The learner's Sefaria photo; only an https address travels (spec 106). */
+  picture?: string | null;
 }
 
 export interface CallTokenDto {
@@ -47,12 +50,12 @@ export interface CallTokenDto {
  * A token to join one room's call. Every member may publish microphone, camera and screen share (owner decision D-AV2,
  * proposed default); data messages are off because chat and reading state stay on the relay. No admin or recording powers.
  */
-export async function mintCallToken({ config, roomId, userId, name, role }: CallTokenInput): Promise<CallTokenDto> {
+export async function mintCallToken({ config, roomId, userId, name, role, picture }: CallTokenInput): Promise<CallTokenDto> {
   const at = new AccessToken(config.key, config.secret, {
     identity: livekitIdentity(userId),
     name,
     ttl: CALL_TOKEN_TTL_SECONDS,
-    metadata: JSON.stringify({ v: 1, role }),
+    metadata: JSON.stringify({ v: 1, role, picture: servedPicture(picture) }),
   });
   at.addGrant({
     roomJoin: true,
@@ -205,6 +208,7 @@ export interface BroadcastTokenInput {
   userId: number;
   name: string;
   role: "host" | "viewer";
+  picture?: string | null;
 }
 
 /**
@@ -217,12 +221,13 @@ export async function mintBroadcastToken({
   userId,
   name,
   role,
+  picture,
 }: BroadcastTokenInput): Promise<CallTokenDto> {
   const at = new AccessToken(config.key, config.secret, {
     identity: livekitIdentity(userId),
     name,
     ttl: CALL_TOKEN_TTL_SECONDS,
-    metadata: JSON.stringify({ v: 1, role }),
+    metadata: JSON.stringify({ v: 1, role, picture: servedPicture(picture) }),
   });
   at.addGrant(
     role === "host"

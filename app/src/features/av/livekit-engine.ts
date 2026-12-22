@@ -34,6 +34,22 @@ function reasonOf(r: DisconnectReason | undefined): Reason {
   return "other";
 }
 
+/** The participant metadata as the social server writes it (`{ v, role, picture }`, spec 106); only an https picture is kept. */
+const ParticipantMetadata = z.object({
+  picture: z
+    .string()
+    .url()
+    .refine((u) => u.startsWith("https://")),
+});
+function pictureOf(metadata: string | undefined): string | null {
+  if (!metadata) return null;
+  try {
+    return ParticipantMetadata.safeParse(JSON.parse(metadata)).data?.picture ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function participant(p: Participant, local: boolean): CallParticipant {
   return {
     id: p.identity,
@@ -43,6 +59,7 @@ function participant(p: Participant, local: boolean): CallParticipant {
     camera: p.isCameraEnabled,
     screen: p.isScreenShareEnabled,
     speaking: p.isSpeaking,
+    picture: pictureOf(p.metadata),
   };
 }
 

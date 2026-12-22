@@ -3,8 +3,9 @@ import { RecordingBadge } from "~/features/recording/RecordingBadge";
 import { useCallRecording } from "~/features/recording/use-recording";
 import type { CallController } from "./call-controller";
 import type { CallParticipant } from "./media";
-import { tileOrder } from "./Tiles";
+import { ParticipantPhoto, tileOrder } from "./Tiles";
 import styles from "./window.module.css";
+import avStyles from "./av.module.css";
 
 const AVATARS = 4;
 const initials = (name: string) =>
@@ -48,7 +49,8 @@ export function Pill({
           aria-label={`${p.name || t.someone}${p.speaking ? `, ${t.speaking}` : ""}`}
           role="img"
         >
-          {initials(p.name || t.someone)}
+          <span className={avStyles.pillInitials}>{initials(p.name || t.someone)}</span>
+          {!p.camera && <ParticipantPhoto picture={p.picture} className={avStyles.pillPhoto} />}
         </span>
       ))}
       {ordered.length > shown.length && <span className={styles.more}>{t.moreParticipants(ordered.length - shown.length)}</span>}

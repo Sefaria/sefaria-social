@@ -1583,7 +1583,7 @@
       "area": "ident",
       "name": "A learner's Sefaria profile photo shows wherever Rooms shows them",
       "description": "",
-      "status": "planned",
+      "status": "built",
       "spec": "106",
       "acs": [
         "106/AC-001",
@@ -1604,9 +1604,11 @@
       ],
       "depends_on": {},
       "tests": [
+        "app/src/api.calls.int.test.ts",
         "app/src/api.posts.int.test.ts",
         "app/src/api.profiles.int.test.ts",
         "app/src/api.repost.int.test.ts",
+        "app/src/features/av/Tiles.test.tsx",
         "app/src/features/post/RepostQuote.test.tsx",
         "app/src/features/profile/profile-handle.test.tsx",
         "app/src/ui/Avatar.test.tsx"
