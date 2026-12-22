@@ -974,7 +974,7 @@
       "id": "HOST-000",
       "area": "host",
       "name": "Social page shows the surface name and contract version",
-      "description": "The /social placeholder page shows the heading \"Sefaria Social\" and the line \"Surface: social, SurfaceHost contract v1.0\", from one constant in app/src/lib/surface-info.ts.",
+      "description": "The /social page exposes the SurfaceHost contract version it was built for as a data-contract-version attribute on main, from one constant in app/src/lib/surface-info.ts. It no longer shows the surface name or a contract line (spec 103).",
       "status": "built",
       "spec": "000",
       "acs": [
@@ -990,7 +990,12 @@
         "app/src/features/feed/FeedPage.test.tsx"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "103",
+          "date": "2026-12-22"
+        }
+      ]
     },
     {
       "id": "HOST-001",
@@ -1247,8 +1252,8 @@
       "id": "HOST-012",
       "area": "host",
       "name": "The Social page is headed Sefaria Rooms, with no developer line under it",
-      "description": "",
-      "status": "planned",
+      "description": "The /social page is headed \"Sefaria Rooms\" (Hebrew \"ספריא חדרים\") from the shell's strings, as its only h1, and shows no surface or contract line. main keeps the SurfaceHost contract version as data-contract-version, from the same constant as before.",
+      "status": "built",
       "spec": "103",
       "acs": [
         "103/AC-001",
@@ -1259,8 +1264,10 @@
         "feed"
       ],
       "depends_on": {},
-      "tests": [],
-      "since": null,
+      "tests": [
+        "app/src/features/feed/FeedPage.test.tsx"
+      ],
+      "since": "2026-12-22",
       "changed": []
     },
     {
