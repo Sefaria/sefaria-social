@@ -217,10 +217,10 @@ describe("spec 026: notifications", () => {
   });
 });
 
+// @ac 106/AC-001
 describe("spec 106: the Sefaria photo as picture", () => {
   const PHOTO = "https://cdn.example.org/photos/dina.png";
   // @feature IDENT-108 A learner's Sefaria profile photo shows wherever Rooms shows them
-  // @ac 106/AC-001
   it("carries an https photo as picture on me, a profile and suggestions, and null for none, an http one and an institution", async () => {
     const h = await load();
     const withPhoto = await h.token(4242, { name: "Dina", picture: PHOTO });

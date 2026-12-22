@@ -156,9 +156,9 @@ describe("spec 031: For you and the conversation", () => {
   });
 });
 
+// @ac 106/AC-002
 describe("spec 106: the reposter's photo as picture", () => {
   // @feature IDENT-108 A learner's Sefaria profile photo shows wherever Rooms shows them
-  // @ac 106/AC-002
   it("carries the photo on repostedBy", async () => {
     const h = await load();
     const teacher = await h.token(5151, { name: "Teacher" });

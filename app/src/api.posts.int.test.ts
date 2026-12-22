@@ -182,10 +182,10 @@ describe("spec 024: replies and reactions", () => {
   });
 });
 
+// @ac 106/AC-002
 describe("spec 106: the author's photo as picture", () => {
   const PHOTO = "https://cdn.example.org/photos/dina.png";
   // @feature IDENT-108 A learner's Sefaria profile photo shows wherever Rooms shows them
-  // @ac 106/AC-002
   it("carries the photo on a post's, a reply's and a quoted post's author, and null without one", async () => {
     const h = await load();
     const withPhoto = await h.token(4242, { name: "Dina", picture: PHOTO });
