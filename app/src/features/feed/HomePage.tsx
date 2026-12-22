@@ -1,4 +1,4 @@
-// What `/social` renders (specs 015 and 023): spec 000's brand heading and diagnostic line, then two columns — the composer and
+// What `/social` renders (specs 015 and 023): the page heading (spec 103), then two columns — the composer and
 // the timeline (spec 023), and a rail with the viewer's rooms (spec 015, unchanged) and whom to follow (spec 025). One column on
 // a phone, with the rooms above the timeline. Signed out, the rooms block asks the reader to sign in, as before. The social half
 // loads as its own chunk, with skeletons until it arrives.

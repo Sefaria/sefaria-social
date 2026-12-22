@@ -4,6 +4,7 @@ import type { InterfaceLang } from "~/features/host/host-context";
 const STRINGS = {
   english: {
     nav: "Social",
+    pageTitle: "Sefaria Rooms",
     labsByline: "from Sefaria Labs",
     feed: "Feed",
     settings: "Settings",
@@ -493,6 +494,7 @@ const STRINGS = {
   },
   hebrew: {
     nav: "חברתי",
+    pageTitle: "ספריא חדרים",
     labsByline: "מבית Sefaria Labs",
     feed: "עדכונים",
     settings: "הגדרות",
