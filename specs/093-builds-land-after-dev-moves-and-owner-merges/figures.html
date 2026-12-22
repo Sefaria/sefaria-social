@@ -1,0 +1,62 @@
+<figure>
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 760 300"
+    role="img"
+    aria-label="The landing branch and a build branch as two lines of commits. The build branch starts at the approved commit, merges the landing branch once, and report compares each file no task names at the build branch's tip with the landing commit that merge brought in."
+  >
+    <defs>
+      <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+        <path d="M0 0 L8 4 L0 8 z" fill="currentColor" />
+      </marker>
+    </defs>
+    <text x="20" y="64" font-size="14" font-weight="600" fill="currentColor">dev</text>
+    <line x1="70" y1="60" x2="720" y2="60" stroke="currentColor" stroke-width="2" />
+    <circle cx="120" cy="60" r="7" fill="currentColor" />
+    <text x="120" y="36" font-size="12" text-anchor="middle" fill="currentColor">approved commit</text>
+    <circle cx="270" cy="60" r="7" fill="currentColor" />
+    <text x="270" y="36" font-size="12" text-anchor="middle" fill="currentColor" opacity="0.7">another build lands</text>
+    <circle cx="400" cy="60" r="9" fill="none" stroke="currentColor" stroke-width="3" />
+    <text x="400" y="36" font-size="12" text-anchor="middle" fill="currentColor">landing commit (merge base)</text>
+
+    <text x="20" y="194" font-size="14" font-weight="600" fill="currentColor">build</text>
+    <path d="M120 67 L170 190" fill="none" stroke="currentColor" stroke-width="2" />
+    <line x1="170" y1="190" x2="650" y2="190" stroke="currentColor" stroke-width="2" />
+    <circle cx="230" cy="190" r="7" fill="currentColor" />
+    <text x="230" y="216" font-size="12" text-anchor="middle" fill="currentColor" opacity="0.7">task merged</text>
+    <circle cx="340" cy="190" r="7" fill="currentColor" />
+    <text x="340" y="216" font-size="12" text-anchor="middle" fill="currentColor" opacity="0.7">task merged</text>
+    <path
+      d="M400 69 L470 182"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-dasharray="6 4"
+      marker-end="url(#arrow)"
+    />
+    <circle cx="475" cy="190" r="7" fill="currentColor" />
+    <text x="475" y="216" font-size="12" text-anchor="middle" fill="currentColor">dev merged in</text>
+    <circle cx="650" cy="190" r="9" fill="none" stroke="currentColor" stroke-width="3" />
+    <text x="650" y="216" font-size="12" text-anchor="middle" fill="currentColor">build tip</text>
+
+    <path
+      d="M640 180 Q560 90 412 66"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.5"
+      stroke-dasharray="2 4"
+      marker-end="url(#arrow)"
+    />
+    <text x="600" y="110" font-size="12" text-anchor="middle" fill="currentColor">same content here?</text>
+
+    <rect x="70" y="244" width="300" height="40" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="220" y="269" font-size="12" text-anchor="middle" fill="currentColor">same: left out, and counted</text>
+    <rect x="400" y="244" width="320" height="40" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="560" y="269" font-size="12" text-anchor="middle" fill="currentColor">different: file outside every task</text>
+  </svg>
+  <figcaption>
+    For each changed file that no task names, <code>report</code> compares its content at the tip of the build branch with its
+    content at the newest commit of <code>dev</code> the build branch contains. The same content means the file came from
+    <code>dev</code> and is left out and counted; any other content is listed as a difference, as today.
+  </figcaption>
+</figure>
