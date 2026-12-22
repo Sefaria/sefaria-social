@@ -454,6 +454,8 @@ function fakeGh(routes) {
     calls.push(args);
     if (args[0] === "repo") return "fixture/repo\n";
     const p = args[args.length - 1].replace(/^repos\/\{owner\}\/\{repo\}/, "");
+    // No pull request comes from a spec's own branch unless a route says so.
+    if (!(p in routes) && p.startsWith("/pulls?state=all")) return "[]";
     if (!(p in routes)) throw Object.assign(new Error("gh failed"), { status: 1, stderr: "HTTP 404: Not Found" });
     return JSON.stringify(routes[p]);
   };
@@ -583,7 +585,7 @@ describe("lib/gh: the one place that runs gh", () => {
     const caught = await specPulls(ghClient({ run: f.run }), root, "900", "HEAD").catch((e) => e);
     expect([caught instanceof FactoryError, caught.message]).toEqual([
       true,
-      `gh api /commits/${sha}/pulls did not answer a list of pull requests with positive integer numbers`,
+      `GitHub's answer to GET /commits/${sha}/pulls is not a list of pull requests with positive integer numbers`,
     ]);
   });
 });

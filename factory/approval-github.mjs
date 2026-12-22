@@ -117,9 +117,37 @@ export function approvalCommits(root, ref, files) {
   return [...new Set([...shas.slice(-1), ...shas.slice(0, SPEC_COMMITS)])];
 }
 
+/** The numbers in GitHub's answer to GET `p`, which crosses a boundary: only a list of pull requests is read. */
+export async function pullNumbers(gh, p) {
+  const pulls = await gh.get(p);
+  if (
+    !Array.isArray(pulls) ||
+    !pulls.every((x) => x !== null && typeof x === "object" && Number.isInteger(x.number) && x.number > 0)
+  )
+    throw new FactoryError(
+      `GitHub's answer to GET ${p} is not a list of pull requests with positive integer numbers`,
+      "Run it again; if it persists, check the API, or pass the evidence as a file: --evidence <file>.",
+    );
+  return pulls.map((x) => x.number);
+}
+
 /**
- * The pull requests where a spec this change builds on may have been approved: the current one, and those of the commits
- * that changed each named spec's spec.md or acceptance.feature (approvalCommits). The current one first, then the specs' in
+ * The pull requests, open or not, from the branches a spec is written and built on: `s/<folder>` and `b/<folder>`. GitHub
+ * names a commit's merged pull request only when the commit is on the default branch, so once a spec's pull request is
+ * merged into the landing branch, asking by commit no longer finds the approval on it (spec 094).
+ */
+export async function branchPulls(gh, dir) {
+  const owner = gh.repo.split("/")[0];
+  const folder = path.posix.basename(dir);
+  const numbers = [];
+  for (const kind of ["s", "b"])
+    numbers.push(...(await pullNumbers(gh, `/pulls?state=all&per_page=10&head=${owner}:${kind}/${folder}`)));
+  return numbers;
+}
+
+/**
+ * The pull requests where a spec this change builds on may have been approved: the current one, and those of the spec's
+ * branches (branchPulls) and of the commits that changed each named spec's spec.md or acceptance.feature (approvalCommits). The current one first, then the specs' in
  * turn, at most MAX_PULLS.
  */
 export async function candidatePulls(gh, root, { pr, base, head = "HEAD" }) {
@@ -140,20 +168,9 @@ export async function candidatePulls(gh, root, { pr, base, head = "HEAD" }) {
   for (const id of [...ids].sort()) {
     const found = specHashAt(root, headSha, id);
     if (!found) continue;
-    const group = new Set();
-    for (const sha of approvalCommits(root, headSha, [`${found.dir}/spec.md`, `${found.dir}/acceptance.feature`])) {
-      const pulls = await gh.get(`/commits/${sha}/pulls`);
-      // GitHub's answer crosses a boundary: only a list of objects with positive integer numbers is read.
-      if (
-        !Array.isArray(pulls) ||
-        !pulls.every((p) => p !== null && typeof p === "object" && Number.isInteger(p.number) && p.number > 0)
-      )
-        throw new FactoryError(
-          `GitHub's answer to GET /commits/${sha}/pulls is not a list of pull requests`,
-          "Re-run the job; if it persists, check the API.",
-        );
-      for (const p of pulls) group.add(p.number);
-    }
+    const group = new Set(await branchPulls(gh, found.dir));
+    for (const sha of approvalCommits(root, headSha, [`${found.dir}/spec.md`, `${found.dir}/acceptance.feature`]))
+      for (const n of await pullNumbers(gh, `/commits/${sha}/pulls`)) group.add(n);
     groups.push([...group]);
   }
   // The specs in turn (each one's first, then each one's second, …), so one spec's many pull requests never push

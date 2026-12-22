@@ -1,5 +1,7 @@
 // Acceptance tests for spec 094 (one approval lasts for the build, the build goes on, one review at the end).
 // CLI only, so they load on the merge base and fail there on an assertion, not on a missing import.
+import { chmodSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { planHash } from "../approval.mjs";
 import { contentHash } from "../lib/spec.mjs";
@@ -196,6 +198,55 @@ describe("spec 094: one approval lasts for the whole build", () => {
   });
 });
 
+/** A `gh` that answers `gh api <path>` from the file FAKE_GH names, as GitHub does once spec 900's pull request is merged. */
+const GH = `#!/usr/bin/env node
+const { readFileSync } = require("node:fs");
+const args = process.argv.slice(2);
+if (args[0] === "repo") process.stdout.write("o/r");
+else {
+  const routes = JSON.parse(readFileSync(process.env.FAKE_GH, "utf8"));
+  const key = args.at(-1).replace("repos/{owner}/{repo}", "");
+  const list = args.includes("--slurp");
+  const answer = routes[key] ?? [];
+  process.stdout.write(JSON.stringify(list ? [answer] : answer));
+}
+`;
+
+describe("spec 094: an approval is found wherever its pull request went", () => {
+  // @ac 094/AC-014
+  // @feature OPS-107 One approval lasts for the whole build, and every change to the spec is recorded
+  it("finds the approval on a spec's pull request that was merged into the landing branch", () => {
+    const { root } = sentOff();
+    const [pull] = JSON.parse(read(root, ".factory/evidence.json")).pulls;
+    const comments = pull.comments.map((c) => ({
+      id: c.id,
+      html_url: c.url,
+      user: { login: c.login, type: c.type },
+      performed_via_github_app: c.via_app ? { slug: c.via_app } : null,
+      body: c.body,
+      created_at: c.created_at,
+      updated_at: c.updated_at,
+    }));
+    write(root, {
+      ".factory/bin/gh": GH,
+      ".factory/bin/package.json": { type: "commonjs" },
+      // Asked by commit, GitHub leaves the merged pull request out: the commit is not on the default branch.
+      ".factory/routes.json": {
+        "/pulls?state=all&per_page=10&head=o:s/900-fixture": [{ number: 7, state: "closed" }],
+        "/pulls/7": { number: 7, html_url: PULL, user: { login: "owner-one" }, state: "closed" },
+        "/issues/7/comments": comments,
+      },
+    });
+    chmodSync(path.join(root, ".factory/bin/gh"), 0o755);
+    const env = humanEnv({
+      PATH: `${path.join(root, ".factory/bin")}${path.delimiter}${process.env.PATH}`,
+      FAKE_GH: path.join(root, ".factory/routes.json"),
+    });
+    const r = cli(root, ["next", "900", "--json"], env);
+    expect([r.code, JSON.parse(r.stdout || "null")?.tasks]).toEqual([0, ["T-001"]]);
+  });
+});
+
 const ASIDE = ["aside", "900", "--reason", "review-limit", "--task", "T-001", "--detail", "the clock cannot be read there"];
 /** T-001 set aside and recorded on the build branch. */
 function setAside(root) {
@@ -278,20 +329,22 @@ describe("spec 094: a build goes on instead of stopping", () => {
   // @ac 094/AC-009
   // @feature OPS-108 A build goes on past a task it cannot finish, and fixes the rest itself
   // @guard doctor/build-goes-on
-  it.each([
-    [".claude/skills/build-spec/SKILL.md", "Never weaken a test to pass", "never weaken a test to pass"],
-    [".claude/skills/build-task/SKILL.md", "Never weaken a test to pass", "never weaken a test to pass"],
-    [".claude/skills/build-task/SKILL.md", "Never remove a criterion", "never remove a criterion"],
-    [".claude/skills/build-spec/SKILL.md", "Spec-Change: NNN <", "record a spec change"],
-    [".claude/skills/build-spec/SKILL.md", "factory -- compile NNN --draft", "add a file the task needs"],
-    [".claude/skills/build-spec/SKILL.md", "factory -- aside", "how to set a task aside"],
-    [".claude/skills/build-spec/SKILL.md", "`cannot-build`", "does not name the reason `cannot-build`"],
-  ])("fails doctor when %s loses '%s', and passes it as it is", (file, words, named) => {
-    const skill = read(REPO, file);
-    const run = (text) => cli(makeRepo({ [file]: text }), ["doctor", "--skip-tests"]).out.split("\n");
-    const lost = run(skill.replaceAll(words, "(gone)")).filter((l) => l.startsWith("  x [build-goes-on]"));
-    expect([lost.length, lost[0]?.includes(named)]).toEqual([1, true]);
-    expect(run(skill)).toContain("  ok build-goes-on");
+  it("fails doctor when a build skill loses an instruction that keeps a build going or honest, and passes them as they are", () => {
+    const [SPEC, TASK] = ["build-spec", "build-task"].map((n) => `.claude/skills/${n}/SKILL.md`);
+    const run = (file, text) => cli(makeRepo({ [file]: text }), ["doctor", "--skip-tests"]).out.split("\n");
+    for (const file of [SPEC, TASK]) expect(run(file, read(REPO, file))).toContain("  ok build-goes-on");
+    for (const [file, words, named] of [
+      [SPEC, "Never weaken a test to pass", "never weaken a test to pass"],
+      [TASK, "Never weaken a test to pass", "never weaken a test to pass"],
+      [TASK, "Never remove a criterion", "never remove a criterion"],
+      [SPEC, "Spec-Change: NNN <", "record a spec change"],
+      [SPEC, "factory -- compile NNN --draft", "add a file the task needs"],
+      [SPEC, "factory -- aside", "how to set a task aside"],
+      [SPEC, "`cannot-build`", "does not name the reason `cannot-build`"],
+    ]) {
+      const lost = run(file, read(REPO, file).replaceAll(words, "(gone)")).filter((l) => l.startsWith("  x [build-goes-on]"));
+      expect([words, lost.length, lost[0]?.includes(named)]).toEqual([words, 1, true]);
+    }
   });
 });
 
@@ -328,12 +381,12 @@ describe("spec 094: the questions come first", () => {
 
   // @ac 094/AC-011
   // @feature OPS-109 An architecture document is questioned first, and approved once
-  it.each(["approve spec 111 112", "approve specs 111, 112"])("records an approval of each spec named in '%s'", (body) => {
-    const r = comment(body);
-    expect([r.code, [...r.out.matchAll(/Recorded: spec (\d{3}) approved by @owner-one/g)].map((m) => m[1])]).toEqual([
-      0,
-      ["111", "112"],
-    ]);
+  it("records an approval of each spec one comment names", () => {
+    for (const body of ["approve spec 111 112", "approve specs 111, 112"]) {
+      const r = comment(body);
+      const named = [...r.out.matchAll(/Recorded: spec (\d{3}) approved by @owner-one/g)].map((m) => m[1]);
+      expect([body, r.code, named]).toEqual([body, 0, ["111", "112"]]);
+    }
   });
 
   // @ac 094/AC-011

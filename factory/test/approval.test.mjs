@@ -459,7 +459,9 @@ const PULL = "https://example.test/example-org/fixture/pull/7";
 const OWNERS = { "factory/owners.json": { owners: ["owner-one", "owner-two"] } };
 
 /** A fake GitHub: `routes` maps "METHOD /path" (under /repos/<repo>) to a JSON value or a function of the request body. */
-function fakeGitHub(routes) {
+/** No pull request comes from a spec's own branch unless a route says so. */
+function fakeGitHub(given) {
+  const routes = { "GET /pulls": [], ...given };
   const calls = [];
   const fetch = async (url, init) => {
     const u = new URL(url);
@@ -553,7 +555,8 @@ describe("approval-github: reading", () => {
     commit(root, { "app/src/existing.ts": "export const v = 2;\n" }, "feat: build\n\nSpec: 900\nTask: T-001");
     const { gh, calls } = fakeGitHub({ [`GET /commits/${specCommit}/pulls`]: [{ number: 3 }] });
     expect(await candidatePulls(gh, root, { pr: "7", base: "main" })).toEqual([7, 3]);
-    expect(calls.map((c) => c.key)).toEqual([`GET /commits/${specCommit}/pulls`]);
+    expect(calls.map((c) => c.key)).toEqual(["GET /pulls", "GET /pulls", `GET /commits/${specCommit}/pulls`]);
+    expect(calls[0].query).toBe("?state=all&per_page=10&head=example-org:s/900-fixture");
   });
 
   // @ac 092/AC-008

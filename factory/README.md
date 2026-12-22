@@ -178,6 +178,9 @@ Spec 091. `npm run factory -- present NNN [--out <file>] [--evidence <file>] [--
 - `gate/finished-spec`: a pull request that changes a spec whose approved tasks are all merged in its base needs a new approval.
 - `testChanges` lists, along the build branch's own merges, each test or snapshot that lost lines or was deleted, and by which
   task. Whether the test is weaker is the owner's to judge; REVIEW.md makes a weakened test CRITICAL for the independent review.
+- The approval is looked for (`candidatePulls`, `specPulls`) on the pull requests, open or not, from the branches `s/<folder>`
+  and `b/<folder>` (`branchPulls`), then on those of the spec's first and latest commits: GitHub answers a merged pull request by
+  commit only once the commit is on the default branch. So a spec's branch keeps one of those two names.
 - Tasks already merged are counted from the first valid approval in this history, so a second approval does not rebuild them.
 - `npm run factory -- aside NNN --reason review-limit|ci-red|cannot-build --task T-xxx --detail <text>` adds
   `{ task, reason, detail, at }` to `specs/NNN-slug/aside.json`. Read as committed on the build branch: `next` leaves out the

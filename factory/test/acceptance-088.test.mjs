@@ -419,10 +419,10 @@ describe("spec 088: a Codex review before the pull request", () => {
     expect(forbidden.code).toBe(1);
   });
 
-  // The limit was three until spec 094 raised it.
   // @ac 088/AC-007 094/AC-008
   // @feature OPS-108 A build goes on past a task it cannot finish, and fixes the rest itself
   it("AC-007 after six blocking reviews of the active task, a seventh does not call Codex and says the limit is reached", () => {
+    // The limit was three until spec 094 raised it.
     const { root } = repo();
     write(root, { ".factory/active.json": { spec: "900", task: "T-001" } });
     const blockingOutput = (n) =>

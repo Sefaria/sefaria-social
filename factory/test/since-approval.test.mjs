@@ -124,6 +124,14 @@ describe("since-approval: the changes to a spec", () => {
     }
   });
 
+  // @guard since-approval/recorded-change
+  it("does not take a revert's message on a commit that does something else", () => {
+    const { root, at } = repo();
+    const change = commit(root, say(root, "A fixture.", "Another."), why("clearer"));
+    commit(root, say(root, "Another.", "Something new."), `Revert "change"\n\nThis reverts commit ${change}.`);
+    expect(specChanges(root, SPEC, { since: at }).ok).toBe(false);
+  });
+
   it("does not count a change of `status`, which is outside what is approved", () => {
     const { root, at } = repo();
     commit(root, say(root, "status: proposed", "status: building"), "status");
@@ -189,11 +197,11 @@ describe("build: tasks set aside", () => {
 });
 
 describe("approval evidence: a spec changed during its build", () => {
-  it("asks for the pull request of the commit that first brought the spec in, not only the last one's", async () => {
+  it("asks the spec's own branches, and the commit that first brought the spec in, not only the last one's", async () => {
     const { root, at } = repo();
     const change = commit(root, say(root, "A fixture.", "Another."), why("clearer"));
     const pulls = { [`/commits/${at}/pulls`]: [{ number: 7 }], [`/commits/${change}/pulls`]: [{ number: 9 }] };
-    const gh = { get: async (p) => pulls[p] };
-    expect(await candidatePulls(gh, root, { pr: 9, base: "main" })).toEqual([9, 7]);
+    const gh = { repo: "o/r", get: async (p) => pulls[p] ?? (p.endsWith("head=o:s/900-fixture") ? [{ number: 5 }] : []) };
+    expect(await candidatePulls(gh, root, { pr: 9, base: "main" })).toEqual([9, 5, 7]);
   });
 });

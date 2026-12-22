@@ -69,6 +69,13 @@ function reasonOf(root, commit, id) {
   return null;
 }
 
+/** Is what `commit` did to `files` exactly `undone` backwards? A message that only claims a revert is not one. */
+function undoes(root, commit, undone, files) {
+  const id = (from, to) =>
+    git(root, ["patch-id", "--stable"], { input: git(root, ["diff", from, to, "--", ...files]) }).split(" ")[0];
+  return id(`${commit}^`, commit) === id(undone, `${undone}^`);
+}
+
 /**
  * The changes to a spec's text between commit `since` and `head`: { ok: true, changes: [{ commit, why, criteria: [line] }] },
  * oldest first, or { ok: false, reasons }. Every commit that changed the text (as the content hash reads it) must be a
@@ -96,7 +103,8 @@ export function specChanges(root, spec, { since, head = "HEAD" }) {
     let why = reasonOf(root, commit, spec.id);
     if (why === null) {
       const undone = git(root, ["show", "-s", "--format=%B", commit]).match(/^This reverts commit ([0-9a-f]{40})\b/m)?.[1];
-      if (undone && changes.some((c) => c.commit === undone)) why = `reverts ${short(undone)}`;
+      if (undone && changes.some((c) => c.commit === undone) && undoes(root, commit, undone, files))
+        why = `reverts ${short(undone)}`;
     }
     if (why === null) {
       reasons.push(`commit ${short(commit)} changes the spec and has no 'Spec-Change: ${spec.id} <why>' trailer`);

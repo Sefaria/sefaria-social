@@ -15,7 +15,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
 import { OWNERS_FILE, PLAN_FILES, loadOwners, planHashAt, validApprovals } from "./approval.mjs";
-import { approvalCommits, fetchEvidence } from "./approval-github.mjs";
+import { approvalCommits, branchPulls, fetchEvidence, pullNumbers } from "./approval-github.mjs";
 import { approvalOf, testChanges } from "./since-approval.mjs";
 import { ASIDE_REASONS, STOP_REASONS, PULL_URL, evidenceProblems, stopProblems } from "./present.mjs";
 import { parseAcTests } from "./prove-red.mjs";
@@ -255,8 +255,8 @@ function asideList(text, spec, where = "") {
 }
 
 /**
- * The pull requests that may hold the approval of spec `id`: those of the commits that changed its spec and of those that
- * changed its plan (approvalCommits: the first, then the latest, newest first), taken in turn from the two histories. Not
+ * The pull requests that may hold the approval of spec `id`: those of its branches (branchPulls), those of the commits that changed its spec and of those that
+ * changed its plan (approvalCommits: the first, then the latest, newest first), taken in turn from the three. Not
  * only the last: a task's commit that later changes the spec or tasks.yaml must not hide the pull request that carried what
  * was approved. In turn: a long history of one must not push the newest of the other past MAX_PULLS.
  */
@@ -265,7 +265,8 @@ export async function specPulls(gh, root, id, ref = "HEAD") {
     .split("\n")
     .find((d) => d.startsWith(`${id}-`));
   if (!dir) return [];
-  const groups = [];
+  // The spec's own branches first: they hold the approval, and are found after a merge into the landing branch too.
+  const groups = [await branchPulls(gh, `specs/${dir}`)];
   for (const files of [
     ["spec.md", "acceptance.feature"],
     ["plan.md", "tasks.yaml"],
@@ -276,27 +277,12 @@ export async function specPulls(gh, root, id, ref = "HEAD") {
       files.map((f) => `specs/${dir}/${f}`),
     );
     const numbers = new Set();
-    for (const sha of shas) await pullsOf(gh, sha, numbers);
+    for (const sha of shas) for (const n of await pullNumbers(gh, `/commits/${sha}/pulls`)) numbers.add(n);
     groups.push([...numbers]);
   }
   const longest = Math.max(...groups.map((g) => g.length));
   const inTurn = Array.from({ length: longest }, (_, k) => groups.flatMap((g) => g.slice(k, k + 1))).flat();
   return [...new Set(inTurn)].slice(0, MAX_PULLS);
-}
-
-/** Add to `numbers` the pull requests of commit `sha`, validating GitHub's answer. */
-async function pullsOf(gh, sha, numbers) {
-  const pulls = await gh.get(`/commits/${sha}/pulls`);
-  // GitHub's answer crosses a boundary: only a list of objects with positive integer numbers is read.
-  if (
-    !Array.isArray(pulls) ||
-    !pulls.every((p) => p !== null && typeof p === "object" && Number.isInteger(p.number) && p.number > 0)
-  )
-    throw new FactoryError(
-      `gh api /commits/${sha}/pulls did not answer a list of pull requests with positive integer numbers`,
-      "Pass the evidence as a file: --evidence <file>.",
-    );
-  for (const p of pulls) numbers.add(p.number);
 }
 
 const FIX_APPROVAL = (id) =>
