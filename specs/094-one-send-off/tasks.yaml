@@ -1,0 +1,80 @@
+- id: T-001
+  title: An owner's approval lasts for the build, with every later change to the spec recorded
+  acs: [AC-001, AC-002, AC-003, AC-004, AC-005]
+  files:
+    - "factory/since-approval.mjs"
+    - "factory/approval.mjs"
+    - "factory/approval-github.mjs"
+    - "factory/gate.mjs"
+    - "factory/build.mjs"
+    - "factory/present.mjs"
+    - "factory/doctor.mjs"
+    - "factory/README.md"
+    - "factory/test/acceptance-094.test.mjs"
+    - "factory/test/since-approval.test.mjs"
+    - "factory/test/approval.test.mjs"
+    - "factory/test/build.test.mjs"
+    - "CLAUDE.md"
+    - ".claude/rules/specs.md"
+    - "docs/features/features.json"
+  depends_on: []
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+  completes: [OPS-107]
+- id: T-002
+  title: A build sets aside what it cannot finish, fixes the rest itself and lands
+  acs: [AC-006, AC-007, AC-008, AC-009]
+  files:
+    - "factory/build.mjs"
+    - "factory/cli.mjs"
+    - "factory/present.mjs"
+    - "factory/review.mjs"
+    - "factory/doctor.mjs"
+    - "factory/README.md"
+    - ".claude/skills/build-spec/SKILL.md"
+    - ".claude/skills/build-task/SKILL.md"
+    - ".claude/hooks/guard-paths.mjs"
+    - "REVIEW.md"
+    - "factory/test/acceptance-088.test.mjs"
+    - "factory/test/acceptance-091.test.mjs"
+    - "factory/test/acceptance-094.test.mjs"
+    - "factory/test/doctor.test.mjs"
+    - "factory/test/present.test.mjs"
+    - "factory/test/review.test.mjs"
+    - "docs/features/features.json"
+  depends_on: [T-001]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+  completes: [OPS-108]
+- id: T-003
+  title: An architecture document is questioned first, and one comment approves all its specs
+  acs: [AC-010, AC-011]
+  files:
+    - ".claude/skills/grill-architecture/SKILL.md"
+    - ".claude/skills/shape-spec/SKILL.md"
+    - ".claude/skills/plan-spec/SKILL.md"
+    - "factory/approval.mjs"
+    - "factory/approval-github.mjs"
+    - "factory/doctor.mjs"
+    - "factory/test/acceptance-094.test.mjs"
+    - "docs/features/features.json"
+  depends_on: [T-002]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+  completes: [OPS-109]
+- id: T-004
+  title: The report, the result page and the promotion list everything that differs from what was approved
+  acs: [AC-012, AC-013]
+  files:
+    - "factory/build.mjs"
+    - "factory/present.mjs"
+    - "factory/promotion.mjs"
+    - "factory/since-approval.mjs"
+    - "factory/README.md"
+    - "factory/test/acceptance-094.test.mjs"
+    - "factory/test/promotion.test.mjs"
+    - "docs/features/features.json"
+  depends_on: [T-003]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+  completes: [OPS-110]
