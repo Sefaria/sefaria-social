@@ -60,8 +60,10 @@ describe("a participant's photo on the call (spec 106)", () => {
   it("shows initials, not a photo, while the camera is on, and never draws a non-https address", async () => {
     const on = { ...person("u:5151", "Dana Levi"), picture: PHOTO, camera: true };
     const plain = { ...person("u:6161", "Avi Cohen"), picture: "http://example.org/a.png" };
-    const view = await render(createElement(Tiles, { controller, participants: [on, plain] }));
+    const off = { ...person("u:7171", "Noa Bar"), picture: PHOTO };
+    const view = await render(createElement(Tiles, { controller, participants: [on, plain, off] }));
     teardown.push(view.unmount);
+    expect(view.el.querySelector('[data-participant="u:7171"] img')?.getAttribute("src")).toBe(PHOTO);
     expect(view.el.querySelector('[data-participant="u:5151"] img')).toBeNull();
     expect(view.el.querySelector('[data-participant="u:6161"] img')).toBeNull();
   });
