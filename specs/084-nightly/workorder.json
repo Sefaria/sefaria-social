@@ -6,7 +6,7 @@
   "approved_by": "akiva@sefaria.org",
   "spec_sha": "sha256:967579d8f005f82f2377c473403e17277a6137526c959fc7c9e8859b2942ee5f",
   "feature_sha": "sha256:fcfefc92909e0f4706aa519925fafba1fedca1a57cec3085a151c60b4e6cc862",
-  "tasks_sha": "sha256:ea125848766474e8a3e4639e22104bfb0cb4253c61ae19912ebc662ab9c4ae22",
+  "tasks_sha": "sha256:abeb9b9b585b00028484537cf70368783c8987c8f085797c5305ec972b40dab0",
   "risk": "high",
   "features": [
     "OPS-087",
@@ -53,7 +53,9 @@
         ".github/workflows/nightly.yml",
         ".github/workflows/e2e-reader.yml",
         "stryker.config.json",
-        "factory/test/acceptance-084.test.mjs"
+        "factory/test/acceptance-084.test.mjs",
+        "factory/lib/repo.mjs",
+        "factory/test/gate.test.mjs"
       ],
       "depends_on": [
         "T-001"

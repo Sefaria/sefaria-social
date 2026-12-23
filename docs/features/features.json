@@ -1899,7 +1899,12 @@
         "factory/test/acceptance-084.test.mjs"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "084",
+          "date": "2026-12-19"
+        }
+      ]
     },
     {
       "id": "OPS-088",

@@ -20,6 +20,8 @@
     - ".github/workflows/e2e-reader.yml"
     - "stryker.config.json"
     - "factory/test/acceptance-084.test.mjs"
+    - "factory/lib/repo.mjs"
+    - "factory/test/gate.test.mjs"
   depends_on: [T-001]
   parallel: false
   verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]

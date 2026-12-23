@@ -73,6 +73,22 @@ describe("spec 084: nightly", () => {
   });
 
   // @ac 084/AC-005
+  it("nightly supplies both database URLs and builds the server, surface and harness before three repeats", () => {
+    const nightly = YAML.parse(readFileSync(path.join(REPO, ".github/workflows/nightly.yml"), "utf8"));
+    const tests = nightly.jobs["tests-3x"];
+    expect(tests.env).toMatchObject({
+      TEST_DATABASE_URL: "postgres://social:social@127.0.0.1:5432/social_test",
+      E2E_DATABASE_URL: "postgres://social:social@127.0.0.1:5432/social_test",
+    });
+    expect(tests.env.DATABASE_URL).toBeUndefined();
+    expect(tests.services.postgres.options).toContain("-d social_test");
+    const build = tests.steps.findIndex((step) => step.run === "npm run build && npm run build:surface && npm run build:harness");
+    const repeats = tests.steps.findIndex((step) => step.name === "Run every suite three times");
+    expect(build).toBeGreaterThanOrEqual(0);
+    expect(build).toBeLessThan(repeats);
+  });
+
+  // @ac 084/AC-005
   it("nightly.yml runs every planned check; e2e-reader.yml is disabled with its reason; Stryker is configured for Vitest", () => {
     expect(["nightly.yml", "e2e-reader.yml"].filter((f) => !existsSync(path.join(REPO, ".github/workflows", f)))).toEqual([]);
     const nightly = YAML.parse(readFileSync(path.join(REPO, ".github/workflows/nightly.yml"), "utf8"));

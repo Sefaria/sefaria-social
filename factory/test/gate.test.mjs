@@ -147,6 +147,30 @@ describe("gate: the full lane", () => {
     expect(r.code).toBe(0);
   });
 
+  it("reads Spec and Task before a separate co-author trailer block", () => {
+    const root = withSpec(makeRepo());
+    commit(
+      root,
+      HELLO,
+      `feat: hello${TRAILERS}\n\nCo-authored-by: polylane[bot] <277585245+polylane[bot]@users.noreply.github.com>`,
+    );
+    const r = gate(root);
+    expect(r.stdout).toContain("spec-gate: PASS (lane: full");
+    expect(r.code).toBe(0);
+  });
+
+  it("does not read Spec and Task from a paragraph that also contains prose", () => {
+    const root = withSpec(makeRepo());
+    commit(
+      root,
+      HELLO,
+      `feat: hello${TRAILERS}\nThis sentence makes the paragraph prose.\n\nCo-authored-by: polylane[bot] <277585245+polylane[bot]@users.noreply.github.com>`,
+    );
+    const r = gate(root);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("x no 'Spec:' trailer on any commit in this PR");
+  });
+
   // @guard gate/trailers
   it("refuses product code with no Spec: trailer, naming the fix", () => {
     const root = makeRepo();

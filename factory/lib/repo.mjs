@@ -92,14 +92,33 @@ export function changedFiles(root, base, head) {
 
 /** Trailers of every commit in base..head, as [{ key, value, commit }]. */
 export function trailers(root, base, head) {
-  const out = git(root, ["log", "--format=%H%x1f%(trailers:unfold,only)%x1e", `${base}..${head}`]);
+  const out = git(root, ["log", "--format=%H%x1f%(trailers:unfold,only)%x1f%B%x1e", `${base}..${head}`]);
   const result = [];
   for (const record of out.split("\x1e")) {
-    const [commit, block] = record.split("\x1f");
-    if (!block) continue;
-    for (const line of block.split("\n")) {
+    const [commit, standard, ...bodyParts] = record.split("\x1f");
+    if (!bodyParts.length) continue;
+    for (const line of standard.split("\n")) {
       const m = line.match(/^([A-Za-z-]+):\s*(.+?)\s*$/);
       if (m) result.push({ key: m[1], value: m[2], commit: commit.trim() });
+    }
+
+    const blocks = bodyParts
+      .join("\x1f")
+      .trim()
+      .split(/\r?\n[ \t]*\r?\n/);
+    for (const block of blocks.slice(1, -1)) {
+      const parsed = [];
+      let valid = true;
+      for (const line of block.split("\n")) {
+        const m = line.match(/^([A-Za-z-]+):[ \t]*(.+?)[ \t]*\r?$/);
+        if (m) parsed.push({ key: m[1], value: m[2], commit: commit.trim() });
+        else if (/^[ \t]+\S/.test(line) && parsed.length) parsed.at(-1).value += ` ${line.trim()}`;
+        else {
+          valid = false;
+          break;
+        }
+      }
+      if (valid && parsed.length) result.push(...parsed);
     }
   }
   return result;

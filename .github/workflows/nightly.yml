@@ -44,9 +44,10 @@ jobs:
           POSTGRES_DB: social_test
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U social" --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -U social -d social_test" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      DATABASE_URL: postgres://social:social@127.0.0.1:5432/social_test
+      TEST_DATABASE_URL: postgres://social:social@127.0.0.1:5432/social_test
+      E2E_DATABASE_URL: postgres://social:social@127.0.0.1:5432/social_test
     steps:
       - id: start
         run: echo "at=$(date +%s)" >> "$GITHUB_OUTPUT"
@@ -64,6 +65,8 @@ jobs:
       - name: Browsers
         if: steps.e2e.outputs.count != '0'
         run: npx playwright install --with-deps chromium
+      - name: Build the Start server, surface and harness
+        run: npm run build && npm run build:surface && npm run build:harness
       - name: Run every suite three times
         run: |
           mkdir -p test-results
