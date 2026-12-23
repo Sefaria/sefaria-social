@@ -416,7 +416,7 @@ describe("doctor: the planning skill ends with the page (spec 091)", () => {
 describe("doctor: the orchestrating skill names its steps in order and its stops (spec 091)", () => {
   const SKILL = ".claude/skills/build-spec/SKILL.md";
   const STOPS =
-    "**Critical rules**: never merge into the default branch; a builder's report is never proof. Stops: `npm run factory -- stop NNN --reason <id>` with review-limit, ci-red, file-outside-task or spec-change, then `npm run factory -- report NNN --notify`.";
+    "**Critical rules**: never merge into the default branch; a builder's report is never proof. Stops: `npm run factory -- stop NNN --reason <id>` with review-limit, ci-red, file-outside-task, spec-change or owner-asked, then `npm run factory -- report NNN --notify`.";
   const NEXT = "Run `git fetch origin`, then `npm run factory -- next NNN --json`.";
   const BUILD = "Start one builder that runs the `build-task` skill for one task.";
   const LANDABLE = "Run `npm run factory -- landable --pr <n>`.";

@@ -2311,6 +2311,89 @@
       ]
     },
     {
+      "id": "OPS-107",
+      "area": "ops",
+      "name": "One approval lasts for the whole build, and every change to the spec is recorded",
+      "description": "An owner's approval holds while every later change to spec.md or acceptance.feature is a commit of its own with a `Spec-Change:` reason, no approved criterion is gone, `risk` is unchanged, protected paths are the approved plan's, and the spec is not already built on the base.",
+      "status": "built",
+      "spec": "094",
+      "acs": [
+        "094/AC-001",
+        "094/AC-002",
+        "094/AC-003",
+        "094/AC-004",
+        "094/AC-005",
+        "094/AC-014"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [
+        "factory/test/acceptance-094.test.mjs"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-108",
+      "area": "ops",
+      "name": "A build goes on past a task it cannot finish, and fixes the rest itself",
+      "description": "`factory aside` takes a task out of a build after six blocking reviews, six fixes of a red `result`, or when it cannot be built; `next` goes on with the rest, `landable` lets it land and names what is missing. The build skills fix failures, widen file lists and record spec changes instead of stopping.",
+      "status": "built",
+      "spec": "094",
+      "acs": [
+        "094/AC-006",
+        "094/AC-007",
+        "094/AC-008",
+        "094/AC-009"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [
+        "factory/test/acceptance-088.test.mjs",
+        "factory/test/acceptance-094.test.mjs"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-109",
+      "area": "ops",
+      "name": "An architecture document is questioned first, and approved once",
+      "description": "The grill-architecture skill questions the owner on their document before any spec is written, then writes and plans the specs, asks for one approval and starts the build. One comment, `approve spec 111 112`, approves several specs.",
+      "status": "built",
+      "spec": "094",
+      "acs": [
+        "094/AC-010",
+        "094/AC-011"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [
+        "factory/test/acceptance-094.test.mjs"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-110",
+      "area": "ops",
+      "name": "One review at the end lists everything that differs from what was approved",
+      "description": "`factory report`, the result page and `factory promotion` list each spec change with its reason and text before and after, each task and criterion not built, and each test that lost lines.",
+      "status": "built",
+      "spec": "094",
+      "acs": [
+        "094/AC-012",
+        "094/AC-013"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [
+        "factory/test/acceptance-094.test.mjs"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "ROOM-001",
       "area": "room",
       "name": "Room lobby page at /social/r/$roomId",

@@ -5,6 +5,7 @@
 // CLAUDE.md is over 150 lines; a relative docs link is broken; the pinned contract's hash differs from its recorded hash;
 // an agent job is uncapped, ungated or holds a credential it must not (F2); a workflow job has no time limit, an unknown
 // `needs`, or an unpinned third-party action; a surface used by a spec or the atlas is missing from factory/surface-map.yaml;
+// the build skills lose an instruction that keeps a build going and honest, or the grilling skill a step (spec 094);
 // the build skill loses its review step, or the plan skill its closing steps (render, publish, record the page);
 // factory/branches.json is missing or malformed, or ci.yml does not run on pushes to the default and landing branches.
 import { spawnSync } from "node:child_process";
@@ -32,8 +33,9 @@ import { RULES as RETRO } from "./retro.mjs";
 import { RULES as QUALITY } from "./quality-score.mjs";
 import { RULES as HOLDOUT } from "./holdout.mjs";
 import { RULES as REVIEW } from "./review.mjs";
-import { RULES as PRESENT, STOP_REASONS } from "./present.mjs";
+import { ASIDE_REASONS, RULES as PRESENT, STOP_REASONS } from "./present.mjs";
 import { RULES as BUILD } from "./build.mjs";
+import { RULES as SINCE_APPROVAL } from "./since-approval.mjs";
 import { listSpecs, loadFeatures, loadSpec } from "./lib/spec.mjs";
 import { RULES as GUARD_PATHS } from "../.claude/hooks/guard-paths.mjs";
 import { RULES as STOP_VERIFY } from "../.claude/hooks/stop-verify.mjs";
@@ -58,6 +60,8 @@ export const RULES = [
   "qualified-trailer",
   "plan-page-step",
   "build-spec-steps",
+  "build-goes-on",
+  "grill-steps",
   "scheduled-retro",
   "landing-branch",
 ];
@@ -86,6 +90,7 @@ export function allGuards() {
     ...ns("review", REVIEW),
     ...ns("present", PRESENT),
     ...ns("build", BUILD),
+    ...ns("since-approval", SINCE_APPROVAL),
     ...ns("doctor", RULES),
     ...ns("hook/guard-paths", GUARD_PATHS),
     ...ns("hook/stop-verify", STOP_VERIFY),
@@ -780,6 +785,67 @@ function buildSpecProtections(text, steps, next) {
   return problems;
 }
 
+/** What both build skills must tell a session, each with the words that say it (spec 094, AC-009). */
+const GOES_ON = [
+  ["never weaken a test to pass", /never weaken a test to pass/i],
+  [
+    "add a file the task needs to `tasks.yaml` and recompile (`factory -- compile NNN --draft`)",
+    /`tasks\.yaml`[^.]*`npm run factory -- compile NNN --draft`/,
+  ],
+  ['record a spec change (`--trailer "Spec-Change: NNN <why>"`)', /--trailer "Spec-Change: NNN </],
+  ["never remove a criterion", /never remove a criterion/i],
+];
+
+/**
+ * Spec 094 (AC-009): a build goes on without the owner, and says what it changed. The build skills are the only place that
+ * says so: losing one of these lines would bring back the waiting, or let a build get green by asserting less, with
+ * nothing turning red.
+ */
+export function checkBuildGoesOn(root) {
+  const problems = [];
+  for (const rel of [SPEC_SKILL, BUILD_SKILL]) {
+    const text = readText(root, rel)?.replace(/\s+/g, " ");
+    if (text == null) continue; // a missing skill is build-spec-steps' and build-review-step's problem
+    for (const [what, re] of GOES_ON) if (!re.test(text)) problems.push(`${rel} does not say: ${what}`);
+    if (rel !== SPEC_SKILL) continue;
+    if (!/factory -- aside\b/.test(text))
+      problems.push(
+        `${rel} does not say how to set a task aside (\`npm run factory -- aside\`), so one task would end the build`,
+      );
+    for (const id of ASIDE_REASONS)
+      if (!text.includes(`\`${id}\``)) problems.push(`${rel} does not name the reason \`${id}\` for setting a task aside`);
+  }
+  return problems;
+}
+
+const GRILL_SKILL = ".claude/skills/grill-architecture/SKILL.md";
+
+/**
+ * Spec 094 (AC-010): the owner's document is questioned before a spec is written, and approved once after. The skill's
+ * Steps must, in this order: question the owner, write the specs (`shape-spec`), plan them (`plan-spec`), ask for the one
+ * approval (`approve spec NNN`) and start the build (`build-spec`); and it says that it never approves a spec.
+ */
+export function checkGrill(root) {
+  const text = readText(root, GRILL_SKILL)?.replace(/\r\n/g, "\n");
+  if (text == null) return [`${GRILL_SKILL} is missing, so no document is questioned before its specs are written`];
+  const steps = skillSteps(text);
+  const order = [
+    ["questions the owner", /^\d+\. Question the owner\b/],
+    ["writes the specs (`shape-spec`)", /`shape-spec`/],
+    ["plans them (`plan-spec`)", /`plan-spec`/],
+    ["asks for the one approval (`approve spec NNN`)", /`approve spec NNN`/],
+    ["starts the build (`build-spec`)", /`build-spec`/],
+  ].map(([what, re]) => ({ what, at: steps.findIndex((s) => re.test(s)) }));
+  const problems = order.filter((o) => o.at === -1).map((o) => `${GRILL_SKILL} has no step that ${o.what}`);
+  const found = order.filter((o) => o.at !== -1);
+  for (let k = 1; k < found.length; k++)
+    if (found[k].at <= found[k - 1].at)
+      problems.push(`${GRILL_SKILL}: the step that ${found[k].what} must come after the step that ${found[k - 1].what}`);
+  if (!/never approve a spec/i.test(text.split(/^## Steps[ \t]*$/m)[0]))
+    problems.push(`${GRILL_SKILL}: the critical rules do not say "never approve a spec"`);
+  return problems;
+}
+
 const RETRO_PROMPT = "factory/prompts/scheduled-retro.md";
 const RETRO_SKILL = ".claude/skills/retro/SKILL.md";
 
@@ -876,6 +942,8 @@ export function runChecks(root) {
     ["qualified-trailer", checkBuildTrailer(root)],
     ["plan-page-step", checkPlanPage(root)],
     ["build-spec-steps", checkBuildSpec(root)],
+    ["build-goes-on", checkBuildGoesOn(root)],
+    ["grill-steps", checkGrill(root)],
     ["scheduled-retro", checkScheduledRetro(root)],
     ["landing-branch", checkBranches(root)],
   ];

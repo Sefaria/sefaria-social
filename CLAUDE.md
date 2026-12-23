@@ -41,18 +41,21 @@ The full design is `docs/PLAN.md`; when this file and the plan disagree, the pla
 
 ## How work flows
 
-spec → plan page → one approval → one build → lands on `dev` → a person promotes `dev` to main. A human agrees to every
-spec and approves every merge to main. Branch names: `factory/branches.json`.
+document → questions → specs and plan pages → one approval → one build → lands on `dev` → one review → a person promotes `dev`
+to main. A human agrees to every spec and approves every merge to main. Branch names: `factory/branches.json`.
 
-1. `/shape-spec` writes `specs/NNN-slug/spec.md` + `acceptance.feature`; a human code owner reviews it and runs
-   `npm run factory -- approve NNN --by <email>` (never an agent: the command refuses agent sessions).
+1. `/grill-architecture` questions the owner on their document, then writes the specs with `/shape-spec`
+   (`specs/NNN-slug/spec.md` + `acceptance.feature`; use it alone for a small change). A human code owner approves with the
+   comment `approve spec NNN` on the pull request, never an agent.
 2. `/plan-spec NNN` writes `plan.md` + `tasks.yaml`; `npm run factory -- compile NNN` writes `workorder.json`
    (`--draft` before approval: buildable locally, refused by CI's `spec-gate`); it ends by publishing the plan page the
    owner approves from (`factory present`, address in `page.json`).
 3. `/build-spec NNN`: after approval one session builds every task, merges each task's PR into the build branch
    `b/NNN-slug` only on `factory landable` (pinned to the head it checked), then the build's one PR into `dev` the same
-   way, and tells the owner (`factory report NNN --notify`). Spec PRs target `dev` too.
-4. A person promotes `dev` to main: `npm run factory -- promotion` is the report; the person opens and merges the PR.
+   way, and tells the owner (`factory report NNN --notify`). Spec PRs target `dev` too. It does not wait for the owner: it
+   fixes failures, records a spec change (`Spec-Change: NNN <why>`) and sets aside a task it cannot finish.
+4. A person promotes `dev` to main: `npm run factory -- promotion` is the report, with
+   everything that differs from what was approved; the person opens and merges the PR.
 5. `/build-task NNN/T-xxx` builds one task test-first, in one session, as one PR; commits carry `Spec: NNN` /
    `Task: NNN/T-xxx`.
 6. `/verify` records each check's command and real output, ending with a VERDICT line.
@@ -60,7 +63,8 @@ spec and approves every merge to main. Branch names: `factory/branches.json`.
 ## Non-negotiables (each is enforced by the named check)
 
 - No product code without an active work order. [`guard-paths` hook and CI `spec-gate`]
-- A spec change is its own PR, reviewed by a human owner; never change an agreed spec and product code together. [`spec-gate`]
+- An agreed spec changes only in a commit of its own that says why (`Spec-Change:`); no criterion is dropped, and no test is
+  weakened to pass. [`spec-gate`; `factory report`; review: CRITICAL]
 - A feature is not done until its atlas entry (`docs/features/features.json`) is updated and has a tagged test. [`factory atlas` in CI `static`]
 - The surface never imports server code or the Start runtime; server never imports React; layers import only to their left.
   [`test/architecture/` in CI `static`]
@@ -85,7 +89,7 @@ npm test                  # L1 unit tests (CI unit job)
 npm run test:e2e          # Playwright (empty until P1; passes with no tests)
 npm run build             # Start build (the surface build arrives with spike S1)
 npm run test:factory      # the factory's own negative tests (CI static job)
-npm run factory -- help   # compile, approve (humans only), gate, doctor, prove-red, atlas, next, stop, landable, report, present, promotion
+npm run factory -- help   # compile, approve (humans only), gate, doctor, prove-red, atlas, next, aside, stop, landable, report, present, promotion
 ```
 
 CI: `.github/workflows/ci.yml`; the only required check is `result`.
