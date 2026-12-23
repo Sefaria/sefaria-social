@@ -58,16 +58,20 @@ import { Route as ApiV1ClaudeAssetsContentVersionIdRouteImport } from './routes/
 import { Route as ApiV1ClaudeAssetsRefRefRouteImport } from './routes/api/v1/claude-assets.ref.$ref'
 import { Route as ApiV1InternalLivekitWebhookRouteImport } from './routes/api/v1/internal.livekit.webhook'
 import { Route as ApiV1InternalRelayLiveRouteImport } from './routes/api/v1/internal.relay.live'
+import { Route as ApiV1InvitationsInvitationIdAcceptRouteImport } from './routes/api/v1/invitations.$invitationId.accept'
+import { Route as ApiV1InvitationsInvitationIdDeclineRouteImport } from './routes/api/v1/invitations.$invitationId.decline'
 import { Route as ApiV1PostsPostIdReactionRouteImport } from './routes/api/v1/posts.$postId.reaction'
 import { Route as ApiV1PostsPostIdRepliesRouteImport } from './routes/api/v1/posts.$postId.replies'
 import { Route as ApiV1PostsPostIdRepostRouteImport } from './routes/api/v1/posts.$postId.repost'
 import { Route as ApiV1ProfilesProfileIdClaudeAssetsRouteImport } from './routes/api/v1/profiles.$profileId.claude-assets'
 import { Route as ApiV1ProfilesProfileIdFollowRouteImport } from './routes/api/v1/profiles.$profileId.follow'
+import { Route as ApiV1ProfilesProfileIdShiurimRouteImport } from './routes/api/v1/profiles.$profileId.shiurim'
 import { Route as ApiV1ProfilesByHandleHandleRouteImport } from './routes/api/v1/profiles.by-handle.$handle'
 import { Route as ApiV1RecordingsRecordingIdFinishRouteImport } from './routes/api/v1/recordings.$recordingId.finish'
 import { Route as ApiV1RecordingsRecordingIdMediaRouteImport } from './routes/api/v1/recordings.$recordingId.media'
 import { Route as ApiV1RecordingsRecordingIdStateRouteImport } from './routes/api/v1/recordings.$recordingId.state'
 import { Route as ApiV1RoomsRoomIdBroadcastsRouteImport } from './routes/api/v1/rooms.$roomId.broadcasts'
+import { Route as ApiV1RoomsRoomIdInvitationsRouteImport } from './routes/api/v1/rooms.$roomId.invitations'
 import { Route as ApiV1RoomsRoomIdInvitesRouteImport } from './routes/api/v1/rooms.$roomId.invites'
 import { Route as ApiV1RoomsRoomIdMembersRouteImport } from './routes/api/v1/rooms.$roomId.members'
 import { Route as ApiV1RoomsRoomIdRecordingsRouteImport } from './routes/api/v1/rooms.$roomId.recordings'
@@ -340,6 +344,18 @@ const ApiV1InternalRelayLiveRoute = ApiV1InternalRelayLiveRouteImport.update({
   path: '/api/v1/internal/relay/live',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1InvitationsInvitationIdAcceptRoute =
+  ApiV1InvitationsInvitationIdAcceptRouteImport.update({
+    id: '/api/v1/invitations/$invitationId/accept',
+    path: '/api/v1/invitations/$invitationId/accept',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1InvitationsInvitationIdDeclineRoute =
+  ApiV1InvitationsInvitationIdDeclineRouteImport.update({
+    id: '/api/v1/invitations/$invitationId/decline',
+    path: '/api/v1/invitations/$invitationId/decline',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiV1PostsPostIdReactionRoute =
   ApiV1PostsPostIdReactionRouteImport.update({
     id: '/reaction',
@@ -366,6 +382,12 @@ const ApiV1ProfilesProfileIdFollowRoute =
   ApiV1ProfilesProfileIdFollowRouteImport.update({
     id: '/follow',
     path: '/follow',
+    getParentRoute: () => ApiV1ProfilesProfileIdRoute,
+  } as any)
+const ApiV1ProfilesProfileIdShiurimRoute =
+  ApiV1ProfilesProfileIdShiurimRouteImport.update({
+    id: '/shiurim',
+    path: '/shiurim',
     getParentRoute: () => ApiV1ProfilesProfileIdRoute,
   } as any)
 const ApiV1ProfilesByHandleHandleRoute =
@@ -396,6 +418,12 @@ const ApiV1RoomsRoomIdBroadcastsRoute =
   ApiV1RoomsRoomIdBroadcastsRouteImport.update({
     id: '/broadcasts',
     path: '/broadcasts',
+    getParentRoute: () => ApiV1RoomsRoomIdRoute,
+  } as any)
+const ApiV1RoomsRoomIdInvitationsRoute =
+  ApiV1RoomsRoomIdInvitationsRouteImport.update({
+    id: '/invitations',
+    path: '/invitations',
     getParentRoute: () => ApiV1RoomsRoomIdRoute,
   } as any)
 const ApiV1RoomsRoomIdInvitesRoute = ApiV1RoomsRoomIdInvitesRouteImport.update({
@@ -529,16 +557,20 @@ export interface FileRoutesByFullPath {
   '/api/v1/claude-assets/ref/$ref': typeof ApiV1ClaudeAssetsRefRefRoute
   '/api/v1/internal/livekit/webhook': typeof ApiV1InternalLivekitWebhookRoute
   '/api/v1/internal/relay/live': typeof ApiV1InternalRelayLiveRoute
+  '/api/v1/invitations/$invitationId/accept': typeof ApiV1InvitationsInvitationIdAcceptRoute
+  '/api/v1/invitations/$invitationId/decline': typeof ApiV1InvitationsInvitationIdDeclineRoute
   '/api/v1/posts/$postId/reaction': typeof ApiV1PostsPostIdReactionRoute
   '/api/v1/posts/$postId/replies': typeof ApiV1PostsPostIdRepliesRoute
   '/api/v1/posts/$postId/repost': typeof ApiV1PostsPostIdRepostRoute
   '/api/v1/profiles/$profileId/claude-assets': typeof ApiV1ProfilesProfileIdClaudeAssetsRoute
   '/api/v1/profiles/$profileId/follow': typeof ApiV1ProfilesProfileIdFollowRoute
+  '/api/v1/profiles/$profileId/shiurim': typeof ApiV1ProfilesProfileIdShiurimRoute
   '/api/v1/profiles/by-handle/$handle': typeof ApiV1ProfilesByHandleHandleRoute
   '/api/v1/recordings/$recordingId/finish': typeof ApiV1RecordingsRecordingIdFinishRoute
   '/api/v1/recordings/$recordingId/media': typeof ApiV1RecordingsRecordingIdMediaRouteWithChildren
   '/api/v1/recordings/$recordingId/state': typeof ApiV1RecordingsRecordingIdStateRoute
   '/api/v1/rooms/$roomId/broadcasts': typeof ApiV1RoomsRoomIdBroadcastsRoute
+  '/api/v1/rooms/$roomId/invitations': typeof ApiV1RoomsRoomIdInvitationsRoute
   '/api/v1/rooms/$roomId/invites': typeof ApiV1RoomsRoomIdInvitesRoute
   '/api/v1/rooms/$roomId/members': typeof ApiV1RoomsRoomIdMembersRouteWithChildren
   '/api/v1/rooms/$roomId/recordings': typeof ApiV1RoomsRoomIdRecordingsRoute
@@ -604,16 +636,20 @@ export interface FileRoutesByTo {
   '/api/v1/claude-assets/ref/$ref': typeof ApiV1ClaudeAssetsRefRefRoute
   '/api/v1/internal/livekit/webhook': typeof ApiV1InternalLivekitWebhookRoute
   '/api/v1/internal/relay/live': typeof ApiV1InternalRelayLiveRoute
+  '/api/v1/invitations/$invitationId/accept': typeof ApiV1InvitationsInvitationIdAcceptRoute
+  '/api/v1/invitations/$invitationId/decline': typeof ApiV1InvitationsInvitationIdDeclineRoute
   '/api/v1/posts/$postId/reaction': typeof ApiV1PostsPostIdReactionRoute
   '/api/v1/posts/$postId/replies': typeof ApiV1PostsPostIdRepliesRoute
   '/api/v1/posts/$postId/repost': typeof ApiV1PostsPostIdRepostRoute
   '/api/v1/profiles/$profileId/claude-assets': typeof ApiV1ProfilesProfileIdClaudeAssetsRoute
   '/api/v1/profiles/$profileId/follow': typeof ApiV1ProfilesProfileIdFollowRoute
+  '/api/v1/profiles/$profileId/shiurim': typeof ApiV1ProfilesProfileIdShiurimRoute
   '/api/v1/profiles/by-handle/$handle': typeof ApiV1ProfilesByHandleHandleRoute
   '/api/v1/recordings/$recordingId/finish': typeof ApiV1RecordingsRecordingIdFinishRoute
   '/api/v1/recordings/$recordingId/media': typeof ApiV1RecordingsRecordingIdMediaRouteWithChildren
   '/api/v1/recordings/$recordingId/state': typeof ApiV1RecordingsRecordingIdStateRoute
   '/api/v1/rooms/$roomId/broadcasts': typeof ApiV1RoomsRoomIdBroadcastsRoute
+  '/api/v1/rooms/$roomId/invitations': typeof ApiV1RoomsRoomIdInvitationsRoute
   '/api/v1/rooms/$roomId/invites': typeof ApiV1RoomsRoomIdInvitesRoute
   '/api/v1/rooms/$roomId/members': typeof ApiV1RoomsRoomIdMembersRouteWithChildren
   '/api/v1/rooms/$roomId/recordings': typeof ApiV1RoomsRoomIdRecordingsRoute
@@ -680,16 +716,20 @@ export interface FileRoutesById {
   '/api/v1/claude-assets/ref/$ref': typeof ApiV1ClaudeAssetsRefRefRoute
   '/api/v1/internal/livekit/webhook': typeof ApiV1InternalLivekitWebhookRoute
   '/api/v1/internal/relay/live': typeof ApiV1InternalRelayLiveRoute
+  '/api/v1/invitations/$invitationId/accept': typeof ApiV1InvitationsInvitationIdAcceptRoute
+  '/api/v1/invitations/$invitationId/decline': typeof ApiV1InvitationsInvitationIdDeclineRoute
   '/api/v1/posts/$postId/reaction': typeof ApiV1PostsPostIdReactionRoute
   '/api/v1/posts/$postId/replies': typeof ApiV1PostsPostIdRepliesRoute
   '/api/v1/posts/$postId/repost': typeof ApiV1PostsPostIdRepostRoute
   '/api/v1/profiles/$profileId/claude-assets': typeof ApiV1ProfilesProfileIdClaudeAssetsRoute
   '/api/v1/profiles/$profileId/follow': typeof ApiV1ProfilesProfileIdFollowRoute
+  '/api/v1/profiles/$profileId/shiurim': typeof ApiV1ProfilesProfileIdShiurimRoute
   '/api/v1/profiles/by-handle/$handle': typeof ApiV1ProfilesByHandleHandleRoute
   '/api/v1/recordings/$recordingId/finish': typeof ApiV1RecordingsRecordingIdFinishRoute
   '/api/v1/recordings/$recordingId/media': typeof ApiV1RecordingsRecordingIdMediaRouteWithChildren
   '/api/v1/recordings/$recordingId/state': typeof ApiV1RecordingsRecordingIdStateRoute
   '/api/v1/rooms/$roomId/broadcasts': typeof ApiV1RoomsRoomIdBroadcastsRoute
+  '/api/v1/rooms/$roomId/invitations': typeof ApiV1RoomsRoomIdInvitationsRoute
   '/api/v1/rooms/$roomId/invites': typeof ApiV1RoomsRoomIdInvitesRoute
   '/api/v1/rooms/$roomId/members': typeof ApiV1RoomsRoomIdMembersRouteWithChildren
   '/api/v1/rooms/$roomId/recordings': typeof ApiV1RoomsRoomIdRecordingsRoute
@@ -757,16 +797,20 @@ export interface FileRouteTypes {
     | '/api/v1/claude-assets/ref/$ref'
     | '/api/v1/internal/livekit/webhook'
     | '/api/v1/internal/relay/live'
+    | '/api/v1/invitations/$invitationId/accept'
+    | '/api/v1/invitations/$invitationId/decline'
     | '/api/v1/posts/$postId/reaction'
     | '/api/v1/posts/$postId/replies'
     | '/api/v1/posts/$postId/repost'
     | '/api/v1/profiles/$profileId/claude-assets'
     | '/api/v1/profiles/$profileId/follow'
+    | '/api/v1/profiles/$profileId/shiurim'
     | '/api/v1/profiles/by-handle/$handle'
     | '/api/v1/recordings/$recordingId/finish'
     | '/api/v1/recordings/$recordingId/media'
     | '/api/v1/recordings/$recordingId/state'
     | '/api/v1/rooms/$roomId/broadcasts'
+    | '/api/v1/rooms/$roomId/invitations'
     | '/api/v1/rooms/$roomId/invites'
     | '/api/v1/rooms/$roomId/members'
     | '/api/v1/rooms/$roomId/recordings'
@@ -832,16 +876,20 @@ export interface FileRouteTypes {
     | '/api/v1/claude-assets/ref/$ref'
     | '/api/v1/internal/livekit/webhook'
     | '/api/v1/internal/relay/live'
+    | '/api/v1/invitations/$invitationId/accept'
+    | '/api/v1/invitations/$invitationId/decline'
     | '/api/v1/posts/$postId/reaction'
     | '/api/v1/posts/$postId/replies'
     | '/api/v1/posts/$postId/repost'
     | '/api/v1/profiles/$profileId/claude-assets'
     | '/api/v1/profiles/$profileId/follow'
+    | '/api/v1/profiles/$profileId/shiurim'
     | '/api/v1/profiles/by-handle/$handle'
     | '/api/v1/recordings/$recordingId/finish'
     | '/api/v1/recordings/$recordingId/media'
     | '/api/v1/recordings/$recordingId/state'
     | '/api/v1/rooms/$roomId/broadcasts'
+    | '/api/v1/rooms/$roomId/invitations'
     | '/api/v1/rooms/$roomId/invites'
     | '/api/v1/rooms/$roomId/members'
     | '/api/v1/rooms/$roomId/recordings'
@@ -907,16 +955,20 @@ export interface FileRouteTypes {
     | '/api/v1/claude-assets/ref/$ref'
     | '/api/v1/internal/livekit/webhook'
     | '/api/v1/internal/relay/live'
+    | '/api/v1/invitations/$invitationId/accept'
+    | '/api/v1/invitations/$invitationId/decline'
     | '/api/v1/posts/$postId/reaction'
     | '/api/v1/posts/$postId/replies'
     | '/api/v1/posts/$postId/repost'
     | '/api/v1/profiles/$profileId/claude-assets'
     | '/api/v1/profiles/$profileId/follow'
+    | '/api/v1/profiles/$profileId/shiurim'
     | '/api/v1/profiles/by-handle/$handle'
     | '/api/v1/recordings/$recordingId/finish'
     | '/api/v1/recordings/$recordingId/media'
     | '/api/v1/recordings/$recordingId/state'
     | '/api/v1/rooms/$roomId/broadcasts'
+    | '/api/v1/rooms/$roomId/invitations'
     | '/api/v1/rooms/$roomId/invites'
     | '/api/v1/rooms/$roomId/members'
     | '/api/v1/rooms/$roomId/recordings'
@@ -964,6 +1016,8 @@ export interface RootRouteChildren {
   ApiV1RepliesReplyIdRoute: typeof ApiV1RepliesReplyIdRoute
   ApiV1InternalLivekitWebhookRoute: typeof ApiV1InternalLivekitWebhookRoute
   ApiV1InternalRelayLiveRoute: typeof ApiV1InternalRelayLiveRoute
+  ApiV1InvitationsInvitationIdAcceptRoute: typeof ApiV1InvitationsInvitationIdAcceptRoute
+  ApiV1InvitationsInvitationIdDeclineRoute: typeof ApiV1InvitationsInvitationIdDeclineRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1311,6 +1365,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1InternalRelayLiveRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/invitations/$invitationId/accept': {
+      id: '/api/v1/invitations/$invitationId/accept'
+      path: '/api/v1/invitations/$invitationId/accept'
+      fullPath: '/api/v1/invitations/$invitationId/accept'
+      preLoaderRoute: typeof ApiV1InvitationsInvitationIdAcceptRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/invitations/$invitationId/decline': {
+      id: '/api/v1/invitations/$invitationId/decline'
+      path: '/api/v1/invitations/$invitationId/decline'
+      fullPath: '/api/v1/invitations/$invitationId/decline'
+      preLoaderRoute: typeof ApiV1InvitationsInvitationIdDeclineRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/posts/$postId/reaction': {
       id: '/api/v1/posts/$postId/reaction'
       path: '/reaction'
@@ -1346,6 +1414,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1ProfilesProfileIdFollowRouteImport
       parentRoute: typeof ApiV1ProfilesProfileIdRoute
     }
+    '/api/v1/profiles/$profileId/shiurim': {
+      id: '/api/v1/profiles/$profileId/shiurim'
+      path: '/shiurim'
+      fullPath: '/api/v1/profiles/$profileId/shiurim'
+      preLoaderRoute: typeof ApiV1ProfilesProfileIdShiurimRouteImport
+      parentRoute: typeof ApiV1ProfilesProfileIdRoute
+    }
     '/api/v1/profiles/by-handle/$handle': {
       id: '/api/v1/profiles/by-handle/$handle'
       path: '/by-handle/$handle'
@@ -1379,6 +1454,13 @@ declare module '@tanstack/react-router' {
       path: '/broadcasts'
       fullPath: '/api/v1/rooms/$roomId/broadcasts'
       preLoaderRoute: typeof ApiV1RoomsRoomIdBroadcastsRouteImport
+      parentRoute: typeof ApiV1RoomsRoomIdRoute
+    }
+    '/api/v1/rooms/$roomId/invitations': {
+      id: '/api/v1/rooms/$roomId/invitations'
+      path: '/invitations'
+      fullPath: '/api/v1/rooms/$roomId/invitations'
+      preLoaderRoute: typeof ApiV1RoomsRoomIdInvitationsRouteImport
       parentRoute: typeof ApiV1RoomsRoomIdRoute
     }
     '/api/v1/rooms/$roomId/invites': {
@@ -1573,6 +1655,7 @@ const ApiV1PostsRouteWithChildren = ApiV1PostsRoute._addFileChildren(
 interface ApiV1ProfilesProfileIdRouteChildren {
   ApiV1ProfilesProfileIdClaudeAssetsRoute: typeof ApiV1ProfilesProfileIdClaudeAssetsRoute
   ApiV1ProfilesProfileIdFollowRoute: typeof ApiV1ProfilesProfileIdFollowRoute
+  ApiV1ProfilesProfileIdShiurimRoute: typeof ApiV1ProfilesProfileIdShiurimRoute
 }
 
 const ApiV1ProfilesProfileIdRouteChildren: ApiV1ProfilesProfileIdRouteChildren =
@@ -1580,6 +1663,7 @@ const ApiV1ProfilesProfileIdRouteChildren: ApiV1ProfilesProfileIdRouteChildren =
     ApiV1ProfilesProfileIdClaudeAssetsRoute:
       ApiV1ProfilesProfileIdClaudeAssetsRoute,
     ApiV1ProfilesProfileIdFollowRoute: ApiV1ProfilesProfileIdFollowRoute,
+    ApiV1ProfilesProfileIdShiurimRoute: ApiV1ProfilesProfileIdShiurimRoute,
   }
 
 const ApiV1ProfilesProfileIdRouteWithChildren =
@@ -1619,6 +1703,7 @@ const ApiV1RoomsRoomIdMembersRouteWithChildren =
 
 interface ApiV1RoomsRoomIdRouteChildren {
   ApiV1RoomsRoomIdBroadcastsRoute: typeof ApiV1RoomsRoomIdBroadcastsRoute
+  ApiV1RoomsRoomIdInvitationsRoute: typeof ApiV1RoomsRoomIdInvitationsRoute
   ApiV1RoomsRoomIdInvitesRoute: typeof ApiV1RoomsRoomIdInvitesRoute
   ApiV1RoomsRoomIdMembersRoute: typeof ApiV1RoomsRoomIdMembersRouteWithChildren
   ApiV1RoomsRoomIdRecordingsRoute: typeof ApiV1RoomsRoomIdRecordingsRoute
@@ -1631,6 +1716,7 @@ interface ApiV1RoomsRoomIdRouteChildren {
 
 const ApiV1RoomsRoomIdRouteChildren: ApiV1RoomsRoomIdRouteChildren = {
   ApiV1RoomsRoomIdBroadcastsRoute: ApiV1RoomsRoomIdBroadcastsRoute,
+  ApiV1RoomsRoomIdInvitationsRoute: ApiV1RoomsRoomIdInvitationsRoute,
   ApiV1RoomsRoomIdInvitesRoute: ApiV1RoomsRoomIdInvitesRoute,
   ApiV1RoomsRoomIdMembersRoute: ApiV1RoomsRoomIdMembersRouteWithChildren,
   ApiV1RoomsRoomIdRecordingsRoute: ApiV1RoomsRoomIdRecordingsRoute,
@@ -1799,6 +1885,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1RepliesReplyIdRoute: ApiV1RepliesReplyIdRoute,
   ApiV1InternalLivekitWebhookRoute: ApiV1InternalLivekitWebhookRoute,
   ApiV1InternalRelayLiveRoute: ApiV1InternalRelayLiveRoute,
+  ApiV1InvitationsInvitationIdAcceptRoute:
+    ApiV1InvitationsInvitationIdAcceptRoute,
+  ApiV1InvitationsInvitationIdDeclineRoute:
+    ApiV1InvitationsInvitationIdDeclineRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

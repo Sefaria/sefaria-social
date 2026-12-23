@@ -3,7 +3,9 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { Identity } from "../auth/identity";
 import { getDb, type Db } from "../db/client";
-import { follows, notifications, posts, profileAdmins, profiles, rooms } from "../db/schema";
+import { follows, notifications, posts, profileAdmins, profiles, roomInvitations, rooms, userDisplay } from "../db/schema";
+import type { InvitationStatus } from "./invitations";
+import { servedPicture } from "./picture";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Executor = Db | Tx;
@@ -15,10 +17,12 @@ const SNIPPET = 120;
 export interface NotificationDto {
   id: string;
   kind: NotificationKind;
-  actor: { id: string; name: string } | null;
+  actor: { id: string; name: string; picture: string | null } | null;
   post: { id: string; snippet: string } | null;
   /** Spec 058: the room a room_invite is to. */
   room: { id: string; title: string } | null;
+  /** Spec 100: a room_invite's invitation and its answer, while it exists; null for anything else and older invitations. */
+  invitation: { id: string; status: InvitationStatus } | null;
   createdAt: string;
   read: boolean;
 }
@@ -77,16 +81,28 @@ export async function listNotifications(
       readAt: notifications.readAt,
       actorId: profiles.id,
       actorName: profiles.name,
+      actorImg: userDisplay.img,
       postId: posts.id,
       postBody: posts.body,
       postDeleted: posts.deletedAt,
       roomId: rooms.id,
       roomTitle: rooms.title,
+      invitationId: roomInvitations.id,
+      invitationStatus: roomInvitations.status,
     })
     .from(notifications)
     .leftJoin(profiles, eq(profiles.id, notifications.actorProfileId))
+    .leftJoin(userDisplay, eq(userDisplay.userId, profiles.userId))
     .leftJoin(posts, eq(posts.id, notifications.postId))
     .leftJoin(rooms, eq(rooms.id, notifications.roomId))
+    .leftJoin(
+      roomInvitations,
+      and(
+        eq(notifications.kind, "room_invite"),
+        eq(roomInvitations.roomId, notifications.roomId),
+        eq(roomInvitations.inviteeUserId, notifications.recipientUserId),
+      ),
+    )
     .where(eq(notifications.recipientUserId, identity.userId))
     .orderBy(desc(notifications.createdAt), desc(notifications.id))
     .limit(NOTIFICATION_LIMIT);
@@ -100,9 +116,10 @@ export async function listNotifications(
       .map((r) => ({
         id: r.id,
         kind: r.kind as NotificationKind,
-        actor: r.actorId ? { id: r.actorId, name: r.actorName ?? "" } : null,
+        actor: r.actorId ? { id: r.actorId, name: r.actorName ?? "", picture: servedPicture(r.actorImg) } : null,
         post: r.postId ? { id: r.postId, snippet: snippet(r.postBody ?? "") } : null,
         room: r.roomId ? { id: r.roomId, title: r.roomTitle ?? "" } : null,
+        invitation: r.invitationId ? { id: r.invitationId, status: r.invitationStatus as InvitationStatus } : null,
         createdAt: r.createdAt.toISOString(),
         read: r.readAt !== null,
       })),

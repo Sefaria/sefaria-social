@@ -19,7 +19,8 @@ interface Chip {
 
 const done = (s: InviteStatus | null) => s === "invited" || s === "member";
 
-export function InviteBar({ roomId }: { roomId: string }) {
+/** `onSent` is told after each send the server answered (spec 100: the list of people invited is read again). */
+export function InviteBar({ roomId, onSent }: { roomId: string; onSent?: () => void }) {
   const t = useStrings();
   const api = useRoomsApi();
   const lang = useInterfaceLang() === "hebrew" ? "he" : "en";
@@ -118,6 +119,7 @@ export function InviteBar({ roomId }: { roomId: string }) {
         const sent = outcome.results.filter((r) => r.status === "invited").length;
         setNotice(t.invitesSent(sent));
         if (outcome.results.some((r) => r.status === "unavailable")) setNotice(`${t.invitesSent(sent)} ${t.emailUnavailable}`);
+        onSent?.();
       }
     } catch {
       setNotice(t.inviteFailed);

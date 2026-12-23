@@ -3,11 +3,12 @@
 import { and, desc, eq, notInArray, sql } from "drizzle-orm";
 import type { Identity } from "../auth/identity";
 import { getDb, type Db } from "../db/client";
-import { follows, profileAdmins, profiles } from "../db/schema";
+import { follows, profileAdmins, profiles, userDisplay } from "../db/schema";
 import { ApiError } from "../http/errors";
 import { notify, ownersOf } from "./notifications";
 import { canonicalHandle, handleProblem, profileIdByHandle } from "./handles";
 import { administered, ensurePersonProfile, type Executor } from "./person-profile";
+import { servedPicture } from "./picture";
 import { postsByProfile, type PostDto } from "./posts";
 
 export const SUGGESTION_LIMIT = 6;
@@ -18,6 +19,8 @@ export interface ProfileDto {
   name: string;
   /** Spec 057. */
   handle: string;
+  /** Spec 106: the https photo Sefaria holds for a person; null for none, an http one and an institution. */
+  picture: string | null;
   bio: string;
   followers: number;
   following: number;
@@ -43,6 +46,7 @@ async function profileDto(db: Executor, viewer: number, profileId: string): Prom
       name: profiles.name,
       handle: profiles.handle,
       bio: profiles.bio,
+      img: userDisplay.img,
       verified: profiles.verified,
       followers: sql<number>`(select count(*)::int from ${follows} where ${follows.profileId} = ${profiles.id})`,
       following: sql<number>`(case when ${profiles.userId} is null then 0 else (select count(*)::int from ${follows} where ${follows.followerUserId} = ${profiles.userId}) end)`,
@@ -50,6 +54,7 @@ async function profileDto(db: Executor, viewer: number, profileId: string): Prom
       admin: sql<boolean>`exists (select 1 from ${profileAdmins} where ${profileAdmins.profileId} = ${profiles.id} and ${profileAdmins.userId} = ${viewer})`,
     })
     .from(profiles)
+    .leftJoin(userDisplay, eq(userDisplay.userId, profiles.userId))
     .where(eq(profiles.id, profileId));
   if (!p) return null;
   const isOwn = p.userId === viewer;
@@ -58,6 +63,7 @@ async function profileDto(db: Executor, viewer: number, profileId: string): Prom
     kind: kindOf(p.kind),
     name: p.name,
     handle: p.handle,
+    picture: servedPicture(p.img),
     bio: p.bio,
     followers: Number(p.followers),
     following: Number(p.following),

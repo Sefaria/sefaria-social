@@ -1,3 +1,19 @@
 Feature folder: av (audio and video calls, specs 034–039). Imports `lib`, `ui` and `features`; never `server`. Only
 `livekit-engine.ts` imports `livekit-client`, and only `load-livekit.ts` imports it (dynamically), so readers who never join a
 call download none of it. See docs/ARCHITECTURE.md and docs/design/audio-video.md.
+
+Devices (spec 075): `device-memory.ts` keeps, in this browser, the ids of the microphone, camera and speaker last picked (never
+their names), validated on read; the controller starts the pre-join step and a room entered directly from each remembered device
+the browser still lists, and the default for one it does not. The chosen devices are the LiveKit room's capture and output
+defaults. `media.ts`'s device members (`audioOutputs`, `switchDevice`, `activeDevice`, `onDevicesChanged`, `canChooseSpeaker`,
+`audioOutputId`) are optional, so a fake that lacks them keeps working; `test-media.ts` is the fake engine the tests use.
+In a call, `DeviceMenu.tsx` (a disclosure in the control bar, not a modal) lists the devices and switches through the
+controller's `switchDevice`, which calls LiveKit's `switchActiveDevice(kind, id, exact)`, remembers the id and keeps it for a
+reconnect; a switch that fails keeps the device in use. A broadcast's view-only viewer gets the speaker only, listed when the
+panel opens. When the browser's devices change (`onDevicesChanged`, LiveKit's `MediaDevicesChanged`) the controller lists them
+again; a device in use that is gone gives way to the browser's default of its kind (or the first listed), not remembered, so the
+one picked is still tried next time. "In use" is the device the controller knew before the change, since LiveKit may already
+have moved off one that went away when it emits the event. What happened to a device is the controller's `deviceNotice()`
+(`unplugged`; `lost`: no other device of the kind could be used; `denied`: the browser blocks it; `unavailable`: busy or gone),
+shown by `DeviceMenu.tsx` in a live region above the controls. A failed switch is reported as `{ kind: "device_<kind>_<reason>" }`
+only: no device name or id, in reports or logs.

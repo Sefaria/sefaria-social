@@ -263,6 +263,55 @@
       "changed": []
     },
     {
+      "id": "API-054",
+      "area": "api",
+      "name": "Change a shiur's title and visibility, and read a profile's public shiurim",
+      "description": "PATCH /api/v1/shiurim/{shiurId} lets the owner rename a shiur or set it private, unlisted or public, and answers 404 to anyone else; the public GET /api/v1/profiles/{profileId}/shiurim answers a person's public shiurim with their ready recordings, never an unlisted or private one.",
+      "status": "built",
+      "spec": "079",
+      "acs": [
+        "079/AC-003",
+        "079/AC-004",
+        "079/AC-005"
+      ],
+      "surfaces": [
+        "api",
+        "profile"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/api.shiur-visibility.int.test.ts"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "API-055",
+      "area": "api",
+      "name": "Invitation answers and a room's invitations",
+      "description": "POST /invitations/{id}/accept and /decline (the invitee only, otherwise 404; idempotent; an accepted one cannot be declined); GET /rooms/{roomId}/invitations (members; the owner all, others their own); invitations go with the room and with a deleted user.",
+      "status": "built",
+      "spec": "100",
+      "acs": [
+        "100/AC-006",
+        "100/AC-007",
+        "100/AC-008"
+      ],
+      "surfaces": [
+        "room-lobby",
+        "notifications",
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/api.email-invites.int.test.ts",
+        "app/src/api.invitations.int.test.ts",
+        "app/src/api.user-deleted.int.test.ts"
+      ],
+      "since": "2026-12-21",
+      "changed": []
+    },
+    {
       "id": "FEED-015",
       "area": "feed",
       "name": "Feed API: live, scheduled and recent for the viewer",
@@ -925,7 +974,7 @@
       "id": "HOST-000",
       "area": "host",
       "name": "Social page shows the surface name and contract version",
-      "description": "The /social placeholder page shows the heading \"Sefaria Social\" and the line \"Surface: social, SurfaceHost contract v1.0\", from one constant in app/src/lib/surface-info.ts.",
+      "description": "The /social page exposes the SurfaceHost contract version it was built for as a data-contract-version attribute on main, from one constant in app/src/lib/surface-info.ts. It no longer shows the surface name or a contract line (spec 103).",
       "status": "built",
       "spec": "000",
       "acs": [
@@ -941,7 +990,12 @@
         "app/src/features/feed/FeedPage.test.tsx"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "103",
+          "date": "2026-12-22"
+        }
+      ]
     },
     {
       "id": "HOST-001",
@@ -1192,6 +1246,28 @@
         "test/architecture/segments.test.ts"
       ],
       "since": null,
+      "changed": []
+    },
+    {
+      "id": "HOST-012",
+      "area": "host",
+      "name": "The Social page is headed Sefaria Rooms, with no developer line under it",
+      "description": "The /social page is headed \"Sefaria Rooms\" (Hebrew \"ספריא חדרים\") from the shell's strings, as its only h1, and shows no surface or contract line. main keeps the SurfaceHost contract version as data-contract-version, from the same constant as before.",
+      "status": "built",
+      "spec": "103",
+      "acs": [
+        "103/AC-001",
+        "103/AC-002",
+        "103/AC-003"
+      ],
+      "surfaces": [
+        "feed"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/features/feed/FeedPage.test.tsx"
+      ],
+      "since": "2026-12-22",
       "changed": []
     },
     {
@@ -1498,6 +1574,44 @@
         "app/src/api.mcp-tokens.int.test.ts",
         "app/src/server/http/endpoint.test.ts",
         "packages/relay/src/relay.test.ts"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "IDENT-108",
+      "area": "ident",
+      "name": "A learner's Sefaria profile photo shows wherever Rooms shows them",
+      "description": "",
+      "status": "built",
+      "spec": "106",
+      "acs": [
+        "106/AC-001",
+        "106/AC-002",
+        "106/AC-003",
+        "106/AC-004",
+        "106/AC-005",
+        "106/AC-006",
+        "106/AC-007"
+      ],
+      "surfaces": [
+        "profile",
+        "feed",
+        "post",
+        "notifications",
+        "call",
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/api.calls.int.test.ts",
+        "app/src/api.posts.int.test.ts",
+        "app/src/api.profiles.int.test.ts",
+        "app/src/api.repost.int.test.ts",
+        "app/src/features/av/Tiles.test.tsx",
+        "app/src/features/post/RepostQuote.test.tsx",
+        "app/src/features/profile/profile-handle.test.tsx",
+        "app/src/ui/Avatar.test.tsx"
       ],
       "since": null,
       "changed": []
@@ -2178,10 +2292,16 @@
       "description": "`factory promotion` prints the specs on the landing branch that the default branch lacks and whether the promotion is ready; it merges nothing. A task trailer names its spec (`Task: NNN/T-xxx`), so the gate judges each task against its own spec's work order.",
       "status": "built",
       "spec": "092",
-      "acs": ["092/AC-007", "092/AC-008", "092/AC-009"],
+      "acs": [
+        "092/AC-007",
+        "092/AC-008",
+        "092/AC-009"
+      ],
       "surfaces": [],
       "depends_on": {},
-      "tests": ["factory/test/acceptance-092.test.mjs"],
+      "tests": [
+        "factory/test/acceptance-092.test.mjs"
+      ],
       "since": null,
       "changed": [
         {
@@ -2189,6 +2309,89 @@
           "date": "2026-12-20"
         }
       ]
+    },
+    {
+      "id": "OPS-107",
+      "area": "ops",
+      "name": "One approval lasts for the whole build, and every change to the spec is recorded",
+      "description": "An owner's approval holds while every later change to spec.md or acceptance.feature is a commit of its own with a `Spec-Change:` reason, no approved criterion is gone, `risk` is unchanged, protected paths are the approved plan's, and the spec is not already built on the base.",
+      "status": "built",
+      "spec": "094",
+      "acs": [
+        "094/AC-001",
+        "094/AC-002",
+        "094/AC-003",
+        "094/AC-004",
+        "094/AC-005",
+        "094/AC-014"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [
+        "factory/test/acceptance-094.test.mjs"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-108",
+      "area": "ops",
+      "name": "A build goes on past a task it cannot finish, and fixes the rest itself",
+      "description": "`factory aside` takes a task out of a build after six blocking reviews, six fixes of a red `result`, or when it cannot be built; `next` goes on with the rest, `landable` lets it land and names what is missing. The build skills fix failures, widen file lists and record spec changes instead of stopping.",
+      "status": "built",
+      "spec": "094",
+      "acs": [
+        "094/AC-006",
+        "094/AC-007",
+        "094/AC-008",
+        "094/AC-009"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [
+        "factory/test/acceptance-088.test.mjs",
+        "factory/test/acceptance-094.test.mjs"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-109",
+      "area": "ops",
+      "name": "An architecture document is questioned first, and approved once",
+      "description": "The grill-architecture skill questions the owner on their document before any spec is written, then writes and plans the specs, asks for one approval and starts the build. One comment, `approve spec 111 112`, approves several specs.",
+      "status": "built",
+      "spec": "094",
+      "acs": [
+        "094/AC-010",
+        "094/AC-011"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [
+        "factory/test/acceptance-094.test.mjs"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-110",
+      "area": "ops",
+      "name": "One review at the end lists everything that differs from what was approved",
+      "description": "`factory report`, the result page and `factory promotion` list each spec change with its reason and text before and after, each task and criterion not built, and each test that lost lines.",
+      "status": "built",
+      "spec": "094",
+      "acs": [
+        "094/AC-012",
+        "094/AC-013"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [
+        "factory/test/acceptance-094.test.mjs"
+      ],
+      "since": null,
+      "changed": []
     },
     {
       "id": "ROOM-001",
@@ -2582,6 +2785,37 @@
       "changed": []
     },
     {
+      "id": "ROOM-057",
+      "area": "room",
+      "name": "Answering an invitation, and the inviter's list",
+      "description": "In Activity a pending invitation has Join (accepts and enters the room) and Decline; joining any other way accepts it. Under Invite people the owner sees everyone invited, another member the ones they sent, each Waiting, Accepted or Declined; one made from an email is listed only once accepted.",
+      "status": "built",
+      "spec": "100",
+      "acs": [
+        "100/AC-001",
+        "100/AC-002",
+        "100/AC-003",
+        "100/AC-004",
+        "100/AC-005",
+        "100/AC-009"
+      ],
+      "surfaces": [
+        "room-lobby",
+        "notifications",
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/api.email-invites.int.test.ts",
+        "app/src/api.invitations.int.test.ts",
+        "app/src/features/room/invitation-list.test.tsx",
+        "app/src/surface/invitations.test.tsx",
+        "e2e/invitations.spec.ts"
+      ],
+      "since": "2026-12-22",
+      "changed": []
+    },
+    {
       "id": "SESS-001",
       "area": "sess",
       "name": "Social context in the reader's ctx parameter",
@@ -2950,7 +3184,12 @@
         "app/src/surface/call.test.tsx"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "105",
+          "date": "2026-12-22"
+        }
+      ]
     },
     {
       "id": "SESS-059",
@@ -3503,6 +3742,118 @@
       "changed": []
     },
     {
+      "id": "SESS-082",
+      "area": "sess",
+      "name": "Choose the microphone, camera and speaker from the call, mid-call, and keep the choice",
+      "description": "A Devices panel in the call lists the microphones, cameras and (where the browser can route audio) speakers, switches mid-call without leaving and remembers the ids for the next call; an unplugged device falls back to the default with a notice, a blocked or busy one keeps the device in use and says why, and reports name only the kind of device and failure.",
+      "status": "built",
+      "spec": "075",
+      "acs": [
+        "075/AC-001",
+        "075/AC-002",
+        "075/AC-003",
+        "075/AC-004",
+        "075/AC-005",
+        "075/AC-006",
+        "075/AC-007",
+        "075/AC-008"
+      ],
+      "surfaces": [
+        "call"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/surface/device-menu.test.tsx"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-083",
+      "area": "sess",
+      "name": "Enlarge a shared screen to the window or full screen",
+      "description": "Every screen tile has an Enlarge button, for the sharer too; it opens a modal dialog filling the browser window with the share kept whole, whose screen it is, Back to the call, Full screen where the browser has it, and the call's controls. Escape or Back returns focus to the button; the dialog closes and says so when the share ends; the share keeps arriving while the window is a pill, and stops again when the dialog closes. Each viewer enlarges for themself.",
+      "status": "built",
+      "spec": "101",
+      "acs": [
+        "101/AC-001",
+        "101/AC-002",
+        "101/AC-003",
+        "101/AC-004",
+        "101/AC-005",
+        "101/AC-006",
+        "101/AC-007",
+        "101/AC-008",
+        "101/AC-009",
+        "101/AC-010"
+      ],
+      "surfaces": [
+        "call"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/surface/screen-stage.test.tsx",
+        "e2e/screen-share.spec.ts"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-084",
+      "area": "sess",
+      "name": "Your own camera shows as a mirror, as in other video calls, while everyone else sees you the right way round",
+      "description": "",
+      "status": "built",
+      "spec": "104",
+      "acs": [
+        "104/AC-001",
+        "104/AC-002",
+        "104/AC-003",
+        "104/AC-004",
+        "104/AC-005",
+        "104/AC-006"
+      ],
+      "surfaces": [
+        "call",
+        "room-lobby"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/surface/camera-mirror.test.tsx",
+        "e2e/camera-mirror.spec.ts"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-085",
+      "area": "sess",
+      "name": "Faces in the call window stay in place when someone starts speaking",
+      "description": "",
+      "status": "built",
+      "spec": "105",
+      "acs": [
+        "105/AC-001",
+        "105/AC-002",
+        "105/AC-003",
+        "105/AC-004",
+        "105/AC-005",
+        "105/AC-006",
+        "105/AC-007"
+      ],
+      "surfaces": [
+        "call"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/surface/call-tile-order.test.tsx",
+        "app/src/features/av/join-order.test.ts",
+        "e2e/call-tile-order.spec.ts"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "SHIUR-001",
       "area": "shiur",
       "name": "Shiur page at /social/s/$shiurId",
@@ -3816,6 +4167,38 @@
       "depends_on": {},
       "tests": [
         "app/src/features/profile/beside-text.test.tsx"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SHIUR-014",
+      "area": "shiur",
+      "name": "A finished recording becomes a shiur its recorder finds on their profile and shares by link",
+      "description": "Finishing a recording creates one unlisted shiur owned by the recorder, never a second; the profile lists a person's public shiurim, the owner's own page lists all of theirs with a visibility choice (Only me, Anyone with the link, Public on my profile), and the shiur and recording pages offer Share; anyone with the link replays it in step.",
+      "status": "built",
+      "spec": "079",
+      "acs": [
+        "079/AC-001",
+        "079/AC-002",
+        "079/AC-006",
+        "079/AC-007",
+        "079/AC-008",
+        "079/AC-009",
+        "079/AC-010",
+        "079/AC-011",
+        "079/AC-012"
+      ],
+      "surfaces": [
+        "profile",
+        "shiur",
+        "recording"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/features/shiur/shiur-page.test.tsx",
+        "app/src/features/replay/RecordingPage.test.tsx",
+        "e2e/recording.spec.ts"
       ],
       "since": null,
       "changed": []

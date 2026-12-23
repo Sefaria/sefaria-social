@@ -1,24 +1,59 @@
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { z } from "zod";
 import { useStrings } from "~/features/shell/use-strings";
 import type { CallController } from "./call-controller";
+import { setTilesVisible } from "./video-visibility";
 import type { CallParticipant, TrackSource } from "./media";
 import { useCallWindowSize } from "./CallWindow";
-import { MicIcon, initialsOf } from "./icons";
+import { EnlargeIcon, MicIcon, initialsOf } from "./icons";
+import { ScreenStageContext } from "./screen-stage-context";
 import { TileMenu } from "./TileMenu";
 import { registerTileVideo } from "./tile-registry";
 import type { SizeName } from "./window-geometry";
 import styles from "./av.module.css";
 
-function Video({
+/** The metadata parser keeps only https photos; the tile checks again before it hands an address to an <img> (as ui/Avatar does). */
+const photoUrl = z
+  .string()
+  .url()
+  .refine((u) => u.startsWith("https://"));
+
+/**
+ * A participant's Sefaria photo over their initials (spec 106), drawn by the same rule as ui/Avatar: decorative, lazy, no
+ * credentials or referrer, and removed when it fails so the initials underneath remain. It fills its parent, so nothing shifts.
+ */
+export function ParticipantPhoto({ picture, className }: { picture?: string | null; className?: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (typeof picture !== "string" || !photoUrl.safeParse(picture).success || failed === picture) return null;
+  return (
+    <img
+      className={className}
+      src={picture}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(picture)}
+    />
+  );
+}
+
+export function Video({
   controller,
   participantId,
   source,
   label,
+  fit = "cover",
+  mirror = false,
 }: {
   controller: CallController;
   participantId: string;
   source: TrackSource;
   label: string;
+  /** `contain` keeps a whole screen share in view, whatever the box (the enlarged dialog). */
+  fit?: "cover" | "contain";
+  /** Spec 104: the learner's own camera is drawn as a mirror; nothing else is (what is published and recorded is untouched). */
+  mirror?: boolean;
 }) {
   const el = useRef<HTMLVideoElement>(null);
   // The track can arrive after the tile shows (a camera is on before its track is subscribed): try again on every change.
@@ -43,7 +78,17 @@ function Video({
     if (source !== "camera" || !video) return;
     return registerTileVideo(participantId, video);
   }, [participantId, source]);
-  return <video ref={el} className={styles.video} aria-label={label} autoPlay muted playsInline />;
+  return (
+    <video
+      ref={el}
+      className={[styles.video, fit === "contain" && styles.videoContain, mirror && styles.videoMirror].filter(Boolean).join(" ")}
+      data-mirror={mirror ? "" : undefined}
+      aria-label={label}
+      autoPlay
+      muted
+      playsInline
+    />
+  );
 }
 
 /** How many tiles each window size holds (spec 035 AC-003); the rest show as "+N". */
@@ -58,13 +103,12 @@ export function speakerFirst(participants: CallParticipant[]): CallParticipant[]
     .map(({ p }) => p);
 }
 
-/** The viewer first, then whoever is speaking, then everyone else, in a stable order. */
+/**
+ * The viewer first, then everyone else in the order the engine lists them (the order they arrived). Speaking ranks nothing, so
+ * a face never moves when someone starts or stops talking (spec 105); the ring marks the speaker where they are.
+ */
 export function tileOrder(participants: CallParticipant[]): CallParticipant[] {
-  const rank = (p: CallParticipant) => (p.local ? 0 : p.speaking ? 1 : 2);
-  return participants
-    .map((p, i) => ({ p, i }))
-    .sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i)
-    .map(({ p }) => p);
+  return [...participants.filter((p) => p.local), ...participants.filter((p) => !p.local)];
 }
 
 /**
@@ -83,6 +127,7 @@ export function Tiles({
   onPick?: (participantId: string) => void;
 }) {
   const t = useStrings();
+  const stage = useContext(ScreenStageContext);
   const size = useCallWindowSize();
   const ordered = size === "strip" ? speakerFirst(participants) : tileOrder(participants);
   const shown = ordered.slice(0, TILE_LIMIT[size]);
@@ -93,8 +138,9 @@ export function Tiles({
     .join(",");
   useEffect(() => {
     const media = controller.media();
-    media?.setVisible(visibleKey ? visibleKey.split(",") : []);
-    return () => media?.setVisible([]);
+    if (!media) return;
+    setTilesVisible(media, visibleKey ? visibleKey.split(",") : []);
+    return () => setTilesVisible(media, []);
   }, [controller, visibleKey]);
   const screens = shown.filter((p) => p.screen);
   return (
@@ -102,6 +148,18 @@ export function Tiles({
       {screens.map((p) => (
         <li key={`${p.id}:screen`} data-participant-screen={p.id} className={styles.tile}>
           <Video controller={controller} participantId={p.id} source="screen" label={t.screenOf(p.name || t.someone)} />
+          {stage && (
+            <button
+              type="button"
+              className={styles.tileEnlarge}
+              data-action="enlarge-screen"
+              aria-label={t.enlargeScreen(p.name || t.someone)}
+              title={t.enlargeScreen(p.name || t.someone)}
+              onClick={(e) => stage.enlarge(p.id, e.currentTarget)}
+            >
+              <EnlargeIcon />
+            </button>
+          )}
         </li>
       ))}
       {shown.map((p) => (
@@ -113,10 +171,11 @@ export function Tiles({
           className={`${styles.tile} ${p.speaking ? styles.speaking : ""}`}
         >
           {p.camera ? (
-            <Video controller={controller} participantId={p.id} source="camera" label={p.name || t.someone} />
+            <Video controller={controller} participantId={p.id} source="camera" label={p.name || t.someone} mirror={p.local} />
           ) : (
             <span className={styles.initials} aria-hidden="true" data-initials="">
               {initialsOf(p.name || t.someone)}
+              <ParticipantPhoto picture={p.picture} className={styles.initialsPhoto} />
             </span>
           )}
           {onPick && !p.local && (

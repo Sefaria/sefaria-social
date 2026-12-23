@@ -267,3 +267,55 @@
   cursor: pointer;
   font: inherit;
 }
+
+/* Spec 100: the people invited, under the invite bar. Logical properties, so Hebrew mirrors. */
+.invitations {
+  display: grid;
+  gap: var(--sefaria-space-2, 8px);
+}
+
+.invitationsTitle {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.card .invitationList {
+  display: grid;
+  gap: var(--sefaria-space-1, 4px);
+  margin: 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.invitationRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sefaria-space-2, 8px);
+  padding-block: var(--sefaria-space-1, 4px);
+  border-block-end: 1px solid var(--sefaria-color-border, #e6e6e6);
+}
+
+.invitee {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.invitationStatus {
+  font-weight: 600;
+  color: var(--sefaria-color-text-muted, #6f6f6f);
+}
+
+.invitationRow[data-status="accepted"] .invitationStatus {
+  color: var(--sefaria-color-brand, #18345d);
+}
+
+.invitationRow[data-status="declined"] .invitationStatus {
+  color: var(--sefaria-color-danger, #c03522);
+}
+
+.invitationTime {
+  color: var(--sefaria-color-text-muted, #6f6f6f);
+  font-size: 0.8125rem;
+}

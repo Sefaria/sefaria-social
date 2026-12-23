@@ -72,6 +72,8 @@ export const Author = z.object({
   name: z.string(),
   /** Spec 057: the @handle (without the "@"). */
   handle: z.string(),
+  /** Spec 106: the https photo Sefaria holds for a person; null for none, an http one and an institution. */
+  picture: z.string().url().nullable(),
 });
 
 /** The post a quote quotes (spec 030); body, ref, author and createdAt are null when it was deleted. */
@@ -169,6 +171,8 @@ export const Profile = z.object({
   name: z.string(),
   /** Spec 057: the @handle (without the "@"), unique ignoring case. */
   handle: z.string(),
+  /** Spec 106: as on an author. */
+  picture: z.string().url().nullable(),
   bio: z.string(),
   followers: z.int().nonnegative(),
   following: z.int().nonnegative(),
@@ -201,10 +205,12 @@ const ProfilesQuery = z.strictObject({ suggested: z.literal("1") });
 export const Notification = z.object({
   id: z.uuid(),
   kind: z.enum(["follow", "reply", "reaction", "post", "room_invite"]),
-  actor: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+  actor: z.object({ id: z.uuid(), name: z.string(), picture: z.string().url().nullable() }).nullable(),
   post: z.object({ id: z.uuid(), snippet: z.string() }).nullable(),
   /** Spec 058: the room a room_invite is to. */
   room: z.object({ id: z.uuid(), title: z.string() }).nullable(),
+  /** Spec 100: a room_invite's invitation and its answer; null for other kinds and for invitations from before spec 100. */
+  invitation: z.object({ id: z.uuid(), status: z.enum(["pending", "accepted", "declined"]) }).nullable(),
   createdAt: Iso,
   read: z.boolean(),
 });
@@ -1117,6 +1123,56 @@ export const inviteToRoom = defineEndpoint({
   responses: { 200: { description: "What happened to each entry, in order.", schema: RoomInviteResults } },
 });
 
+// ── Invitations with an answer (spec 100) ──────────────────────────────────────────────────────────────────────────────────
+const InvitationParams = z.object({ invitationId: z.uuid() });
+
+export const acceptInvitation = defineEndpoint({
+  operationId: "acceptInvitation",
+  method: "POST",
+  path: "/api/v1/invitations/{invitationId}/accept",
+  summary:
+    "Accept an invitation to a room: join it and answer the room as joining does. The invitee only (anyone else: 404). Idempotent; a declined invitation can be accepted.",
+  tags: ["rooms"],
+  params: InvitationParams,
+  errors: [404],
+  responses: { 200: { description: "The room, with the caller's role.", schema: Room } },
+});
+
+export const declineInvitation = defineEndpoint({
+  operationId: "declineInvitation",
+  method: "POST",
+  path: "/api/v1/invitations/{invitationId}/decline",
+  summary:
+    "Decline an invitation to a room. The invitee only (anyone else: 404). Idempotent; an accepted invitation cannot be declined (409).",
+  tags: ["rooms"],
+  params: InvitationParams,
+  errors: [404, 409],
+  responses: { 204: { description: "Declined." } },
+});
+
+export const RoomInvitation = z.object({
+  id: z.uuid(),
+  /** The invitee's person profile; null for a person who has not yet opened Social (an address that joined by its link). */
+  invitee: z.object({ id: z.uuid(), handle: z.string(), name: z.string() }).nullable(),
+  status: z.enum(["pending", "accepted", "declined"]),
+  sentAt: z.iso.datetime({ offset: true }),
+  answeredAt: z.iso.datetime({ offset: true }).nullable(),
+});
+
+export const RoomInvitationList = z.object({ invitations: z.array(RoomInvitation) });
+
+export const listRoomInvitations = defineEndpoint({
+  operationId: "listRoomInvitations",
+  method: "GET",
+  path: "/api/v1/rooms/{roomId}/invitations",
+  summary:
+    "The room's invitations, newest first, at most 200 (members only): the owner sees every one, any other member those they sent. An invitation made from an email address is left out until accepted.",
+  tags: ["rooms"],
+  params: RoomParams,
+  errors: [404],
+  responses: { 200: { description: "The invitations the caller may see.", schema: RoomInvitationList } },
+});
+
 export const Person = z.object({
   id: z.uuid(),
   handle: z.string(),
@@ -1450,6 +1506,28 @@ export const ShiurInput = z.strictObject({
 
 export const PinInput = z.strictObject({ assetId: z.uuid(), versionId: z.uuid().optional() });
 
+/** Spec 079: the owner's change: a title and/or a visibility, at least one; unknown fields are refused. */
+export const ShiurPatch = z
+  .strictObject({
+    title: z.string().trim().min(1).max(200).optional(),
+    visibility: ShiurVisibility.optional(),
+  })
+  .refine((v) => v.title !== undefined || v.visibility !== undefined, { message: "title or visibility is required" });
+
+/** Spec 079: a person's public shiurim, each with its ready recordings; no assets, no visibility, nothing only the owner sees. */
+export const ProfileShiurim = z.object({
+  shiurim: z.array(
+    z.object({
+      id: z.uuid(),
+      title: z.string(),
+      createdAt: Iso,
+      recordings: z.array(
+        z.object({ id: z.uuid(), title: z.string().nullable(), startedAt: Iso, durationMs: z.int().nullable() }),
+      ),
+    }),
+  ),
+});
+
 const ShiurParams = z.object({ shiurId: z.uuid() });
 
 export const listMyShiurim = defineEndpoint({
@@ -1483,6 +1561,35 @@ export const getShiur = defineEndpoint({
   params: ShiurParams,
   errors: [404],
   responses: { 200: { description: "The shiur.", schema: Shiur } },
+});
+
+// Public on purpose (spec 079 AC-004): the endpoint layer would answer a signed-out caller 401, which tells them this is a
+// route that exists for signed-in people only; a non-owner, a signed-out caller and an unknown id must all get one 404. The
+// handler checks the identity itself and answers that 404 for a missing, invalid, deleted or MCP-issued token.
+export const updateShiur = defineEndpoint({
+  operationId: "updateShiur",
+  method: "PATCH",
+  path: "/api/v1/shiurim/{shiurId}",
+  summary:
+    "The owner changes a shiur's title and/or visibility (spec 079). Anyone else, signed in or not, and an unknown id: the same 404.",
+  tags: ["shiurim"],
+  access: "public",
+  params: ShiurParams,
+  body: ShiurPatch,
+  errors: [404],
+  responses: { 200: { description: "The shiur as changed.", schema: Shiur } },
+});
+
+export const getProfileShiurim = defineEndpoint({
+  operationId: "getProfileShiurim",
+  method: "GET",
+  path: "/api/v1/profiles/{profileId}/shiurim",
+  summary: "A person's public shiurim, newest first, with their ready recordings (spec 079). Public.",
+  tags: ["shiurim", "profiles"],
+  access: "public",
+  params: z.object({ profileId: z.uuid() }),
+  errors: [404],
+  responses: { 200: { description: "The profile's public shiurim.", schema: ProfileShiurim } },
 });
 
 export const pinShiurAsset = defineEndpoint({
@@ -1560,6 +1667,9 @@ export const ENDPOINTS = [
   getProfile,
   getProfileByHandle,
   inviteToRoom,
+  acceptInvitation,
+  declineInvitation,
+  listRoomInvitations,
   searchPeople,
   followProfile,
   unfollowProfile,
@@ -1583,6 +1693,8 @@ export const ENDPOINTS = [
   listMyShiurim,
   createShiur,
   getShiur,
+  updateShiur,
+  getProfileShiurim,
   pinShiurAsset,
   unpinShiurAsset,
 ] as const;

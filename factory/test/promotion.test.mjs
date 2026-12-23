@@ -123,6 +123,7 @@ describe("promotion: ready only when result passed and dev contains main", () =>
       default_head: r.main,
       landing_head: r.dev,
       specs: [{ spec: "123", tasks: ["T-001"] }],
+      review: { specs: { 123: { changes: [], aside: [], page: null } }, tests: [] },
       result: "success",
       contains: true,
       reasons: [],

@@ -5,7 +5,8 @@ The commands are `npm run factory -- <command>`; `npm run factory -- help` lists
 
 ## The pipeline
 
-1. **Spec** (`/shape-spec`): `specs/NNN-slug/spec.md` + `acceptance.feature`. Anyone may write it, an agent included.
+1. **Spec** (`/grill-architecture` from the owner's document, or `/shape-spec`): `specs/NNN-slug/spec.md` +
+   `acceptance.feature`. Anyone may write it, an agent included.
 2. **Agreement**: a human code owner reviews the spec PR (CODEOWNERS covers `specs/**`) and, after approving, runs in their own
    terminal `npm run factory -- approve NNN --by <their email>`. This writes `specs/approvals.json` with the content hash of
    `spec.md` + `acceptance.feature`. The command refuses bot/agent emails and refuses to run inside an agent session or CI.
@@ -24,7 +25,7 @@ The commands are `npm run factory -- <command>`; `npm run factory -- help` lists
 7. **Independent review** (`npm run factory -- review run --base origin/<base>`): the builder's last act before the PR. The
    local Codex CLI, a different model from the builder, reads the diff under the base's `REVIEW.md` with writes denied; its
    evidence block goes in the PR body. A CRITICAL or HIGH finding is blocking: the builder fixes it and reviews again (at
-   most three blocking reviews in a row) or answers it in the PR body. `review check` right before the PR catches a review
+   most six blocking reviews in a row) or answers it in the PR body. `review check` right before the PR catches a review
    of an older commit. A blocking and unanswered, stale or not-run review means the PR is opened as a draft that says so.
    `factory doctor` fails if the build-task skill loses this step (`build-review-step`). Details: `factory/README.md`.
 8. **CI**, then the merge. A task's PR targets the spec's build branch `b/NNN-slug` and is merged there by the orchestrating
@@ -39,7 +40,7 @@ The commands are `npm run factory -- <command>`; `npm run factory -- help` lists
    later session sees it. At `done` it opens one PR from the build branch into the landing branch (`dev`, named in
    `factory/branches.json`), runs `npm run factory -- report NNN --json` and renders the result page with
    `npm run factory -- present NNN --result --report <file>` and publishes it. Then it waits for `result`, asks
-   `npm run factory -- landable --pr <n>` again (for a landing: every task merged, no stop, `result` green, nothing blocking
+   `npm run factory -- landable --pr <n>` again (for a landing: every task merged or set aside, no stop, `result` green, nothing blocking
    in the report, main requires a pull request) and, only on `landable: yes`, merges into `dev` pinned to the head it
    checked. It ends by sending the owner the lines of `npm run factory -- report NNN --notify` (printing them when the
    session has no notification tool); a stop does the same. Before its first builder it merges main into `dev` when `dev`
@@ -53,19 +54,45 @@ The commands are `npm run factory -- <command>`; `npm run factory -- help` lists
 
 ### End to end, and where a person acts
 
-Shape the spec (`/shape-spec`), plan it and publish its page (`/plan-spec`), and the owner approves once, with
-`approve spec NNN` on the page's pull request; that approval covers the spec, the plan and the tasks. Then `/build-spec NNN`
-runs without anyone until the build is merged into `dev` and the owner is told, or until it stops. It stops, and records why with
-`npm run factory -- stop NNN --reason <id> --task T-xxx --detail <text>`, for four reasons only: `review-limit` (the review
-still blocks after three rounds), `ci-red` (CI's `result` is red after two fixes), `file-outside-task` (a task needs a file
-outside its list) and `spec-change` (the spec would have to change). The stop is `specs/NNN-slug/stop.json` on the build
-branch; `next` prints it instead of a task and the result page shows it first. A person clears it by deleting the file (or
-by telling a session to), after fixing the cause. A reviewer that cannot run at all is not a pass and not a stop: the
-session pauses and says why. Later a person promotes `dev` to main (step 10). The planning session may poll `npm run factory -- next NNN` for up to 24 hours after
-publishing the page and start the build when it stops refusing; any later session starts it by name.
+1. **Questions.** The owner brings an architecture document; `/grill-architecture <document>` questions them on it until nothing
+   that would change the build is open, then writes the specs (`/shape-spec`), plans them and publishes their pages
+   (`/plan-spec`), all in one pull request. A small change with clear criteria starts at `/shape-spec`.
+2. **One approval.** The owner comments `approve spec NNN` on that pull request, or `approve spec NNN MMM` for several. It
+   covers the spec, the plan and the tasks, and it lasts until the build is finished.
+3. **The build** (`/build-spec NNN`) runs without anyone until it is merged into `dev` and the owner is told.
+4. **One review.** Before promoting `dev`, a person runs `npm run factory -- promotion`: for each spec, what changed since the
+   approval, what was not built, and its result page; and every test of main that lost lines. Then they promote (step 10).
 
-A change to an agreed spec is its own PR: edit, human review, re-approve, recompile. Because approval is by hash, any edit to
-`spec.md` or `acceptance.feature` makes the approval and the work order stop matching.
+The planning session may poll `npm run factory -- next NNN` for up to 24 hours after publishing the page and start the build
+when it stops refusing; any later session starts it by name. A reviewer that cannot run at all is not a pass: the session
+pauses and says why.
+
+### When something goes wrong during a build
+
+The build does not wait for the owner (spec 094). It acts, records, and the owner reads it at the end:
+
+| What happens                                        | What the build does                                                                                                                                                       | Where the owner sees it                                           |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| A check fails, or the independent review blocks     | Fixes it, up to six red `result`s and six blocking reviews in a row for a task. It never weakens a test to pass                                                           | `test-changed`: every test that lost lines, and by which task     |
+| A task needs a file outside its list                | Adds it to the task's `files` in `tasks.yaml` and recompiles (`compile NNN --draft`). A protected path the approved plan does not name stays closed (`protected-widened`) | `plan-changed`                                                    |
+| The spec is wrong                                   | Changes it as a recorded change (below) and goes on                                                                                                                       | `spec-changed`: the commit, the reason, the text before and after |
+| A task still fails at its limit, or cannot be built | Sets it aside: `npm run factory -- aside NNN --reason review-limit\|ci-red\|cannot-build --task T-xxx --detail <text>`, and builds the rest                               | `task-set-aside`, `criterion-not-built`                           |
+
+**A recorded change** is a commit of `spec.md` and `acceptance.feature` alone with the trailers `Spec: NNN` and
+`Spec-Change: NNN <why>`; the recompiled work order is a separate commit. The approval then still holds. It does not hold when
+such a commit lacks the trailer or carries anything else, when a criterion the owner approved is gone (one that cannot be built
+stays, and is reported), when `risk` changed, or when the whole spec was already built on the base: new work on a finished spec
+needs its own `approve spec NNN`. An approval made with the `approve` command names no commit, so it covers only the exact text.
+
+**To undo one change**: `git revert <its commit>` (needs no trailer), then `npm run factory -- compile NNN --draft`. That restores
+the words; the code that followed the change is brought back by a session you ask for it.
+
+**To take up a task set aside**: delete its entry from `specs/NNN-slug/aside.json` on the build branch (or tell a session to),
+and run `/build-spec NNN` again.
+
+**To stop a build**: tell its session. It runs `npm run factory -- stop NNN --reason owner-asked --task T-xxx --detail <text>` and
+pushes `specs/NNN-slug/stop.json` on the build branch; `next` prints it instead of a task. A person clears it by deleting the
+file. The reasons `review-limit`, `ci-red`, `file-outside-task` and `spec-change` are those of stops recorded before spec 094.
 
 One approval covers the plan too: an owner's `approve spec NNN` on a pull request that holds `plan.md` and `tasks.yaml`
 is recorded with a `plan_hash` of both, next to the spec's hash. A later change to the plan or the tasks is reported, not
@@ -94,12 +121,14 @@ Failures and their fixes (the gate prints the same text):
 | `spec NNN has no work order` / `workorder.json is stale`                   | `npm run factory -- compile NNN` (after a spec, feature or tasks change)                                                                       |
 | `spec NNN not approved`                                                    | a human code owner reviews and runs `approve NNN --by <email>`, then `compile NNN`; commit both files                                          |
 | `spec NNN is approved but … is still a draft`                              | `npm run factory -- compile NNN` (without `--draft`)                                                                                           |
-| `N changed file(s) are outside the named task(s)`                          | move them to their own PR, or add them to the task's `files` (a planning change) and recompile                                                 |
-| `this PR changes the agreed spec NNN … and product code together`          | split: spec change first, in its own PR                                                                                                        |
+| `N changed file(s) are outside the named task(s)`                          | move them to their own PR, or add them to the task's `files` and recompile (`--draft`)                                                         |
+| `this PR changes the agreed spec NNN … and product code together`          | record the change: `spec.md` and `acceptance.feature` alone in a commit with `Spec-Change: NNN <why>`                                          |
+| `spec NNN is already built on the base, and this PR changes it`            | a code owner comments `approve spec NNN` on the PR: new work on a finished spec needs its own approval                                         |
+| `spec NNN changes protected path(s) its approved plan does not name`       | do without them, or set the task aside; or a code owner comments `approve spec NNN` on the PR                                                  |
 | `task(s) complete AREA-NNN but docs/features/features.json is not updated` | set the entry `built`, list its tagged tests, add a `docs/features/CHANGELOG.md` line                                                          |
 
 A new spec may arrive in the same PR as its first build (the owner reviews spec and code together); the gate then needs
-the approval recorded in that PR. Changing a spec that was already agreed on the base is what must be split.
+the approval recorded in that PR. A spec that was already agreed is changed in a commit of its own, a recorded change.
 
 The PR that introduced the factory (F1) is the one bootstrap case: when the base has no `factory/gate.mjs`, non-product
 files are exempt from task coverage and the gate prints a `bootstrap` notice. Product files are never exempt.
@@ -116,6 +145,7 @@ files are exempt from task coverage and the gate prints a `bootstrap` notice. Pr
 | P5 release                                     | 019–021 |
 | F2 factory specs (agent lanes, metrics, retro) | 080–089 |
 | F3 factory flow (plan page, automatic build)   | 091–099 |
+| Product specs shaped after the factory ranges  | 100–    |
 
 Factory specs touch protected paths (`factory/**`, `.github/**`, `.claude/**`), so they are `risk: high`.
 

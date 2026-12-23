@@ -81,6 +81,12 @@
   background: #000;
 }
 
+/* Spec 104: the learner's own camera is drawn as a mirror. A physical flip (not a logical property), so the Hebrew interface does
+   not undo it; it changes only the picture drawn here, not what is published or recorded. */
+.videoMirror {
+  transform: scaleX(-1);
+}
+
 .toggles,
 .controls {
   display: flex;
@@ -90,8 +96,67 @@
 
 .controls {
   flex: none;
+  flex-wrap: wrap;
   justify-content: center;
   min-block-size: 40px;
+}
+
+/* Spec 075: the Devices panel opens on its own line above the control bar's buttons, in the flow, so the window never clips
+   it; the tiles give it the room. */
+.deviceMenu {
+  display: contents;
+}
+
+.devicePanel {
+  order: -1;
+  display: grid;
+  flex-basis: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--sefaria-space-2, 8px);
+  padding: var(--sefaria-space-2, 8px);
+  border: 1px solid var(--sefaria-color-border, #dddddd);
+  border-radius: var(--sefaria-radius-md, 8px);
+  background: var(--sefaria-color-surface, #ffffff);
+  color: var(--sefaria-color-text, inherit);
+}
+
+/* Spec 075 AC-004, AC-005: a device notice, on its own line above the buttons. Empty, it stays in the accessibility tree (a
+   live region must exist before its text arrives) but takes no room. */
+.deviceNotice {
+  order: -2;
+  flex-basis: 100%;
+  margin: 0;
+  padding-block: 4px;
+  padding-inline: var(--sefaria-space-2, 8px);
+  border-inline-start: 3px solid var(--sefaria-color-warning, #b26a00);
+  color: var(--sefaria-color-text, inherit);
+  font-size: 0.8125rem;
+  text-align: start;
+}
+
+.deviceNotice:empty {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.deviceChooser {
+  display: grid;
+  gap: 4px;
+  color: var(--sefaria-color-text-muted, #6f6f6f);
+  font-size: 0.75rem;
+}
+
+.deviceChooser select {
+  min-inline-size: 0;
+  min-block-size: 32px;
+  font: inherit;
+  font-size: 0.8125rem;
 }
 
 .devices {
@@ -236,6 +301,10 @@
 }
 
 .tile {
+  /* A drag that starts on a tile must not select text: the selection would then cover the call window's handle and the next
+     press on it would start the browser's own drag of that text, cancelling the window's move. */
+  -webkit-user-select: none;
+  user-select: none;
   position: relative;
   display: grid;
   place-items: center;
@@ -278,6 +347,33 @@
   color: #ffffff;
   font-size: 1.125rem;
   font-weight: 600;
+}
+
+.initials {
+  position: relative;
+  overflow: hidden;
+}
+
+.initialsPhoto {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+/* The pill's avatar is a 28px grid (window.module.css): the photo takes the same cell as the initials and covers them. */
+.pillInitials {
+  grid-area: 1 / 1;
+}
+
+.pillPhoto {
+  grid-area: 1 / 1;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  border-radius: 50%;
 }
 
 .name {
@@ -370,4 +466,126 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
+}
+
+/* Spec 101: the enlarged screen share. The Enlarge button sits in a screen tile's corner; the stage is a modal dialog that fills
+   the window (top layer, over Social and the reader), the share kept whole (contain) between a title bar and the controls. */
+.videoContain {
+  object-fit: contain;
+}
+
+.tileEnlarge {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 6px;
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  min-inline-size: 24px;
+  min-block-size: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sefaria-radius-md, 8px);
+  background: rgb(0 0 0 / 0.55);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.tileEnlarge:hover {
+  background: rgb(0 0 0 / 0.75);
+}
+
+.tileEnlarge:focus-visible,
+.stageButton:focus-visible {
+  outline: 2px solid var(--sefaria-color-focus, #1976d2);
+  outline-offset: 2px;
+}
+
+.stage {
+  inline-size: 100vw;
+  max-inline-size: 100vw;
+  block-size: 100dvh;
+  max-block-size: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #0b0f16;
+  color: #ffffff;
+  font-family: var(--sefaria-font-ui, inherit);
+}
+
+.stage::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.stageContent {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  box-sizing: border-box;
+  block-size: 100%;
+  gap: 8px;
+  padding: 8px 12px 12px;
+  background: #0b0f16;
+}
+
+.stageBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stageTitle {
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stageNotice {
+  color: #f5c2c2;
+  font-size: 0.875rem;
+}
+
+.stageButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 36px;
+  padding-inline: 12px;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  border-radius: var(--sefaria-radius-pill, 9999px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stageVideo {
+  min-block-size: 0;
+}
+
+.stageVideo video {
+  background: transparent;
+}
+
+.stageControls {
+  display: flex;
+  justify-content: center;
+}
+
+/* Text for screen readers only: the announcement that a shared screen ended, outside the dialog that closed. */
+.srOnly {
+  -webkit-user-select: none;
+  user-select: none;
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

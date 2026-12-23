@@ -9,7 +9,7 @@ import {
   judgeSignal,
   loadOwners,
   parseRecords,
-  phraseSpec,
+  phraseSpecs,
   planDrift,
   planHash,
   planHashAt,
@@ -62,7 +62,7 @@ const decide = (signals, o = {}) => approvalFromEvidence(pull(signals), { id: "9
 
 describe("approval: one signal", () => {
   it("an owner's exact comment counts, whatever its letter case or surrounding blank lines", () => {
-    expect([phraseSpec("approve spec 900"), phraseSpec("\n Approve Spec 900 \n")]).toEqual(["900", "900"]);
+    expect([phraseSpecs("approve spec 900"), phraseSpecs("\n Approve Spec 900 \n")]).toEqual([["900"], ["900"]]);
     expect(judgeSignal(comment(), ctx)).toEqual([]);
   });
 
@@ -70,7 +70,7 @@ describe("approval: one signal", () => {
   it.each(["approve spec 900 please", "I approve spec 900", "approve spec 9", "> approve spec 900", "approve spec 900\nand 901"])(
     "a comment that is not exactly the phrase does not count: %j",
     (body) => {
-      expect(phraseSpec(body)).toBe(null);
+      expect(phraseSpecs(body)).toBe(null);
       expect(judgeSignal(comment({ body }), ctx)).toEqual([
         "the comment by @owner-one is not exactly 'approve spec NNN' (one line, nothing else)",
       ]);
@@ -459,7 +459,9 @@ const PULL = "https://example.test/example-org/fixture/pull/7";
 const OWNERS = { "factory/owners.json": { owners: ["owner-one", "owner-two"] } };
 
 /** A fake GitHub: `routes` maps "METHOD /path" (under /repos/<repo>) to a JSON value or a function of the request body. */
-function fakeGitHub(routes) {
+/** No pull request comes from a spec's own branch unless a route says so. */
+function fakeGitHub(given) {
+  const routes = { "GET /pulls": [], ...given };
   const calls = [];
   const fetch = async (url, init) => {
     const u = new URL(url);
@@ -553,7 +555,8 @@ describe("approval-github: reading", () => {
     commit(root, { "app/src/existing.ts": "export const v = 2;\n" }, "feat: build\n\nSpec: 900\nTask: T-001");
     const { gh, calls } = fakeGitHub({ [`GET /commits/${specCommit}/pulls`]: [{ number: 3 }] });
     expect(await candidatePulls(gh, root, { pr: "7", base: "main" })).toEqual([7, 3]);
-    expect(calls.map((c) => c.key)).toEqual([`GET /commits/${specCommit}/pulls`]);
+    expect(calls.map((c) => c.key)).toEqual(["GET /pulls", "GET /pulls", `GET /commits/${specCommit}/pulls`]);
+    expect(calls[0].query).toBe("?state=all&per_page=10&head=example-org:s/900-fixture");
   });
 
   // @ac 092/AC-008

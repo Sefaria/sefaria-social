@@ -393,6 +393,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/invitations/{invitationId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept an invitation to a room: join it and answer the room as joining does. The invitee only (anyone else: 404). Idempotent; a declined invitation can be accepted. */
+        post: operations["acceptInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/{invitationId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline an invitation to a room. The invitee only (anyone else: 404). Idempotent; an accepted invitation cannot be declined (409). */
+        post: operations["declineInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/live": {
         parameters: {
             query?: never;
@@ -630,6 +664,23 @@ export interface paths {
         post?: never;
         /** Stop following a profile. */
         delete: operations["unfollowProfile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{profileId}/shiurim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A person's public shiurim, newest first, with their ready recordings (spec 079). Public. */
+        get: operations["getProfileShiurim"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -879,6 +930,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rooms/{roomId}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The room's invitations, newest first, at most 200 (members only): the owner sees every one, any other member those they sent. An invitation made from an email address is left out until accepted. */
+        get: operations["listRoomInvitations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rooms/{roomId}/invites": {
         parameters: {
             query?: never;
@@ -1014,7 +1082,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** The owner changes a shiur's title and/or visibility (spec 079). Anyone else, signed in or not, and an unknown id: the same 404. */
+        patch: operations["updateShiur"];
         trace?: never;
     };
     "/api/v1/shiurim/{shiurId}/assets": {
@@ -3154,6 +3223,150 @@ export interface operations {
             };
         };
     };
+    acceptInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The room, with the caller's role. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        broadcast?: {
+                            /** Format: uuid */
+                            id: string;
+                            link: string;
+                        };
+                        calls: {
+                            available: boolean;
+                        };
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: uuid */
+                        id: string;
+                        ownerUserId: number;
+                        /** @constant */
+                        recording?: true;
+                        /** @enum {string} */
+                        role: "owner" | "member";
+                        title: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description The request does not match the schema (request.invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid credentials (auth.missing_token, auth.invalid_token, auth.user_deleted, webhook.bad_signature). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not visible to this caller (for example room.not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A dependency is unavailable (auth.unavailable, webhook.unavailable). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    declineInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Declined. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request does not match the schema (request.invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid credentials (auth.missing_token, auth.invalid_token, auth.user_deleted, webhook.bad_signature). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not visible to this caller (for example room.not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A dependency is unavailable (auth.unavailable, webhook.unavailable). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getLiveStatus: {
         parameters: {
             query: {
@@ -3264,11 +3477,18 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 name: string;
+                                picture: string | null;
                             } | null;
                             /** Format: date-time */
                             createdAt: string;
                             /** Format: uuid */
                             id: string;
+                            invitation: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                status: "pending" | "accepted" | "declined";
+                            } | null;
                             /** @enum {string} */
                             kind: "follow" | "reply" | "reaction" | "post" | "room_invite";
                             post: {
@@ -3462,6 +3682,7 @@ export interface operations {
                             /** @enum {string} */
                             kind: "person" | "institution";
                             name: string;
+                            picture: string | null;
                         };
                         body: string;
                         canDelete: boolean;
@@ -3486,6 +3707,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "person" | "institution";
                                 name: string;
+                                picture: string | null;
                             } | null;
                             body: string | null;
                             createdAt: string | null;
@@ -3506,6 +3728,7 @@ export interface operations {
                             /** @enum {string} */
                             kind: "person" | "institution";
                             name: string;
+                            picture: string | null;
                         } | null;
                     };
                 };
@@ -3600,6 +3823,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "person" | "institution";
                                 name: string;
+                                picture: string | null;
                             };
                             body: string;
                             canDelete: boolean;
@@ -3624,6 +3848,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "person" | "institution";
                                     name: string;
+                                    picture: string | null;
                                 } | null;
                                 body: string | null;
                                 createdAt: string | null;
@@ -3644,6 +3869,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "person" | "institution";
                                 name: string;
+                                picture: string | null;
                             } | null;
                         };
                         replies: {
@@ -3654,6 +3880,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "person" | "institution";
                                 name: string;
+                                picture: string | null;
                             };
                             body: string;
                             canDelete: boolean;
@@ -3921,6 +4148,7 @@ export interface operations {
                             /** @enum {string} */
                             kind: "person" | "institution";
                             name: string;
+                            picture: string | null;
                         };
                         body: string;
                         canDelete: boolean;
@@ -4130,6 +4358,7 @@ export interface operations {
                             /** @enum {string} */
                             kind: "person" | "institution";
                             name: string;
+                            picture: string | null;
                             /** @constant */
                             verified?: true;
                             viewerFollows: boolean;
@@ -4200,6 +4429,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "person" | "institution";
                                 name: string;
+                                picture: string | null;
                             };
                             body: string;
                             canDelete: boolean;
@@ -4224,6 +4454,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "person" | "institution";
                                     name: string;
+                                    picture: string | null;
                                 } | null;
                                 body: string | null;
                                 createdAt: string | null;
@@ -4244,6 +4475,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "person" | "institution";
                                 name: string;
+                                picture: string | null;
                             } | null;
                         }[];
                         profile: {
@@ -4258,6 +4490,7 @@ export interface operations {
                             /** @enum {string} */
                             kind: "person" | "institution";
                             name: string;
+                            picture: string | null;
                             /** @constant */
                             verified?: true;
                             viewerFollows: boolean;
@@ -4479,6 +4712,62 @@ export interface operations {
             };
         };
     };
+    getProfileShiurim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profile's public shiurim. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        shiurim: {
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            id: string;
+                            recordings: {
+                                durationMs: number | null;
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: date-time */
+                                startedAt: string;
+                                title: string | null;
+                            }[];
+                            title: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description The request does not match the schema (request.invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not visible to this caller (for example room.not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getProfileByHandle: {
         parameters: {
             query?: never;
@@ -4508,6 +4797,7 @@ export interface operations {
                         /** @enum {string} */
                         kind: "person" | "institution";
                         name: string;
+                        picture: string | null;
                         /** @constant */
                         verified?: true;
                         viewerFollows: boolean;
@@ -4584,6 +4874,7 @@ export interface operations {
                         /** @enum {string} */
                         kind: "person" | "institution";
                         name: string;
+                        picture: string | null;
                         /** @constant */
                         verified?: true;
                         viewerFollows: boolean;
@@ -4650,6 +4941,7 @@ export interface operations {
                         /** @enum {string} */
                         kind: "person" | "institution";
                         name: string;
+                        picture: string | null;
                         /** @constant */
                         verified?: true;
                         viewerFollows: boolean;
@@ -6065,6 +6357,80 @@ export interface operations {
             };
         };
     };
+    listRoomInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitations the caller may see. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        invitations: {
+                            answeredAt: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            invitee: {
+                                handle: string;
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            /** Format: date-time */
+                            sentAt: string;
+                            /** @enum {string} */
+                            status: "pending" | "accepted" | "declined";
+                        }[];
+                    };
+                };
+            };
+            /** @description The request does not match the schema (request.invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid credentials (auth.missing_token, auth.invalid_token, auth.user_deleted, webhook.bad_signature). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not visible to this caller (for example room.not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A dependency is unavailable (auth.unavailable, webhook.unavailable). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     inviteToRoom: {
         parameters: {
             query?: never;
@@ -6894,6 +7260,100 @@ export interface operations {
             };
         };
     };
+    updateShiur: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shiurId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    /** @enum {string} */
+                    visibility?: "private" | "unlisted" | "public";
+                };
+            };
+        };
+        responses: {
+            /** @description The shiur as changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        assets: {
+                            /** Format: uuid */
+                            assetId: string;
+                            /** Format: uri */
+                            contentUrl: string;
+                            description: string;
+                            firstRef: string;
+                            n: number;
+                            position: number;
+                            refs: string[];
+                            shiurUrl: string | null;
+                            title: string;
+                            /** Format: uuid */
+                            versionId: string;
+                        }[];
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: uuid */
+                        id: string;
+                        owner: {
+                            name: string;
+                            profileId: string | null;
+                        };
+                        recordings: {
+                            durationMs: number | null;
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: date-time */
+                            startedAt: string;
+                            title: string | null;
+                        }[];
+                        title: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                        /** @enum {string} */
+                        visibility: "private" | "unlisted" | "public";
+                    };
+                };
+            };
+            /** @description The request does not match the schema (request.invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not visible to this caller (for example room.not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request body is larger than 64 KiB (request.too_large). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     pinShiurAsset: {
         parameters: {
             query?: never;
@@ -7139,6 +7599,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "person" | "institution";
                                 name: string;
+                                picture: string | null;
                             };
                             body: string;
                             canDelete: boolean;
@@ -7163,6 +7624,7 @@ export interface operations {
                                     /** @enum {string} */
                                     kind: "person" | "institution";
                                     name: string;
+                                    picture: string | null;
                                 } | null;
                                 body: string | null;
                                 createdAt: string | null;
@@ -7183,6 +7645,7 @@ export interface operations {
                                 /** @enum {string} */
                                 kind: "person" | "institution";
                                 name: string;
+                                picture: string | null;
                             } | null;
                         }[];
                     };

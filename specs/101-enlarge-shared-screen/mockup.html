@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Enlarge a shared screen</title>
+    <style>
+      /* Mockup only. Stand-ins for the reader's tokens; the build uses the real --sefaria-* tokens from the host. */
+      :root {
+        --sefaria-color-text: #000;
+        --sefaria-color-text-muted: #666;
+        --sefaria-color-border: #ddd;
+        --sefaria-color-brand: #18345d;
+        --sefaria-color-surface: #fff;
+        --sefaria-color-surface-muted: #f3f3f1;
+        --sefaria-color-on-brand: #fff;
+        --sefaria-space-1: 4px;
+        --sefaria-space-2: 8px;
+        --sefaria-space-3: 12px;
+        --sefaria-space-4: 16px;
+        --sefaria-radius-lg: 8px;
+      }
+      body {
+        font:
+          15px system-ui,
+          sans-serif;
+        color: var(--sefaria-color-text);
+        background: var(--sefaria-color-surface);
+        margin: var(--sefaria-space-4);
+        line-height: 1.5;
+      }
+      h2 {
+        font-size: 15px;
+        margin: var(--sefaria-space-4) 0 var(--sefaria-space-2);
+      }
+      p.note {
+        color: var(--sefaria-color-text-muted);
+        margin: 0 0 var(--sefaria-space-3);
+        max-width: 70ch;
+      }
+      .frames {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--sefaria-space-4);
+        align-items: flex-start;
+      }
+      .window {
+        width: 280px;
+        border: 1px solid var(--sefaria-color-border);
+        border-radius: var(--sefaria-radius-lg);
+        padding: var(--sefaria-space-2);
+      }
+      .tiles {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: var(--sefaria-space-2);
+      }
+      .tile {
+        position: relative;
+        aspect-ratio: 4 / 3;
+        border-radius: var(--sefaria-radius-lg);
+        background: var(--sefaria-color-surface-muted);
+        display: grid;
+        place-items: center;
+        color: var(--sefaria-color-text-muted);
+        font-size: 12px;
+      }
+      .tile.screen {
+        grid-column: 1 / -1;
+        aspect-ratio: 16 / 9;
+      }
+      .tile button {
+        position: absolute;
+        inset-block-start: var(--sefaria-space-1);
+        inset-inline-end: var(--sefaria-space-1);
+      }
+      button {
+        font: inherit;
+        min-width: 24px;
+        min-height: 24px;
+        padding: var(--sefaria-space-1) var(--sefaria-space-2);
+        border: 1px solid var(--sefaria-color-border);
+        border-radius: var(--sefaria-radius-lg);
+        background: var(--sefaria-color-surface);
+        color: var(--sefaria-color-text);
+      }
+      button.primary {
+        background: var(--sefaria-color-brand);
+        border-color: var(--sefaria-color-brand);
+        color: var(--sefaria-color-on-brand);
+      }
+      .controls {
+        display: flex;
+        gap: var(--sefaria-space-2);
+        justify-content: center;
+        margin-top: var(--sefaria-space-2);
+      }
+      .stage {
+        flex: 1 1 520px;
+        max-width: 760px;
+        border: 1px solid var(--sefaria-color-border);
+        border-radius: var(--sefaria-radius-lg);
+        display: flex;
+        flex-direction: column;
+        gap: var(--sefaria-space-2);
+        padding: var(--sefaria-space-3);
+      }
+      .stage header {
+        display: flex;
+        align-items: center;
+        gap: var(--sefaria-space-2);
+      }
+      .stage header strong {
+        margin-inline-end: auto;
+      }
+      .share {
+        aspect-ratio: 16 / 9;
+        border-radius: var(--sefaria-radius-lg);
+        background: var(--sefaria-color-surface-muted);
+        display: grid;
+        place-items: center;
+        color: var(--sefaria-color-text-muted);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Enlarge a shared screen (spec 101)</h1>
+
+    <div class="frames">
+      <section>
+        <h2>1. The call window: the screen tile has Enlarge</h2>
+        <p class="note">Everyone sees the button, the sharer too. Its name is "Enlarge Dana's screen".</p>
+        <div class="window">
+          <div class="tiles">
+            <div class="tile screen">
+              Dana's screen
+              <button aria-label="Enlarge Dana's screen">⤢</button>
+            </div>
+            <div class="tile">Dana</div>
+            <div class="tile">Avi</div>
+          </div>
+          <div class="controls">
+            <button>Mic</button><button>Camera</button><button>Share screen</button><button>Leave</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="stage" aria-label="The enlarged share">
+        <h2>2. Enlarged: a modal dialog that fills the browser window</h2>
+        <p class="note">
+          Over Social and the reader. The share is whole, never cropped. Escape or Back closes it and focus returns to the Enlarge
+          button. "Full screen" is absent where the browser has none (iPhone Safari).
+        </p>
+        <header>
+          <strong>Dana's screen</strong>
+          <button>Full screen</button>
+          <button class="primary">Back to the call</button>
+        </header>
+        <div class="share">Dana's screen, as large as fits</div>
+        <div class="controls">
+          <button>Mic</button><button>Camera</button><button>Share screen</button><button>Leave call</button>
+        </div>
+        <p class="note" role="status">
+          When Dana stops sharing: the dialog closes and "Dana stopped sharing their screen" is announced.
+        </p>
+      </section>
+
+      <section class="stage" dir="rtl" lang="he" aria-label="בעברית">
+        <h2>3. בעברית, מימין לשמאל</h2>
+        <header>
+          <strong>המסך של דנה</strong>
+          <button>מסך מלא</button>
+          <button class="primary">חזרה לשיחה</button>
+        </header>
+        <div class="share">המסך של דנה</div>
+        <div class="controls">
+          <button>מיקרופון</button><button>מצלמה</button><button>שיתוף מסך</button><button>יציאה מהשיחה</button>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>

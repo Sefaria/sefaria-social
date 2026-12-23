@@ -4,7 +4,6 @@
  */
 export const SURFACE = {
   id: "social",
-  name: "Sefaria Social",
   contract: { major: 1, minor: 0 },
 } as const;
 

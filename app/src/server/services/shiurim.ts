@@ -5,7 +5,7 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Identity } from "../auth/identity";
 import { getDb, type Db } from "../db/client";
-import { assetVersions, assets, profiles, sessionRecordings, shiurAssets, shiurim, userDisplay } from "../db/schema";
+import { assetVersions, assets, profiles, rooms, sessionRecordings, shiurAssets, shiurim, userDisplay } from "../db/schema";
 import { ApiError } from "../http/errors";
 import { contentUrl, shiurContentUrl } from "./asset-content";
 import type { StoredManifest } from "./claude-assets";
@@ -104,7 +104,8 @@ export async function createShiur(
       const [own] = await tx
         .select({ id: sessionRecordings.id })
         .from(sessionRecordings)
-        .where(and(eq(sessionRecordings.id, input.recordingId), eq(sessionRecordings.ownerUserId, identity.userId)));
+        .where(and(eq(sessionRecordings.id, input.recordingId), eq(sessionRecordings.ownerUserId, identity.userId)))
+        .for("update"); // spec 079: the lock finishing a recording takes, so the two ways of making its shiur are ordered
       if (!own) throw new ApiError(404, "recording.not_found");
     }
     await ensurePersonProfile(tx, identity);
@@ -116,6 +117,38 @@ export async function createShiur(
       await tx.update(sessionRecordings).set({ shiurId: s!.id }).where(eq(sessionRecordings.id, input.recordingId));
     return shiurDto(tx, s!);
   });
+}
+
+/**
+ * Spec 079 AC-001/AC-002: a recording that has just become ready gets its shiur, inside the transaction that made it ready.
+ * A recording already in a shiur is left alone, so a second call makes no second shiur. The shiur is unlisted, the
+ * recorder's, titled with the recording's title or else its room's.
+ */
+export async function shiurForRecording(
+  tx: Executor,
+  recording: { id: string; ownerUserId: number; roomId: string; title: string | null },
+): Promise<void> {
+  const [row] = await tx
+    .select({ shiurId: sessionRecordings.shiurId })
+    .from(sessionRecordings)
+    .where(eq(sessionRecordings.id, recording.id))
+    .for("update");
+  if (!row || row.shiurId) return;
+  const [display] = await tx
+    .select({ name: userDisplay.name })
+    .from(userDisplay)
+    .where(eq(userDisplay.userId, recording.ownerUserId));
+  await ensurePersonProfile(tx, { userId: recording.ownerUserId, name: display?.name ?? "", picture: null, staff: false });
+  let title = recording.title?.trim() || "";
+  if (!title) {
+    const [room] = await tx.select({ title: rooms.title }).from(rooms).where(eq(rooms.id, recording.roomId));
+    title = room?.title.trim() || "Recorded session";
+  }
+  const [s] = await tx
+    .insert(shiurim)
+    .values({ teacherUserId: recording.ownerUserId, title, visibility: "unlisted" })
+    .returning({ id: shiurim.id });
+  await tx.update(sessionRecordings).set({ shiurId: s!.id }).where(eq(sessionRecordings.id, recording.id));
 }
 
 /** The caller's own shiurim, newest first. */
@@ -148,6 +181,76 @@ async function ownShiur(db: Executor, identity: Identity, shiurId: string) {
     .where(and(eq(shiurim.id, shiurId), eq(shiurim.teacherUserId, identity.userId)));
   if (!s) throw new ApiError(404, "shiur.not_found");
   return s;
+}
+
+/** Spec 079 AC-003/AC-004: the owner's title and/or visibility; anyone else, or an unknown id, is `shiur.not_found`. */
+export async function updateShiur(
+  identity: Identity,
+  shiurId: string,
+  input: { title?: string; visibility?: Visibility },
+  db: Db = getDb(),
+): Promise<ShiurDto> {
+  return db.transaction(async (tx) => {
+    const s = await ownShiur(tx, identity, shiurId);
+    const [updated] = await tx
+      .update(shiurim)
+      .set({
+        ...(input.title !== undefined ? { title: input.title } : {}),
+        ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
+        updatedAt: sql`now()`,
+      })
+      .where(eq(shiurim.id, s.id))
+      .returning();
+    return shiurDto(tx, updated!);
+  });
+}
+
+/** Spec 079 AC-005: a person's public shiurim, newest first; unknown profile 404, an institution's profile has none. */
+export async function publicShiurimOf(
+  profileId: string,
+  db: Db = getDb(),
+): Promise<{
+  shiurim: { id: string; title: string; createdAt: string; recordings: ShiurDto["recordings"] }[];
+}> {
+  const [p] = await db.select({ userId: profiles.userId }).from(profiles).where(eq(profiles.id, profileId));
+  if (!p) throw new ApiError(404, "profile.not_found");
+  if (p.userId === null) return { shiurim: [] };
+  const rows = await db
+    .select()
+    .from(shiurim)
+    .where(and(eq(shiurim.teacherUserId, p.userId), eq(shiurim.visibility, "public")))
+    .orderBy(desc(shiurim.createdAt))
+    .limit(200);
+  const recs = rows.length
+    ? await db
+        .select({
+          shiurId: sessionRecordings.shiurId,
+          id: sessionRecordings.id,
+          title: sessionRecordings.title,
+          startedAt: sessionRecordings.startedAt,
+          durationMs: sessionRecordings.durationMs,
+        })
+        .from(sessionRecordings)
+        .where(
+          and(
+            inArray(
+              sessionRecordings.shiurId,
+              rows.map((r) => r.id),
+            ),
+            eq(sessionRecordings.status, "ready"),
+          ),
+        )
+        .orderBy(asc(sessionRecordings.startedAt))
+    : [];
+  const out = rows.map((s) => ({
+    id: s.id,
+    title: s.title,
+    createdAt: s.createdAt.toISOString(),
+    recordings: recs
+      .filter((r) => r.shiurId === s.id)
+      .map((r) => ({ id: r.id, title: r.title, startedAt: r.startedAt.toISOString(), durationMs: r.durationMs })),
+  }));
+  return { shiurim: out };
 }
 
 /**

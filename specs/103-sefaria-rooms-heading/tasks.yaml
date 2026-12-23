@@ -1,0 +1,18 @@
+- id: T-001
+  title: The page heading reads Sefaria Rooms from the shell's strings, the developer line goes, main keeps the contract version
+  acs: [AC-001, AC-002, AC-003]
+  files:
+    - "app/src/features/feed/FeedPage.tsx"
+    - "app/src/features/feed/FeedPage.test.tsx"
+    - "app/src/features/feed/HomePage.tsx"
+    - "app/src/features/shell/strings.ts"
+    - "app/src/lib/surface-info.ts"
+    - "app/src/surface/mount.contract.test.tsx"
+    - "e2e/harness.spec.ts"
+    - "e2e/release.spec.ts"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: []
+  parallel: false
+  verify: ["npm test -- FeedPage", "npm run test:contract", "npm run typecheck", "npm run lint", "npm run factory -- atlas"]
+  completes: [HOST-012]

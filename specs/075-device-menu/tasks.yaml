@@ -1,0 +1,52 @@
+- id: T-001
+  title: The device seams and the fake engine, and a chosen device is remembered for the next call
+  acs: [AC-003]
+  files:
+    - "app/src/features/av/media.ts"
+    - "app/src/features/av/livekit-engine.ts"
+    - "app/src/features/av/test-media.ts"
+    - "app/src/features/av/device-memory.ts"
+    - "app/src/features/av/call-controller.ts"
+    - "app/src/features/av/README.md"
+    - "app/src/surface/device-menu.test.tsx"
+  depends_on: []
+  parallel: false
+  verify: ["npm run typecheck", "npm run lint", "npm test -- device-menu call-controller"]
+- id: T-002
+  title: "The Devices panel in the call: choosers, switching mid-call, device names, keyboard and Hebrew"
+  acs: [AC-001, AC-002, AC-006, AC-007]
+  files:
+    - "app/src/features/av/DeviceMenu.tsx"
+    - "app/src/features/av/Controls.tsx"
+    - "app/src/features/av/call-controller.ts"
+    - "app/src/features/av/media.ts"
+    - "app/src/features/av/livekit-engine.ts"
+    - "app/src/features/av/test-media.ts"
+    - "app/src/features/av/icons.tsx"
+    - "app/src/features/av/av.module.css"
+    - "app/src/features/av/README.md"
+    - "app/src/features/shell/strings.ts"
+    - "app/src/surface/device-menu.test.tsx"
+    - "e2e/devices.spec.ts"
+  depends_on: [T-001]
+  parallel: false
+  verify: ["npm run typecheck", "npm run lint", "npm test -- device-menu call"]
+- id: T-003
+  title: An unplugged device falls back to the default with a notice, a refused switch keeps the call, and reports name no device
+  acs: [AC-004, AC-005, AC-008]
+  files:
+    - "app/src/features/av/call-controller.ts"
+    - "app/src/features/av/DeviceMenu.tsx"
+    - "app/src/features/av/media.ts"
+    - "app/src/features/av/livekit-engine.ts"
+    - "app/src/features/av/test-media.ts"
+    - "app/src/features/av/av.module.css"
+    - "app/src/features/av/README.md"
+    - "app/src/features/shell/strings.ts"
+    - "app/src/surface/device-menu.test.tsx"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-002]
+  parallel: false
+  verify: ["npm run typecheck", "npm run lint", "npm test -- device-menu call"]
+  completes: [SESS-082]

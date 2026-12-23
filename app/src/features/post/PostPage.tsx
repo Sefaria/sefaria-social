@@ -129,7 +129,7 @@ function ReplyItem({ reply, onDeleted }: { reply: Reply; onDeleted: (id: string)
   const api = useSocialApi();
   return (
     <article className={styles.reply} data-reply={reply.id}>
-      <Avatar id={reply.author.id} name={reply.author.name} kind={reply.author.kind} size={32} />
+      <Avatar id={reply.author.id} name={reply.author.name} kind={reply.author.kind} picture={reply.author.picture} size={32} />
       <div className={styles.replyMain}>
         <header className={styles.replyHeader}>
           <Link to="/social/u/$profileId" params={{ profileId: reply.author.id }} className={styles.replyAuthor}>

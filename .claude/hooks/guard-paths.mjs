@@ -120,7 +120,7 @@ export function decide(input, env = process.env) {
     return {
       allow: false,
       rule: "outside-task-globs",
-      message: `${rel} is outside task ${wo.data.spec}/${task.id}'s files (${(task.files ?? []).join(", ")}). Stay inside the task, or change tasks.yaml (a planning change) and recompile.`,
+      message: `${rel} is outside task ${wo.data.spec}/${task.id}'s files (${(task.files ?? []).join(", ")}). If the task needs this file, add it to the task's files in tasks.yaml and run npm run factory -- compile ${wo.data.spec} --draft (the owner's final review lists it).`,
     };
   if (protectedPath && wo.data.risk !== "high")
     return {

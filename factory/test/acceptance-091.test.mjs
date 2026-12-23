@@ -698,7 +698,7 @@ describe("spec 091: a stop is recorded, shown first and blocks the build until a
     const r = cli(root, ["stop", "900", "--reason", "tired", "--task", "T-001", "--detail", "x"]);
     expect([r.code, r.out.split("\n")[0], exists(root, `${DIR}/stop.json`)]).toEqual([
       2,
-      "stop: --reason must be one of review-limit, ci-red, file-outside-task, spec-change",
+      "stop: --reason must be one of review-limit, ci-red, file-outside-task, spec-change, owner-asked",
       false,
     ]);
   });

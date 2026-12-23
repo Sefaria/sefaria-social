@@ -2,6 +2,7 @@
 // A recording's page (spec 042 AC-001): title, date, length, Play, Download state, and Delete only for whoever may delete it.
 // The fake host, a fake recordings API and a fake rooms API with the real APIs' methods. Modules load through import.meta.glob
 // so that, on a base without them, the first assertion fails.
+// @feature SHIUR-014 A finished recording becomes a shiur its recorder finds on their profile and shares by link
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeHost } from "@sefaria-social/host-contract/fake-host";
@@ -90,6 +91,19 @@ async function setup(opts: { meta?: Record<string, unknown> | "missing"; role?: 
   const q = <T extends Element = HTMLElement>(sel: string) => view.el.querySelector<T>(sel);
   return { fake, api, rooms, main, q };
 }
+
+describe("spec 079: sharing a recording", () => {
+  // @ac 079/AC-009
+  it("offers Share, and Copy link puts the recording page's own address on the clipboard", async () => {
+    const writeText = vi.fn(async (_link: string) => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const s = await setup();
+    expect(s.q("[data-action=share]")?.textContent).toBe("Share");
+    await act(async () => s.q<HTMLButtonElement>("[data-action=share]")!.click());
+    await act(async () => s.q<HTMLButtonElement>("[data-share-item=copy]")!.click());
+    expect(writeText.mock.calls.map((c) => new URL(c[0]).pathname)).toEqual([`/social/rec/${REC}`]);
+  });
+});
 
 describe("a recording's page (spec 042)", () => {
   // @feature SESS-065 Replay a recording in the reader with the video in the floating window

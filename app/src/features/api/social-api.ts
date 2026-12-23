@@ -1,6 +1,7 @@
 // What the social pages need from the API (specs 023–026), behind one interface like rooms-api.ts and feed-api.ts: the
 // surface builds it from the host (host.config.apiOrigin, host.viewer.identityToken()); component tests give a fake.
 import { createContext, useContext } from "react";
+import { z } from "zod";
 import type { SurfaceHost } from "@sefaria-social/host-contract";
 import {
   createApiClient,
@@ -64,6 +65,10 @@ export interface SocialApi {
   follow(profileId: string, on: boolean): Promise<{ following: boolean; followers: number }>;
   notifications(): Promise<NotificationList>;
   readNotifications(): Promise<void>;
+  /** Accept an invitation to a room (spec 100): joins it and answers the room as joining does. */
+  acceptInvitation(invitationId: string): Promise<InvitedRoom>;
+  /** Decline an invitation to a room (spec 100). */
+  declineInvitation(invitationId: string): Promise<void>;
   /** The live state of posted rooms, broadcasts and recordings (spec 056); public, sent without a token. */
   liveStatus(ids: string[]): Promise<LiveStatus[]>;
   /** A person's published Claude assets (spec 063); public. */
@@ -76,6 +81,12 @@ export interface SocialApi {
   publishAsset(assetId: string, on: boolean): Promise<void>;
   /** An unlisted or public shiur with its recordings and pinned assets (spec 063); public. */
   shiur(shiurId: string): Promise<Shiur>;
+  /** A person's public shiurim, newest first (spec 079); public. */
+  profileShiurim(profileId: string): Promise<ProfileShiur[]>;
+  /** The viewer's own shiurim, private ones included (spec 079). */
+  myShiurim(): Promise<MyShiur[]>;
+  /** The owner changes a shiur's title and/or visibility (spec 079). */
+  updateShiur(shiurId: string, patch: { title?: string; visibility?: ShiurVisibility }): Promise<void>;
 }
 
 /** Claude assets and shiurim (specs 060–063). */
@@ -86,6 +97,46 @@ export type PublicClaudeAsset =
 export type ClaudeAssetProblem =
   paths["/api/v1/claude-assets"]["post"]["responses"][422]["content"]["application/json"]["problems"][number];
 export type Shiur = paths["/api/v1/shiurim/{shiurId}"]["get"]["responses"][200]["content"]["application/json"];
+
+/**
+ * What Activity uses of the room an accepted invitation answers (spec 100): which room, the caller's role and whether it offers
+ * calls; parsed before use, since it decides where the person is taken and whether a call is joined.
+ */
+const invitedRoomSchema = z.object({
+  id: z.uuid(),
+  role: z.enum(["owner", "member"]),
+  calls: z.object({ available: z.boolean() }),
+});
+export type InvitedRoom = z.infer<typeof invitedRoomSchema>;
+
+/**
+ * A room_invite's invitation (spec 100), parsed before Activity answers it by id; one that does not parse is shown as an
+ * invitation from before spec 100 (a Join to the lobby), not as an answer.
+ */
+const notificationInvitationSchema = z.object({ id: z.uuid(), status: z.enum(["pending", "accepted", "declined"]) });
+
+export type ProfileShiur =
+  paths["/api/v1/profiles/{profileId}/shiurim"]["get"]["responses"][200]["content"]["application/json"]["shiurim"][number];
+export type MyShiur = paths["/api/v1/shiurim"]["get"]["responses"][200]["content"]["application/json"]["shiurim"][number];
+export type ShiurVisibility = MyShiur["visibility"];
+
+const recordingsSchema = z.array(
+  z.looseObject({ id: z.string(), startedAt: z.string(), durationMs: z.number().nullable(), title: z.string().nullable() }),
+);
+const shiurListSchema = z.looseObject({
+  shiurim: z.array(z.looseObject({ id: z.string(), title: z.string(), createdAt: z.string(), recordings: recordingsSchema })),
+});
+const myShiurListSchema = z.looseObject({
+  shiurim: z.array(
+    z.looseObject({
+      id: z.string(),
+      title: z.string(),
+      createdAt: z.string(),
+      recordings: recordingsSchema,
+      visibility: z.enum(["private", "unlisted", "public"]),
+    }),
+  ),
+});
 
 /** One posted session's live state (spec 056). */
 export type LiveStatus = paths["/api/v1/live"]["get"]["responses"][200]["content"]["application/json"][number];
@@ -167,10 +218,26 @@ export function createSocialApi(host: SurfaceHost): SocialApi {
       );
     },
     async notifications() {
-      return unwrap(await c.GET("/api/v1/notifications"));
+      const list = unwrap(await c.GET("/api/v1/notifications"));
+      return {
+        ...list,
+        notifications: list.notifications.map((n) => {
+          const invitation = notificationInvitationSchema.safeParse(n.invitation);
+          return { ...n, invitation: invitation.success ? invitation.data : null };
+        }),
+      };
     },
     async readNotifications() {
       ok(await c.POST("/api/v1/notifications/read"));
+    },
+    async acceptInvitation(invitationId) {
+      const r = await c.POST("/api/v1/invitations/{invitationId}/accept", { params: { path: { invitationId } } });
+      const room = invitedRoomSchema.safeParse(unwrap(r));
+      if (!room.success) throw new SocialApiError(r.response.status, "response.invalid");
+      return room.data;
+    },
+    async declineInvitation(invitationId) {
+      ok(await c.POST("/api/v1/invitations/{invitationId}/decline", { params: { path: { invitationId } } }));
     },
     async profileAssets(profileId) {
       return unwrap(await open.GET("/api/v1/profiles/{profileId}/claude-assets", { params: { path: { profileId } } })).assets;
@@ -198,6 +265,16 @@ export function createSocialApi(host: SurfaceHost): SocialApi {
     },
     async shiur(shiurId) {
       return unwrap(await open.GET("/api/v1/shiurim/{shiurId}", { params: { path: { shiurId } } }));
+    },
+    async profileShiurim(profileId) {
+      const body = unwrap(await open.GET("/api/v1/profiles/{profileId}/shiurim", { params: { path: { profileId } } }));
+      return shiurListSchema.parse(body).shiurim as ProfileShiur[];
+    },
+    async myShiurim() {
+      return myShiurListSchema.parse(unwrap(await c.GET("/api/v1/shiurim"))).shiurim as MyShiur[];
+    },
+    async updateShiur(shiurId, patch) {
+      unwrap(await c.PATCH("/api/v1/shiurim/{shiurId}", { params: { path: { shiurId } }, body: patch }));
     },
   };
 }

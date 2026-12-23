@@ -4,6 +4,7 @@ import type { InterfaceLang } from "~/features/host/host-context";
 const STRINGS = {
   english: {
     nav: "Social",
+    pageTitle: "Sefaria Rooms",
     labsByline: "from Sefaria Labs",
     feed: "Feed",
     settings: "Settings",
@@ -185,6 +186,15 @@ const STRINGS = {
     nPost: (who: string) => `${who} posted`,
     nRoomInvite: (who: string, room: string) => `${who} invited you to ${room}`,
     joinInvitedRoom: "Join",
+    // Spec 100: answering an invitation in Activity
+    declineInvitation: "Decline",
+    joinInvitationTo: (room: string) => `Join ${room}`,
+    declineInvitationTo: (room: string) => `Decline ${room}`,
+    invitationAccepted: "Accepted",
+    invitationDeclined: "Declined",
+    youAcceptedInvitation: (room: string) => `You accepted the invitation to ${room}`,
+    youDeclinedInvitation: (room: string) => `You declined the invitation to ${room}`,
+    invitationAnswerFailed: "Your answer could not be sent. Try again.",
     aRoom: "a room",
     inviteByHandle: "Invite by @handle or email",
     invitePlaceholder: "@handle or name@example.org",
@@ -207,6 +217,12 @@ const STRINGS = {
       unavailable: "Email not available",
       failed: "Could not be sent",
     } as Record<string, string>,
+    // Spec 100: the lobby's list of the people invited
+    invitedPeople: "Invited",
+    invitationState: { pending: "Waiting", accepted: "Accepted", declined: "Declined" },
+    invitationSummary: (waiting: number, accepted: number, declined: number) =>
+      `Invited: ${waiting} waiting, ${accepted} accepted, ${declined} declined.`,
+    invitationsUnreadable: "The list of people invited could not be read.",
     // Sharing (spec 027)
     copyLink: "Copy link",
     whatsapp: "WhatsApp",
@@ -229,6 +245,37 @@ const STRINGS = {
     shareScreen: "Share screen",
     microphoneDevice: "Microphone to use",
     cameraDevice: "Camera to use",
+    devices: "Devices",
+    speaker: "Speaker",
+    speakerDevice: "Speaker to use",
+    // Spec 075 AC-004, AC-005: what happened to a device in a call.
+    deviceNotices: {
+      unplugged: {
+        audioinput: "Your microphone was disconnected. Using the default microphone.",
+        videoinput: "Your camera was disconnected. Using the default camera.",
+        audiooutput: "Your speaker was disconnected. Using the default speaker.",
+      },
+      lost: {
+        audioinput: "Your microphone was disconnected, and no other microphone could be used.",
+        videoinput: "Your camera was disconnected, and no other camera could be used.",
+        audiooutput: "Your speaker was disconnected, and no other speaker could be used.",
+      },
+      denied: {
+        audioinput:
+          "Your browser is blocking the microphone. To allow it, open the site settings (the icon beside the address), allow the microphone, then choose it again.",
+        videoinput:
+          "Your browser is blocking the camera. To allow it, open the site settings (the icon beside the address), allow the camera, then choose it again.",
+        audiooutput:
+          "Your browser is blocking the choice of speaker. To allow it, open the site settings (the icon beside the address), allow the speaker, then choose it again.",
+      },
+      unavailable: {
+        audioinput:
+          "That microphone could not be opened: another app may be using it, or it was disconnected. Still using the microphone before.",
+        videoinput:
+          "That camera could not be opened: another app may be using it, or it was disconnected. Still using the camera before.",
+        audiooutput: "That speaker could not be used: it may have been disconnected. Still using the speaker before.",
+      },
+    },
     yourCamera: "Your camera",
     joinNow: "Join",
     joinToListen: "Join to listen",
@@ -249,6 +296,12 @@ const STRINGS = {
     muted: "muted",
     speaking: "speaking",
     screenOf: (who: string) => `${who}'s screen`,
+    enlargeScreen: (who: string) => `Enlarge ${who}'s screen`,
+    backToCall: "Back to the call",
+    fullScreen: "Full screen",
+    exitFullScreen: "Exit full screen",
+    fullScreenFailed: "Full screen is not available right now",
+    screenShareEnded: (who: string) => `${who} stopped sharing their screen`,
     // Call window (spec 035)
     callWindow: "Call window",
     moveCallWindow: "Move the call window. Arrow keys move it; Shift moves further.",
@@ -428,10 +481,20 @@ const STRINGS = {
     shiurAssets: "Claude assets",
     shiurNotFound: "This shiur is private or does not exist.",
     shiurLoadFailed: "The shiur could not be loaded.",
+    shiurimHeading: "Shiurim",
+    myShiurimHeading: "Your shiurim",
+    shiurVisibilityLabel: (title: string) => `Who can see “${title}”`,
+    shiurVisibilityPrivate: "Only me",
+    shiurVisibilityUnlisted: "Anyone with the link",
+    shiurVisibilityPublic: "Public on my profile",
+    shiurVisibilitySaved: (title: string) => `Saved: “${title}”.`,
+    shiurVisibilityNotSaved: (title: string) => `The change to “${title}” was not saved.`,
+    shiurUntitled: "Untitled shiur",
     verified: "Verified",
   },
   hebrew: {
     nav: "חברתי",
+    pageTitle: "ספריא חדרים",
     labsByline: "מבית Sefaria Labs",
     feed: "עדכונים",
     settings: "הגדרות",
@@ -609,6 +672,14 @@ const STRINGS = {
     nPost: (who: string) => `${who} פרסם/ה`,
     nRoomInvite: (who: string, room: string) => `${who} הזמין/ה אותך אל ${room}`,
     joinInvitedRoom: "הצטרפות",
+    declineInvitation: "דחייה",
+    joinInvitationTo: (room: string) => `הצטרפות אל ${room}`,
+    declineInvitationTo: (room: string) => `דחיית ההזמנה אל ${room}`,
+    invitationAccepted: "התקבלה",
+    invitationDeclined: "נדחתה",
+    youAcceptedInvitation: (room: string) => `קיבלת את ההזמנה אל ${room}`,
+    youDeclinedInvitation: (room: string) => `דחית את ההזמנה אל ${room}`,
+    invitationAnswerFailed: "לא ניתן היה לשלוח את התשובה. נסו שוב.",
     aRoom: "חדר",
     inviteByHandle: "הזמנה לפי @כינוי או דוא״ל",
     invitePlaceholder: "@כינוי או name@example.org",
@@ -631,6 +702,11 @@ const STRINGS = {
       unavailable: "דוא״ל אינו זמין",
       failed: "לא נשלח",
     } as Record<string, string>,
+    invitedPeople: "הוזמנו",
+    invitationState: { pending: "ממתין/ה", accepted: "קיבל/ה", declined: "דחה/תה" },
+    invitationSummary: (waiting: number, accepted: number, declined: number) =>
+      `הוזמנו: ${waiting} ממתינים, ${accepted} קיבלו, ${declined} דחו.`,
+    invitationsUnreadable: "לא ניתן היה לקרוא את רשימת המוזמנים.",
     copyLink: "העתקת קישור",
     whatsapp: "וואטסאפ",
     email: "דוא״ל",
@@ -651,6 +727,34 @@ const STRINGS = {
     shareScreen: "שיתוף מסך",
     microphoneDevice: "מיקרופון לשימוש",
     cameraDevice: "מצלמה לשימוש",
+    devices: "התקנים",
+    speaker: "רמקול",
+    speakerDevice: "רמקול לשימוש",
+    deviceNotices: {
+      unplugged: {
+        audioinput: "המיקרופון נותק. משתמשים במיקרופון ברירת המחדל.",
+        videoinput: "המצלמה נותקה. משתמשים במצלמת ברירת המחדל.",
+        audiooutput: "הרמקול נותק. משתמשים ברמקול ברירת המחדל.",
+      },
+      lost: {
+        audioinput: "המיקרופון נותק, ולא ניתן היה להשתמש במיקרופון אחר.",
+        videoinput: "המצלמה נותקה, ולא ניתן היה להשתמש במצלמה אחרת.",
+        audiooutput: "הרמקול נותק, ולא ניתן היה להשתמש ברמקול אחר.",
+      },
+      denied: {
+        audioinput:
+          "הדפדפן חוסם את המיקרופון. כדי לאפשר אותו, יש לפתוח את הגדרות האתר (הסמל שליד הכתובת), לאפשר את המיקרופון ולבחור בו שוב.",
+        videoinput:
+          "הדפדפן חוסם את המצלמה. כדי לאפשר אותה, יש לפתוח את הגדרות האתר (הסמל שליד הכתובת), לאפשר את המצלמה ולבחור בה שוב.",
+        audiooutput:
+          "הדפדפן חוסם את בחירת הרמקול. כדי לאפשר אותה, יש לפתוח את הגדרות האתר (הסמל שליד הכתובת), לאפשר את הרמקול ולבחור בו שוב.",
+      },
+      unavailable: {
+        audioinput: "לא ניתן לפתוח את המיקרופון הזה: ייתכן שאפליקציה אחרת משתמשת בו או שהוא נותק. ממשיכים עם המיקרופון הקודם.",
+        videoinput: "לא ניתן לפתוח את המצלמה הזו: ייתכן שאפליקציה אחרת משתמשת בה או שהיא נותקה. ממשיכים עם המצלמה הקודמת.",
+        audiooutput: "לא ניתן להשתמש ברמקול הזה: ייתכן שהוא נותק. ממשיכים עם הרמקול הקודם.",
+      },
+    },
     yourCamera: "המצלמה שלך",
     joinNow: "הצטרפות",
     joinToListen: "הצטרפות להאזנה",
@@ -671,6 +775,12 @@ const STRINGS = {
     muted: "מושתק/ת",
     speaking: "מדבר/ת",
     screenOf: (who: string) => `המסך של ${who}`,
+    enlargeScreen: (who: string) => `הגדלת המסך של ${who}`,
+    backToCall: "חזרה לשיחה",
+    fullScreen: "מסך מלא",
+    exitFullScreen: "יציאה ממסך מלא",
+    fullScreenFailed: "מסך מלא אינו זמין כרגע",
+    screenShareEnded: (who: string) => `${who} הפסיק/ה לשתף את המסך`,
     callWindow: "חלון השיחה",
     moveCallWindow: "הזזת חלון השיחה. מקשי החצים מזיזים אותו; עם Shift — יותר.",
     resizeCallWindow: "שינוי גודל חלון השיחה",
@@ -845,6 +955,15 @@ const STRINGS = {
     shiurAssets: "נכסי Claude",
     shiurNotFound: "השיעור הזה פרטי או שאינו קיים.",
     shiurLoadFailed: "לא ניתן היה לטעון את השיעור.",
+    shiurimHeading: "שיעורים",
+    myShiurimHeading: "השיעורים שלך",
+    shiurVisibilityLabel: (title: string) => `מי יכול לראות את “${title}”`,
+    shiurVisibilityPrivate: "רק אני",
+    shiurVisibilityUnlisted: "כל מי שיש לו את הקישור",
+    shiurVisibilityPublic: "ציבורי בפרופיל שלי",
+    shiurVisibilitySaved: (title: string) => `נשמר: “${title}”.`,
+    shiurVisibilityNotSaved: (title: string) => `השינוי ב“${title}” לא נשמר.`,
+    shiurUntitled: "שיעור ללא שם",
     verified: "מאומת",
   },
 } as const satisfies Record<InterfaceLang, unknown>;
