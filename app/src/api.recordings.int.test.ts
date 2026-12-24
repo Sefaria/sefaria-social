@@ -278,6 +278,24 @@ describe("spec 041: session recordings on the server", () => {
   });
 
   // @feature API-049 Recordings API: start, upload, list, read and delete a session recording
+  // @ac 108/AC-009
+  it("logs a chunk over the size cap once, with the same fields, though the body reader refuses it before the service", async () => {
+    const { putChunk, start } = await setup();
+    const rec = (await start()).json as Recording;
+    const lines: Record<string, unknown>[] = [];
+    setLogSink((l) => lines.push(JSON.parse(l) as Record<string, unknown>));
+    try {
+      expect(code(await putChunk(rec.id, 0, new Uint8Array(4 * 1024 * 1024 + 1)))).toBe("413 request.too_large");
+    } finally {
+      setLogSink(null);
+    }
+    const refused = lines.filter((l) => l.msg === "recording.upload_refused");
+    expect(refused).toHaveLength(1);
+    const { time: _t, level: _l, msg: _m, ...fields } = refused[0]!;
+    expect(fields).toEqual({ recording_id: rec.id, seq: 0, status: 413, code: "request.too_large" });
+  });
+
+  // @feature API-049 Recordings API: start, upload, list, read and delete a session recording
   // @ac 041/AC-003
   it("finishes a recording with the recorder's duration, and finalises or drops one left without uploads", async () => {
     expect(served("POST", FINISH), `POST ${FINISH} is served`).toBeTypeOf("function");
