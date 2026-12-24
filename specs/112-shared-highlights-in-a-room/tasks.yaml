@@ -15,7 +15,7 @@
     - "packages/host-contract/src/pin.test.ts"
     - "packages/host-contract/README.md"
     - "docs/CONTRACT.md"
-    - "docs/decisions/0016-range-marks-fallback.md"
+    - "docs/decisions/0017-range-marks-fallback.md"
   depends_on: []
   parallel: false
   verify: ["npm run test:contract", "npm run typecheck", "npm run factory -- doctor --skip-tests"]

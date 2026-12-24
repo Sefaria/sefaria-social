@@ -38,7 +38,7 @@ one work order, ordered so the contract and the fake host come first. The mockup
 - `docs/CONTRACT.md` gains the section for the new minor and the pin's source line; `packages/host-contract/README.md`
   follows.
 - If the pin needs a fallback under the browser-support rule (the CSS Custom Highlight API is only newly available), the
-  reader owns it; T-001 records it in `docs/decisions/0016-range-marks-fallback.md` with its removal date.
+  reader owns it; T-001 records it in `docs/decisions/0017-range-marks-fallback.md` with its removal date.
 
 ### T-002 The fake host and the harness (AC-010)
 

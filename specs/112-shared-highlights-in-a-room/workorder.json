@@ -5,7 +5,7 @@
   "approved": false,
   "spec_sha": "sha256:8cc64f2cd068fb9ea133331de857ac749908424b339c520294330236e3ef5100",
   "feature_sha": "sha256:942aad9357a3430ecbb058fcd49339195512cc45bcc81c45e460fe75bec29b29",
-  "tasks_sha": "sha256:b438cacdf532038fc5cfe1096d39c57825c9983b09857f20923aafe277365455",
+  "tasks_sha": "sha256:00cb1ff8c43b2bb1314255b5664606b0dc0960d5f728db3917cc7192b0b01aca",
   "risk": "high",
   "features": [
     "HOST-013",
@@ -32,7 +32,7 @@
         "packages/host-contract/src/pin.test.ts",
         "packages/host-contract/README.md",
         "docs/CONTRACT.md",
-        "docs/decisions/0016-range-marks-fallback.md"
+        "docs/decisions/0017-range-marks-fallback.md"
       ],
       "depends_on": [],
       "parallel": false,
