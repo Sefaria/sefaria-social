@@ -1,0 +1,30 @@
+- id: T-001
+  title: The tiles and the pill keep the viewer first and the others in the order they arrived, whoever speaks
+  acs: [AC-001, AC-002, AC-003, AC-004, AC-005, AC-006]
+  files:
+    - "app/src/features/av/Tiles.tsx"
+    - "app/src/features/av/Pill.tsx"
+    - "app/src/surface/call-tile-order.test.tsx"
+    - "docs/features/features.json"
+  depends_on: []
+  parallel: false
+  verify: ["npm run typecheck", "npm run lint", "npm run test:arch", "npm test -- call-tile-order call Tiles"]
+- id: T-002
+  title: The engine lists the others by when they joined the call, so every viewer agrees, checked with three browsers
+  acs: [AC-003, AC-004, AC-007]
+  files:
+    - "app/src/features/av/join-order.ts"
+    - "app/src/features/av/join-order.test.ts"
+    - "app/src/features/av/livekit-engine.ts"
+    - "e2e/call-tile-order.spec.ts"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-001]
+  parallel: false
+  verify:
+    - "npm run typecheck"
+    - "npm run lint"
+    - "npm run test:arch"
+    - "npm test -- join-order call-tile-order"
+    - "npm run test:e2e -- call-tile-order calls"
+  completes: [SESS-085]

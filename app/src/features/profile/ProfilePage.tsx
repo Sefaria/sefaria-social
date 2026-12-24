@@ -91,7 +91,7 @@ export function ProfilePage({ profileId }: { profileId: string }) {
   return (
     <main data-social-page="profile" className={styles.page} data-profile={profile.id} {...langAttrs(lang)}>
       <header className={styles.hero}>
-        <Avatar id={profile.id} name={profile.name} kind={profile.kind} size={88} />
+        <Avatar id={profile.id} name={profile.name} kind={profile.kind} picture={profile.picture} size={88} />
         <div className={styles.heroText}>
           <h1 className={styles.name} dir="auto">
             {profile.name}

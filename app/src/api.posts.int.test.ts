@@ -66,7 +66,7 @@ describe("spec 023: posts and the timeline", () => {
     expect([asShul.status, (asShul.json as Post).author]).toEqual([
       201,
       // The handle (spec 057) is given by the database: "my_shul", or with a number when an earlier run took it.
-      { id: mine, kind: "institution", name: "My Shul", handle: expect.stringMatching(/^my_shul\d*$/) },
+      { id: mine, kind: "institution", name: "My Shul", handle: expect.stringMatching(/^my_shul\d*$/), picture: null },
     ]);
   });
 
@@ -179,5 +179,41 @@ describe("spec 024: replies and reactions", () => {
       reactionCount: 0,
     });
     expect((await h.call("PUT", `/api/v1/posts/${MISSING}/reaction`, { token: fan })).status).toBe(404);
+  });
+});
+
+// @ac 106/AC-002
+describe("spec 106: the author's photo as picture", () => {
+  const PHOTO = "https://cdn.example.org/photos/dina.png";
+  // @feature IDENT-108 A learner's Sefaria profile photo shows wherever Rooms shows them
+  it("carries the photo on a post's, a reply's and a quoted post's author, and null without one", async () => {
+    const h = await load();
+    const withPhoto = await h.token(4242, { name: "Dina", picture: PHOTO });
+    const plain = await h.token(5151, { name: "Plain" });
+    const p = (await post(h, withPhoto, { body: "Light" })).json as Post & { author: { picture?: unknown } };
+    expect(p.author.picture).toBe(PHOTO);
+    const q = (await post(h, plain, { body: "Quote", quotedPostId: p.id })).json as {
+      id: string;
+      author: { picture?: unknown };
+      quoted: { author: { picture?: unknown } | null } | null;
+    };
+    expect(q.author.picture).toBeNull();
+    const reply = (await h.call("POST", `/api/v1/posts/${p.id}/replies`, { token: withPhoto, body: { body: "More" } })).json as {
+      author: { picture?: unknown };
+    };
+    expect(reply.author.picture).toBe(PHOTO);
+    const read = (await h.call("GET", `/api/v1/posts/${p.id}`, { token: plain })).json as {
+      post: { author: { picture?: unknown } };
+      replies: { author: { picture?: unknown } }[];
+    };
+    expect(read.post.author.picture).toBe(PHOTO);
+    expect(read.replies[0]?.author.picture).toBe(PHOTO);
+    const quote = (await h.call("GET", `/api/v1/posts/${q.id}`, { token: plain })).json as {
+      post: { quoted: { author: { picture?: unknown } | null } | null };
+    };
+    expect(quote.post.quoted?.author?.picture).toBe(PHOTO);
+    const shul = await institution(h, "Kehilat Ohr", 5151);
+    const inst = (await post(h, plain, { body: "Notice", asProfileId: shul })).json as { author: { picture?: unknown } };
+    expect(inst.author.picture).toBeNull();
   });
 });

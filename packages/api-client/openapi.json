@@ -4779,13 +4779,25 @@
                               },
                               "handle": {
                                 "type": "string"
+                              },
+                              "picture": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             },
                             "required": [
                               "id",
                               "kind",
                               "name",
-                              "handle"
+                              "handle",
+                              "picture"
                             ],
                             "additionalProperties": false
                           },
@@ -4867,13 +4879,25 @@
                                           },
                                           "handle": {
                                             "type": "string"
+                                          },
+                                          "picture": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "format": "uri"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
                                           }
                                         },
                                         "required": [
                                           "id",
                                           "kind",
                                           "name",
-                                          "handle"
+                                          "handle",
+                                          "picture"
                                         ],
                                         "additionalProperties": false
                                       },
@@ -4931,13 +4955,25 @@
                                   },
                                   "handle": {
                                     "type": "string"
+                                  },
+                                  "picture": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "uri"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "kind",
                                   "name",
-                                  "handle"
+                                  "handle",
+                                  "picture"
                                 ],
                                 "additionalProperties": false
                               },
@@ -5196,13 +5232,25 @@
                         },
                         "handle": {
                           "type": "string"
+                        },
+                        "picture": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
                         "id",
                         "kind",
                         "name",
-                        "handle"
+                        "handle",
+                        "picture"
                       ],
                       "additionalProperties": false
                     },
@@ -5284,13 +5332,25 @@
                                     },
                                     "handle": {
                                       "type": "string"
+                                    },
+                                    "picture": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uri"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
                                     }
                                   },
                                   "required": [
                                     "id",
                                     "kind",
                                     "name",
-                                    "handle"
+                                    "handle",
+                                    "picture"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -5348,13 +5408,25 @@
                             },
                             "handle": {
                               "type": "string"
+                            },
+                            "picture": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
                             "id",
                             "kind",
                             "name",
-                            "handle"
+                            "handle",
+                            "picture"
                           ],
                           "additionalProperties": false
                         },
@@ -5586,13 +5658,25 @@
                             },
                             "handle": {
                               "type": "string"
+                            },
+                            "picture": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
                             "id",
                             "kind",
                             "name",
-                            "handle"
+                            "handle",
+                            "picture"
                           ],
                           "additionalProperties": false
                         },
@@ -5674,13 +5758,25 @@
                                         },
                                         "handle": {
                                           "type": "string"
+                                        },
+                                        "picture": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "uri"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "id",
                                         "kind",
                                         "name",
-                                        "handle"
+                                        "handle",
+                                        "picture"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -5738,13 +5834,25 @@
                                 },
                                 "handle": {
                                   "type": "string"
+                                },
+                                "picture": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uri"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
                                 "id",
                                 "kind",
                                 "name",
-                                "handle"
+                                "handle",
+                                "picture"
                               ],
                               "additionalProperties": false
                             },
@@ -5874,13 +5982,25 @@
                               },
                               "handle": {
                                 "type": "string"
+                              },
+                              "picture": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             },
                             "required": [
                               "id",
                               "kind",
                               "name",
-                              "handle"
+                              "handle",
+                              "picture"
                             ],
                             "additionalProperties": false
                           },
@@ -6116,13 +6236,25 @@
                         },
                         "handle": {
                           "type": "string"
+                        },
+                        "picture": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
                         "id",
                         "kind",
                         "name",
-                        "handle"
+                        "handle",
+                        "picture"
                       ],
                       "additionalProperties": false
                     },
@@ -6687,6 +6819,17 @@
                     "handle": {
                       "type": "string"
                     },
+                    "picture": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "bio": {
                       "type": "string"
                     },
@@ -6740,6 +6883,7 @@
                     "kind",
                     "name",
                     "handle",
+                    "picture",
                     "bio",
                     "followers",
                     "following",
@@ -6838,6 +6982,17 @@
                     "handle": {
                       "type": "string"
                     },
+                    "picture": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "bio": {
                       "type": "string"
                     },
@@ -6891,6 +7046,7 @@
                     "kind",
                     "name",
                     "handle",
+                    "picture",
                     "bio",
                     "followers",
                     "following",
@@ -7011,6 +7167,17 @@
                           "handle": {
                             "type": "string"
                           },
+                          "picture": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uri"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "bio": {
                             "type": "string"
                           },
@@ -7043,6 +7210,7 @@
                           "kind",
                           "name",
                           "handle",
+                          "picture",
                           "bio",
                           "followers",
                           "following",
@@ -7148,6 +7316,17 @@
                         "handle": {
                           "type": "string"
                         },
+                        "picture": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "bio": {
                           "type": "string"
                         },
@@ -7180,6 +7359,7 @@
                         "kind",
                         "name",
                         "handle",
+                        "picture",
                         "bio",
                         "followers",
                         "following",
@@ -7228,13 +7408,25 @@
                               },
                               "handle": {
                                 "type": "string"
+                              },
+                              "picture": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uri"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             },
                             "required": [
                               "id",
                               "kind",
                               "name",
-                              "handle"
+                              "handle",
+                              "picture"
                             ],
                             "additionalProperties": false
                           },
@@ -7316,13 +7508,25 @@
                                           },
                                           "handle": {
                                             "type": "string"
+                                          },
+                                          "picture": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "format": "uri"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
                                           }
                                         },
                                         "required": [
                                           "id",
                                           "kind",
                                           "name",
-                                          "handle"
+                                          "handle",
+                                          "picture"
                                         ],
                                         "additionalProperties": false
                                       },
@@ -7380,13 +7584,25 @@
                                   },
                                   "handle": {
                                     "type": "string"
+                                  },
+                                  "picture": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "uri"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "kind",
                                   "name",
-                                  "handle"
+                                  "handle",
+                                  "picture"
                                 ],
                                 "additionalProperties": false
                               },
@@ -7587,6 +7803,17 @@
                     "handle": {
                       "type": "string"
                     },
+                    "picture": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "bio": {
                       "type": "string"
                     },
@@ -7619,6 +7846,7 @@
                     "kind",
                     "name",
                     "handle",
+                    "picture",
                     "bio",
                     "followers",
                     "following",
@@ -8584,11 +8812,23 @@
                                   },
                                   "name": {
                                     "type": "string"
+                                  },
+                                  "picture": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "uri"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
                                   "id",
-                                  "name"
+                                  "name",
+                                  "picture"
                                 ],
                                 "additionalProperties": false
                               },

@@ -1,4 +1,5 @@
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { z } from "zod";
 import { useStrings } from "~/features/shell/use-strings";
 import type { CallController } from "./call-controller";
 import { setTilesVisible } from "./video-visibility";
@@ -11,12 +12,39 @@ import { registerTileVideo } from "./tile-registry";
 import type { SizeName } from "./window-geometry";
 import styles from "./av.module.css";
 
+/** The metadata parser keeps only https photos; the tile checks again before it hands an address to an <img> (as ui/Avatar does). */
+const photoUrl = z
+  .string()
+  .url()
+  .refine((u) => u.startsWith("https://"));
+
+/**
+ * A participant's Sefaria photo over their initials (spec 106), drawn by the same rule as ui/Avatar: decorative, lazy, no
+ * credentials or referrer, and removed when it fails so the initials underneath remain. It fills its parent, so nothing shifts.
+ */
+export function ParticipantPhoto({ picture, className }: { picture?: string | null; className?: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (typeof picture !== "string" || !photoUrl.safeParse(picture).success || failed === picture) return null;
+  return (
+    <img
+      className={className}
+      src={picture}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(picture)}
+    />
+  );
+}
+
 export function Video({
   controller,
   participantId,
   source,
   label,
   fit = "cover",
+  mirror = false,
 }: {
   controller: CallController;
   participantId: string;
@@ -24,6 +52,8 @@ export function Video({
   label: string;
   /** `contain` keeps a whole screen share in view, whatever the box (the enlarged dialog). */
   fit?: "cover" | "contain";
+  /** Spec 104: the learner's own camera is drawn as a mirror; nothing else is (what is published and recorded is untouched). */
+  mirror?: boolean;
 }) {
   const el = useRef<HTMLVideoElement>(null);
   // The track can arrive after the tile shows (a camera is on before its track is subscribed): try again on every change.
@@ -51,7 +81,8 @@ export function Video({
   return (
     <video
       ref={el}
-      className={fit === "contain" ? `${styles.video} ${styles.videoContain}` : styles.video}
+      className={[styles.video, fit === "contain" && styles.videoContain, mirror && styles.videoMirror].filter(Boolean).join(" ")}
+      data-mirror={mirror ? "" : undefined}
       aria-label={label}
       autoPlay
       muted
@@ -72,13 +103,12 @@ export function speakerFirst(participants: CallParticipant[]): CallParticipant[]
     .map(({ p }) => p);
 }
 
-/** The viewer first, then whoever is speaking, then everyone else, in a stable order. */
+/**
+ * The viewer first, then everyone else in the order the engine lists them (the order they arrived). Speaking ranks nothing, so
+ * a face never moves when someone starts or stops talking (spec 105); the ring marks the speaker where they are.
+ */
 export function tileOrder(participants: CallParticipant[]): CallParticipant[] {
-  const rank = (p: CallParticipant) => (p.local ? 0 : p.speaking ? 1 : 2);
-  return participants
-    .map((p, i) => ({ p, i }))
-    .sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i)
-    .map(({ p }) => p);
+  return [...participants.filter((p) => p.local), ...participants.filter((p) => !p.local)];
 }
 
 /**
@@ -141,10 +171,11 @@ export function Tiles({
           className={`${styles.tile} ${p.speaking ? styles.speaking : ""}`}
         >
           {p.camera ? (
-            <Video controller={controller} participantId={p.id} source="camera" label={p.name || t.someone} />
+            <Video controller={controller} participantId={p.id} source="camera" label={p.name || t.someone} mirror={p.local} />
           ) : (
             <span className={styles.initials} aria-hidden="true" data-initials="">
               {initialsOf(p.name || t.someone)}
+              <ParticipantPhoto picture={p.picture} className={styles.initialsPhoto} />
             </span>
           )}
           {onPick && !p.local && (

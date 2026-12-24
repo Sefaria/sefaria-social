@@ -3,11 +3,25 @@
 // terminal and in fixture repos. Every failure names the missing piece and the command that fixes it.
 // Approval (spec 087): a matching entry in specs/approvals.json, or an owner's approval on the pull request, read from the
 // evidence file CI hands over (`--approval-evidence`). Without evidence, CI fails the approval and a local run reports it as
-// not checked.
+// not checked. An approval lasts for the build (spec 094): a spec changed since is approved when every change was recorded
+// (since-approval.mjs), until its build is finished; a protected path stays as the approved plan named it.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { approvalFromEvidence, loadOwners } from "./approval.mjs";
-import { FactoryError, changedFiles, mergeBase, readAtRef, readJson, readText, resolveRef, trailers } from "./lib/repo.mjs";
+import YAML from "yaml";
+import { loadOwners, validApprovals } from "./approval.mjs";
+import { mergedTasks } from "./build.mjs";
+import {
+  FactoryError,
+  changedFiles,
+  mergeBase,
+  readAtRef,
+  readJson,
+  readText,
+  resolveRef,
+  trailers,
+  tryGit,
+} from "./lib/repo.mjs";
+import { approvalOf, howToRecord, specChanges, unapprovedProtected } from "./since-approval.mjs";
 import { defaultRef } from "./lib/branches.mjs";
 import { matchAny } from "./lib/glob.mjs";
 import { isDependencyFile, isHousekeeping, isProduct, isProtected, isSpec } from "./lib/paths.mjs";
@@ -39,6 +53,8 @@ export const RULES = [
   "task-exists",
   "task-globs",
   "spec-and-code",
+  "finished-spec",
+  "protected-widened",
   "atlas",
 ];
 
@@ -162,13 +178,15 @@ export function evaluateGate(root, opts) {
   // Owners come from the merge base, so a pull request cannot add its own author to the list.
   const owners = opts.evidence ? loadOwners(root, mb) : null;
   const where = opts.pullUrl ?? opts.evidence?.pulls?.[0]?.url ?? "the spec's pull request";
-  /** Approval on the pull request for content `hash`: { ok, by, url } | { ok: false, reasons } | null (no evidence). */
-  const onPull = (id, hash) => {
+  /** Approval on the pull request of `spec` as it is now: { ok, by, url, changes } | { ok: false, reasons } | null (no evidence). */
+  const onPull = (spec) => {
     if (!opts.evidence) return null;
     if (owners.problems.length) return { ok: false, reasons: owners.problems };
-    return approvalFromEvidence(opts.evidence, { id, hash, owners: owners.owners });
+    return approvalOf(root, spec, opts.evidence, { owners: owners.owners, head: headSha });
   };
   const specs = new Map();
+  /** Specs whose agreed text (spec.md, acceptance.feature) this PR changes. */
+  const changedSpecs = new Set(specFiles.map((f) => f.path.match(SPEC_ASSETS)?.[1]).filter(Boolean));
   for (const raw of specIds) {
     let id;
     try {
@@ -202,10 +220,18 @@ export function evaluateGate(root, opts) {
       fail("workorder", `${woRel} is not valid: ${woProblems.join("; ")}`, `Recompile: npm run factory -- compile ${id}`);
     spec.workorder = wo;
     const approval = approvalState(approvals.data, spec);
-    const remote = approval.ok ? null : onPull(id, spec.sha);
+    const remote = approval.ok ? null : onPull(spec);
     if (remote?.ok) {
       // Approved on the pull request: nothing is committed for it, so a work order compiled before approval is accepted.
       notices.push(`spec ${id} approved on its pull request by @${remote.by} (${remote.url})`);
+      spec.approval = remote;
+      for (const c of remote.changes) notices.push(`spec ${id} changed since the approval in ${c.commit.slice(0, 7)}: ${c.why}`);
+      if (remote.changes.length && finishedAt(root, spec, remote.commit, mb) && changedSpecs.has(id))
+        fail(
+          "finished-spec",
+          `spec ${id} is already built on the base, and this PR changes it`,
+          `New work on a finished spec needs its own approval: a code owner comments 'approve spec ${id}' on ${where}.`,
+        );
     } else if (!approval.ok && remote === null && !opts.mustCheck) {
       notices.push(
         `spec ${id}: approval not checked here (no access to GitHub); CI checks it. To approve: a code owner comments 'approve spec ${id}' on ${where}`,
@@ -302,14 +328,35 @@ export function evaluateGate(root, opts) {
     fail(
       "task-globs",
       `${uncovered.length} changed file(s) are outside the named task(s) ${tasks.map((t) => `${t.spec.id}/${t.task.id}`).join(", ")}: ${uncovered.join(", ")}`,
-      "Move these changes to their own PR, or add the files to the task's 'files' in tasks.yaml, recompile, and let a human code owner review the change.",
+      "Add the files to the task's 'files' in tasks.yaml and recompile (npm run factory -- compile NNN --draft), which the owner's final review lists; or move these changes to their own PR.",
     );
 
-  // A change to an agreed spec is agreed first, in its own PR.
+  // Protected paths stay as the approved plan named them, whatever a task's file list was widened to since.
+  for (const spec of specs.values()) {
+    if (!spec.approval) continue;
+    const mine = governed.filter((f) => tasks.some((t) => t.spec === spec && covers(t.task, f)));
+    const paths = mine.flatMap((f) => [f.path, f.oldPath].filter(Boolean));
+    const elsewhere = tasks.filter((t) => t.spec !== spec);
+    const beyond = unapprovedProtected(root, spec, spec.approval, paths);
+    if (!beyond.known) {
+      if (paths.some(isProtected))
+        notices.push(`spec ${spec.id}: the approval covers no readable plan, so protected paths were not compared with it`);
+      continue;
+    }
+    const left = beyond.paths.filter((p) => !elsewhere.some(({ task }) => matchAny(task.files, p)));
+    if (left.length)
+      fail(
+        "protected-widened",
+        `spec ${spec.id} changes protected path(s) its approved plan does not name: ${[...new Set(left)].join(", ")}`,
+        `Do without them (or set the task aside: npm run factory -- aside ${spec.id} …), or a code owner approves the plan as it is now: comment 'approve spec ${spec.id}' on ${where}.`,
+      );
+  }
+
+  // A change to an agreed spec is never mixed into product code: it is a recorded change, a commit of its own (spec 094).
   const productChanged = governed.some((f) => isProduct(f.path));
   if (productChanged) {
     const baseApprovals = parseJsonSafe(readAtRef(root, mb, APPROVALS)) ?? {};
-    for (const id of new Set(specFiles.map((f) => f.path.match(SPEC_ASSETS)?.[1]).filter(Boolean))) {
+    for (const id of changedSpecs) {
       let dir;
       try {
         dir = findSpecDir(root, id);
@@ -324,12 +371,19 @@ export function evaluateGate(root, opts) {
       const baseFeature = readAtRef(root, mb, `${dir}/acceptance.feature`);
       if (baseSpec === null || baseFeature === null) continue; // a new spec arriving with its first build
       const baseHash = contentHash(baseSpec, baseFeature);
-      const agreedOnBase = baseApprovals[id]?.sha === baseHash || onPull(id, baseHash)?.ok === true;
-      if (agreedOnBase)
+      const agreedOnBase =
+        baseApprovals[id]?.sha === baseHash ||
+        (opts.evidence &&
+          validApprovals(opts.evidence, { id, owners: owners.owners }).some(
+            (a) => a.hash === baseHash || isAncestor(root, a.commit, mb),
+          ));
+      const recorded = specChanges(root, { id, dir }, { since: mb, head: headSha });
+      if (agreedOnBase && !recorded.ok)
         fail(
           "spec-and-code",
           `this PR changes the agreed spec ${id} (${dir}) and product code together`,
-          `Split it: put the spec change in its own PR for a human code owner's review and re-approval, then rebuild against the recompiled work order.`,
+          `Record the spec change: ${howToRecord(id)}.`,
+          `${recorded.reasons.join("; ")}.`,
         );
     }
   }
@@ -366,6 +420,22 @@ export function evaluateGate(root, opts) {
     }
   }
   return result("full");
+}
+
+const isAncestor = (root, a, b) =>
+  /^[0-9a-f]{7,40}$/.test(a ?? "") && tryGit(root, ["merge-base", "--is-ancestor", a, b]) !== null;
+
+/** Is every task of the plan approved at `commit` already merged in `base`? False when that plan cannot be read. */
+function finishedAt(root, spec, commit, base) {
+  let plan;
+  try {
+    plan = YAML.parse(readAtRef(root, commit, `${spec.dir}/tasks.yaml`) ?? "");
+  } catch {
+    return false;
+  }
+  if (!Array.isArray(plan) || plan.length === 0) return false;
+  const merged = mergedTasks(root, spec, { branch: base, since: commit });
+  return plan.every((t) => merged.includes(t?.id));
 }
 
 function parseJsonSafe(text) {

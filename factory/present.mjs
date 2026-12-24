@@ -9,7 +9,8 @@
 // Publishing the page is the agent's act, not this command's.
 import { lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { OWNERS_FILE, approvalFromEvidence, loadOwners } from "./approval.mjs";
+import { OWNERS_FILE, loadOwners } from "./approval.mjs";
+import { approvalOf } from "./since-approval.mjs";
 import { FactoryError, readJson, readText } from "./lib/repo.mjs";
 import { loadSpec, loadTasks, normalizeId, sections } from "./lib/spec.mjs";
 
@@ -333,8 +334,12 @@ const link = (url, text) => (typeof url === "string" && GITHUB_URL.test(url) ? `
 export const COPY_SCRIPT =
   '<script>document.querySelectorAll("button[data-copy]").forEach(function(b){b.addEventListener("click",function(){navigator.clipboard.writeText(b.getAttribute("data-copy")).then(function(){b.textContent="Copied"})})})</script>';
 
-export const TASK_STATES = ["merged", "ready", "waiting"];
+export const TASK_STATES = ["merged", "ready", "waiting", "set-aside"];
 export const DIFFERENCE_KINDS = [
+  "spec-changed",
+  "task-set-aside",
+  "criterion-not-built",
+  "test-changed",
   "task-added",
   "task-dropped",
   "task-reordered",
@@ -345,20 +350,27 @@ export const DIFFERENCE_KINDS = [
 ];
 
 /**
- * Why a build stops (spec 091, AC-012): the review still blocks at its limit, CI is red after two fixes, a task needs a file
+ * Why a task is set aside while the rest of the build goes on (spec 094): the review still blocks at its limit, CI is still
+ * red after six fixes, or the task cannot be built as the spec has it.
+ */
+export const ASIDE_REASONS = ["review-limit", "ci-red", "cannot-build"];
+
+/**
+ * Why a build is stopped. Since spec 094 a session stops one only when the owner says so (`owner-asked`); the others are
+ * read in stops recorded before it (spec 091, AC-012): the review still blocks at its limit, CI is red after two fixes, a task needs a file
  * outside its list, the spec would have to change. Defined here, not in build.mjs, so present.mjs imports nothing of the build
  * and build.mjs may import present.mjs without a cycle.
  */
-export const STOP_REASONS = ["review-limit", "ci-red", "file-outside-task", "spec-change"];
+export const STOP_REASONS = ["review-limit", "ci-red", "file-outside-task", "spec-change", "owner-asked"];
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
-/** What is wrong with a stop { reason, task, detail, at }, each problem naming its field under `where`. */
-export function stopProblems(stop, where = "stop") {
+/** What is wrong with a stop, or a task set aside, { reason, task, detail, at }, each problem naming its field under `where`. */
+export function stopProblems(stop, where = "stop", reasons = STOP_REASONS) {
   if (!isObject(stop)) return [`${where} must be null or an object { reason, task, detail, at }`];
   const problems = [];
-  if (!STOP_REASONS.includes(stop.reason)) problems.push(`${where}.reason must be one of ${STOP_REASONS.join(", ")}`);
+  if (!reasons.includes(stop.reason)) problems.push(`${where}.reason must be one of ${reasons.join(", ")}`);
   if (typeof stop.task !== "string" || !/^T-\d{3}$/.test(stop.task)) problems.push(`${where}.task must be T-NNN`);
   if (typeof stop.detail !== "string" || stop.detail.trim() === "") problems.push(`${where}.detail must be a non-empty text`);
   if (typeof stop.at !== "string" || !ISO_TIME.test(stop.at) || Number.isNaN(Date.parse(stop.at)))
@@ -368,7 +380,7 @@ export function stopProblems(stop, where = "stop") {
 
 /**
  * What is wrong with a build report (what `factory report NNN --json` prints) for spec `id`, each problem naming its field:
- * { spec: "NNN", tasks: [{ id: "T-001", state: merged|ready|waiting }], differences: [{ kind, detail }],
+ * { spec: "NNN", tasks: [{ id: "T-001", state: merged|ready|waiting|set-aside }], differences: [{ kind, detail }],
  *   pull_url: "https://github.com/<owner>/<repo>/pull/<n>" | null, stop?: null | { reason, task, detail, at } }.
  * Other top-level keys are allowed and ignored.
  */
@@ -473,9 +485,9 @@ function approvalBand(root, evidenceRel, model, pullUrl) {
     );
   const { owners, problems: ownerProblems } = loadOwners(root);
   if (ownerProblems.length) throw new FactoryError(ownerProblems.join("; "), `List the owners' GitHub logins in ${OWNERS_FILE}.`);
-  const r = approvalFromEvidence(evidence, { id: model.id, hash: model.hash, owners });
+  const r = approvalOf(root, loadSpec(root, model.id), evidence, { owners });
   if (!r.ok) return pending;
-  return { kind: "approved", by: r.by, url: r.url, commit: approvalCommit(evidence, r) };
+  return { kind: "approved", by: r.by, url: r.url, commit: approvalCommit(evidence, r), changes: r.changes };
 }
 
 /** The result band's facts: the report, checked. */
@@ -499,7 +511,13 @@ function band(model) {
     return `<section id="band" class="band approved"><h2>Approval</h2>
 <p>Approved by <b>@${esc(b.by)}</b> ${
       b.commit ? `at commit <code>${esc(b.commit)}</code>` : "at a commit the record does not name"
-    }. ${link(b.url, "The approval")}</p>
+    }. ${link(b.url, "The approval")}</p>${
+      b.changes?.length
+        ? `\n<p>Changed since, by the build:</p>\n<ul class="diff">${b.changes
+            .map((c) => `<li><code>${esc(c.commit.slice(0, 7))}</code> ${esc(c.why)}</li>`)
+            .join("")}</ul>`
+        : ""
+    }
 </section>`;
   if (b.kind === "result") {
     const r = b.report;

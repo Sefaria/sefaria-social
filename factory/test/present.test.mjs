@@ -487,8 +487,8 @@ const STOP = { reason: "ci-red", task: "T-002", detail: "CI is red after two fix
 const RESULT = { spec: "900", tasks: [{ id: "T-001", state: "merged" }], differences: [], pull_url: null };
 
 describe("present: a stop on the result page", () => {
-  it("lists the four stop reasons", () => {
-    expect(STOP_REASONS).toEqual(["review-limit", "ci-red", "file-outside-task", "spec-change"]);
+  it("lists the stop reasons: the owner's, and the four of stops recorded before spec 094", () => {
+    expect(STOP_REASONS).toEqual(["review-limit", "ci-red", "file-outside-task", "spec-change", "owner-asked"]);
   });
 
   it("accepts a report with no stop, a null stop, or a well-formed one", () => {
@@ -501,7 +501,7 @@ describe("present: a stop on the result page", () => {
     [
       "an unknown reason",
       { ...STOP, reason: "tired" },
-      "stop.reason must be one of review-limit, ci-red, file-outside-task, spec-change",
+      "stop.reason must be one of review-limit, ci-red, file-outside-task, spec-change, owner-asked",
     ],
     ["a task that is not T-NNN", { ...STOP, task: "2" }, "stop.task must be T-NNN"],
     ["an empty detail", { ...STOP, detail: "" }, "stop.detail must be a non-empty text"],

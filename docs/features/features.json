@@ -974,7 +974,7 @@
       "id": "HOST-000",
       "area": "host",
       "name": "Social page shows the surface name and contract version",
-      "description": "The /social placeholder page shows the heading \"Sefaria Social\" and the line \"Surface: social, SurfaceHost contract v1.0\", from one constant in app/src/lib/surface-info.ts.",
+      "description": "The /social page exposes the SurfaceHost contract version it was built for as a data-contract-version attribute on main, from one constant in app/src/lib/surface-info.ts. It no longer shows the surface name or a contract line (spec 103).",
       "status": "built",
       "spec": "000",
       "acs": [
@@ -990,7 +990,12 @@
         "app/src/features/feed/FeedPage.test.tsx"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "103",
+          "date": "2026-12-22"
+        }
+      ]
     },
     {
       "id": "HOST-001",
@@ -1241,6 +1246,28 @@
         "test/architecture/segments.test.ts"
       ],
       "since": null,
+      "changed": []
+    },
+    {
+      "id": "HOST-012",
+      "area": "host",
+      "name": "The Social page is headed Sefaria Rooms, with no developer line under it",
+      "description": "The /social page is headed \"Sefaria Rooms\" (Hebrew \"ספריא חדרים\") from the shell's strings, as its only h1, and shows no surface or contract line. main keeps the SurfaceHost contract version as data-contract-version, from the same constant as before.",
+      "status": "built",
+      "spec": "103",
+      "acs": [
+        "103/AC-001",
+        "103/AC-002",
+        "103/AC-003"
+      ],
+      "surfaces": [
+        "feed"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/features/feed/FeedPage.test.tsx"
+      ],
+      "since": "2026-12-22",
       "changed": []
     },
     {
@@ -1547,6 +1574,44 @@
         "app/src/api.mcp-tokens.int.test.ts",
         "app/src/server/http/endpoint.test.ts",
         "packages/relay/src/relay.test.ts"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "IDENT-108",
+      "area": "ident",
+      "name": "A learner's Sefaria profile photo shows wherever Rooms shows them",
+      "description": "",
+      "status": "built",
+      "spec": "106",
+      "acs": [
+        "106/AC-001",
+        "106/AC-002",
+        "106/AC-003",
+        "106/AC-004",
+        "106/AC-005",
+        "106/AC-006",
+        "106/AC-007"
+      ],
+      "surfaces": [
+        "profile",
+        "feed",
+        "post",
+        "notifications",
+        "call",
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/api.calls.int.test.ts",
+        "app/src/api.posts.int.test.ts",
+        "app/src/api.profiles.int.test.ts",
+        "app/src/api.repost.int.test.ts",
+        "app/src/features/av/Tiles.test.tsx",
+        "app/src/features/post/RepostQuote.test.tsx",
+        "app/src/features/profile/profile-handle.test.tsx",
+        "app/src/ui/Avatar.test.tsx"
       ],
       "since": null,
       "changed": []
@@ -2244,6 +2309,89 @@
           "date": "2026-12-20"
         }
       ]
+    },
+    {
+      "id": "OPS-107",
+      "area": "ops",
+      "name": "One approval lasts for the whole build, and every change to the spec is recorded",
+      "description": "An owner's approval holds while every later change to spec.md or acceptance.feature is a commit of its own with a `Spec-Change:` reason, no approved criterion is gone, `risk` is unchanged, protected paths are the approved plan's, and the spec is not already built on the base.",
+      "status": "built",
+      "spec": "094",
+      "acs": [
+        "094/AC-001",
+        "094/AC-002",
+        "094/AC-003",
+        "094/AC-004",
+        "094/AC-005",
+        "094/AC-014"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [
+        "factory/test/acceptance-094.test.mjs"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-108",
+      "area": "ops",
+      "name": "A build goes on past a task it cannot finish, and fixes the rest itself",
+      "description": "`factory aside` takes a task out of a build after six blocking reviews, six fixes of a red `result`, or when it cannot be built; `next` goes on with the rest, `landable` lets it land and names what is missing. The build skills fix failures, widen file lists and record spec changes instead of stopping.",
+      "status": "built",
+      "spec": "094",
+      "acs": [
+        "094/AC-006",
+        "094/AC-007",
+        "094/AC-008",
+        "094/AC-009"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [
+        "factory/test/acceptance-088.test.mjs",
+        "factory/test/acceptance-094.test.mjs"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-109",
+      "area": "ops",
+      "name": "An architecture document is questioned first, and approved once",
+      "description": "The grill-architecture skill questions the owner on their document before any spec is written, then writes and plans the specs, asks for one approval and starts the build. One comment, `approve spec 111 112`, approves several specs.",
+      "status": "built",
+      "spec": "094",
+      "acs": [
+        "094/AC-010",
+        "094/AC-011"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [
+        "factory/test/acceptance-094.test.mjs"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-110",
+      "area": "ops",
+      "name": "One review at the end lists everything that differs from what was approved",
+      "description": "`factory report`, the result page and `factory promotion` list each spec change with its reason and text before and after, each task and criterion not built, and each test that lost lines.",
+      "status": "built",
+      "spec": "094",
+      "acs": [
+        "094/AC-012",
+        "094/AC-013"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [
+        "factory/test/acceptance-094.test.mjs"
+      ],
+      "since": null,
+      "changed": []
     },
     {
       "id": "ROOM-001",
@@ -3036,7 +3184,12 @@
         "app/src/surface/call.test.tsx"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "105",
+          "date": "2026-12-22"
+        }
+      ]
     },
     {
       "id": "SESS-059",
@@ -3638,7 +3791,65 @@
         "call"
       ],
       "depends_on": {},
-      "tests": ["app/src/surface/screen-stage.test.tsx", "e2e/screen-share.spec.ts"],
+      "tests": [
+        "app/src/surface/screen-stage.test.tsx",
+        "e2e/screen-share.spec.ts"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-084",
+      "area": "sess",
+      "name": "Your own camera shows as a mirror, as in other video calls, while everyone else sees you the right way round",
+      "description": "",
+      "status": "built",
+      "spec": "104",
+      "acs": [
+        "104/AC-001",
+        "104/AC-002",
+        "104/AC-003",
+        "104/AC-004",
+        "104/AC-005",
+        "104/AC-006"
+      ],
+      "surfaces": [
+        "call",
+        "room-lobby"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/surface/camera-mirror.test.tsx",
+        "e2e/camera-mirror.spec.ts"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-085",
+      "area": "sess",
+      "name": "Faces in the call window stay in place when someone starts speaking",
+      "description": "",
+      "status": "built",
+      "spec": "105",
+      "acs": [
+        "105/AC-001",
+        "105/AC-002",
+        "105/AC-003",
+        "105/AC-004",
+        "105/AC-005",
+        "105/AC-006",
+        "105/AC-007"
+      ],
+      "surfaces": [
+        "call"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/surface/call-tile-order.test.tsx",
+        "app/src/features/av/join-order.test.ts",
+        "e2e/call-tile-order.spec.ts"
+      ],
       "since": null,
       "changed": []
     },

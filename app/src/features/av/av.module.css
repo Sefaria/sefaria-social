@@ -81,6 +81,12 @@
   background: #000;
 }
 
+/* Spec 104: the learner's own camera is drawn as a mirror. A physical flip (not a logical property), so the Hebrew interface does
+   not undo it; it changes only the picture drawn here, not what is published or recorded. */
+.videoMirror {
+  transform: scaleX(-1);
+}
+
 .toggles,
 .controls {
   display: flex;
@@ -341,6 +347,33 @@
   color: #ffffff;
   font-size: 1.125rem;
   font-weight: 600;
+}
+
+.initials {
+  position: relative;
+  overflow: hidden;
+}
+
+.initialsPhoto {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+/* The pill's avatar is a 28px grid (window.module.css): the photo takes the same cell as the initials and covers them. */
+.pillInitials {
+  grid-area: 1 / 1;
+}
+
+.pillPhoto {
+  grid-area: 1 / 1;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  border-radius: 50%;
 }
 
 .name {

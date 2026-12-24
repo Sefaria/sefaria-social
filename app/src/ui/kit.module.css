@@ -266,6 +266,21 @@
   user-select: none;
 }
 
+/* Spec 106: the photo lies over the initials inside the same fixed box, clipped to the avatar's own radius */
+.avatar {
+  position: relative;
+  overflow: hidden;
+}
+
+.avatarPhoto {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
 .avatarInstitution {
   border-radius: var(--sefaria-radius-lg, 8px);
 }
