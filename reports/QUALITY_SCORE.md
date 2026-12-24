@@ -8,19 +8,19 @@ the version with those columns to the `factory-data` branch (`reports/QUALITY_SC
 
 | Surface | Features | L0 | L1 | L2 | L3 | L4a | Quarantined | Escaped (open) | Flaky (nightly) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| feed | 27 | 0 | 26 | 0 | 0 | 4 | 0 | 0 | 0 |
-| room-lobby | 31 | 0 | 43 | 0 | 0 | 6 | 0 | 0 | 0 |
-| shiur | 5 | 0 | 6 | 0 | 0 | 1 | 0 | 0 | 0 |
+| feed | 29 | 0 | 29 | 0 | 0 | 4 | 0 | 0 | 0 |
+| room-lobby | 34 | 0 | 48 | 0 | 0 | 8 | 0 | 0 | 0 |
+| shiur | 6 | 0 | 7 | 0 | 0 | 2 | 0 | 0 | 0 |
 | settings | 5 | 0 | 8 | 0 | 0 | 2 | 0 | 0 | 0 |
 | rooms | 9 | 0 | 11 | 0 | 0 | 3 | 0 | 0 | 0 |
-| call | 8 | 0 | 14 | 0 | 0 | 3 | 0 | 0 | 0 |
-| recording | 10 | 0 | 16 | 0 | 0 | 3 | 0 | 0 | 0 |
+| call | 13 | 0 | 26 | 0 | 0 | 6 | 0 | 0 | 0 |
+| recording | 11 | 0 | 17 | 0 | 0 | 3 | 0 | 0 | 0 |
 | broadcast | 3 | 0 | 7 | 0 | 0 | 1 | 0 | 0 | 0 |
 | session | 49 | 2 | 70 | 0 | 0 | 11 | 0 | 0 | 0 |
-| post | 17 | 0 | 21 | 0 | 0 | 2 | 0 | 0 | 0 |
-| profile | 15 | 0 | 16 | 0 | 0 | 1 | 0 | 0 | 0 |
-| notifications | 3 | 0 | 4 | 0 | 0 | 2 | 0 | 0 | 0 |
+| post | 18 | 0 | 26 | 0 | 0 | 2 | 0 | 0 | 0 |
+| profile | 18 | 0 | 25 | 0 | 0 | 2 | 0 | 0 | 0 |
+| notifications | 6 | 0 | 16 | 0 | 0 | 3 | 0 | 0 | 0 |
 | presence | 7 | 1 | 13 | 0 | 0 | 3 | 0 | 0 | 0 |
-| host-integration | 11 | 1 | 23 | 0 | 0 | 2 | 0 | 0 | 0 |
+| host-integration | 11 | 1 | 28 | 0 | 0 | 2 | 0 | 0 | 0 |
 | identity | 9 | 0 | 16 | 0 | 0 | 1 | 0 | 0 | 0 |
-| api | 50 | 0 | 68 | 0 | 0 | 5 | 0 | 0 | 0 |
+| api | 54 | 0 | 76 | 0 | 0 | 6 | 0 | 0 | 0 |
