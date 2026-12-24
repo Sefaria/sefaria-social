@@ -4,7 +4,11 @@
 // @feature FEED-071 Quote a post
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createFakeHost } from "@sefaria-social/host-contract/fake-host";
+import { HostContext } from "~/features/host/host-context";
+import { PostCard } from "./PostCard";
 import type * as SocialApiModule from "~/features/api/social-api";
 import type * as RepostModule from "./RepostButton";
 import type * as QuoteModule from "./QuoteComposer";
@@ -33,6 +37,58 @@ async function mount(api: Partial<SocialApi>, el: ReturnType<typeof createElemen
   });
   return host;
 }
+
+const PHOTO = "https://storage.googleapis.com/img.sefaria.org/profile_pics/noa.png";
+const author = (id: string, name: string, picture: string | null) => ({ id, kind: "person", name, handle: null, picture });
+
+// @ac 106/AC-003
+describe("a post card draws its author's photo (spec 106)", () => {
+  // @feature IDENT-108 A learner's Sefaria profile photo shows wherever Rooms shows them
+  it("draws the author's photo in the card's avatar and the quoted author's in the quote, none where there is none", async () => {
+    const post = {
+      id: "6f1c2d3e-4b5a-4c6d-8e7f-0000000000c1",
+      body: "Light before the luminaries",
+      ref: null,
+      createdAt: "2026-11-20T10:00:00.000Z",
+      author: author("0b6f8f7e-3f43-4a36-9b8e-7e1f6c2a9d10", "Noa Shapiro", PHOTO),
+      quoted: {
+        id: "6f1c2d3e-4b5a-4c6d-8e7f-0000000000c2",
+        body: "Quoted words",
+        ref: null,
+        createdAt: "2026-11-19T10:00:00.000Z",
+        author: author("0b6f8f7e-3f43-4a36-9b8e-7e1f6c2a9d11", "Dov Levi", null),
+      },
+      replyCount: 0,
+      reactionCount: 0,
+      reacted: false,
+      repostCount: 0,
+      reposted: false,
+      quoteCount: 0,
+      canDelete: false,
+    } as never;
+    const fake = createFakeHost();
+    const router = createRouter({
+      routeTree: createRootRoute({
+        component: () => createElement(HostContext.Provider, { value: fake.host }, createElement(PostCard, { post })),
+      }),
+      history: createMemoryHistory({ initialEntries: ["/social"] }),
+    });
+    await router.load();
+    const box = document.createElement("div");
+    document.body.append(box);
+    const root = createRoot(box);
+    await act(async () => root.render(createElement(RouterProvider, { router: router as never })));
+    cleanup.push(() => {
+      act(() => root.unmount());
+      box.remove();
+    });
+    const avatars = [...box.querySelectorAll<HTMLElement>("[data-avatar]")];
+    expect(avatars.length).toBe(2);
+    expect(avatars[0]!.querySelector("img")?.getAttribute("src")).toBe(PHOTO);
+    expect(avatars[1]!.querySelector("img")).toBeNull();
+    expect(avatars[1]!.textContent).toBe("DL");
+  });
+});
 
 describe("repost and quote on the card", () => {
   // @ac 030/AC-004

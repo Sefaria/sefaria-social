@@ -229,6 +229,7 @@ export async function getCallToken(identity: Identity, roomId: string, db: Db = 
     userId: identity.userId,
     name: identity.name,
     role: m.role === "owner" ? "owner" : "member",
+    picture: identity.picture,
   });
 }
 

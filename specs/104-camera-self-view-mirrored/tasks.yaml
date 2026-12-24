@@ -1,0 +1,23 @@
+- id: T-001
+  title: The learner's own camera tile and the pre-join preview are drawn mirrored; nothing else is
+  acs: [AC-001, AC-002, AC-003, AC-004, AC-005, AC-006]
+  files:
+    - "app/src/features/av/Tiles.tsx"
+    - "app/src/features/av/PreJoin.tsx"
+    - "app/src/features/av/av.module.css"
+    - "app/src/surface/camera-mirror.test.tsx"
+    - "docs/features/features.json"
+  depends_on: []
+  parallel: false
+  verify: ["npm run typecheck", "npm run lint", "npm run test:arch", "npm test -- camera-mirror call screen-stage recorder"]
+- id: T-002
+  title: The mirror in a real browser, from both sides, with a screen share and in Hebrew
+  acs: [AC-001, AC-003, AC-005, AC-006]
+  files:
+    - "e2e/camera-mirror.spec.ts"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-001]
+  parallel: false
+  verify: ["npm run typecheck", "npm run lint", "npm run test:e2e -- camera-mirror"]
+  completes: [SESS-084]

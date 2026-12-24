@@ -28,6 +28,8 @@ export interface CallParticipant {
   camera: boolean;
   screen: boolean;
   speaking: boolean;
+  /** The person's Sefaria photo from their token's metadata (https only), or null (spec 106). The engine always sets it; optional so a participant built without one has none. */
+  picture?: string | null;
 }
 
 export type ConnectionState = "connected" | "reconnecting" | "disconnected";

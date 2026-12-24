@@ -8,7 +8,8 @@ argument-hint: "NNN"
 
 **Critical rules — read first**
 
-1. Do not change `spec.md` or `acceptance.feature`. If the spec is wrong, stop and say so; a spec change is its own PR.
+1. Do not change `spec.md` or `acceptance.feature`. If the spec is wrong before it is approved, fix it
+   with shape-spec first; after the approval, only the build changes it, as a recorded change (build-spec, rule 4).
 2. Every task names at least one AC, at least one file glob, at least one verify command; every AC is covered by a task.
 3. Globs name the files a task touches (`app/src/lib/ctx.ts`, `app/src/lib/ctx.test.ts`), never `**` or a whole package.
    A glob on a protected path needs `risk: high` in the spec.

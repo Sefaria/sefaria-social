@@ -72,6 +72,8 @@ export const Author = z.object({
   name: z.string(),
   /** Spec 057: the @handle (without the "@"). */
   handle: z.string(),
+  /** Spec 106: the https photo Sefaria holds for a person; null for none, an http one and an institution. */
+  picture: z.string().url().nullable(),
 });
 
 /** The post a quote quotes (spec 030); body, ref, author and createdAt are null when it was deleted. */
@@ -169,6 +171,8 @@ export const Profile = z.object({
   name: z.string(),
   /** Spec 057: the @handle (without the "@"), unique ignoring case. */
   handle: z.string(),
+  /** Spec 106: as on an author. */
+  picture: z.string().url().nullable(),
   bio: z.string(),
   followers: z.int().nonnegative(),
   following: z.int().nonnegative(),
@@ -201,7 +205,7 @@ const ProfilesQuery = z.strictObject({ suggested: z.literal("1") });
 export const Notification = z.object({
   id: z.uuid(),
   kind: z.enum(["follow", "reply", "reaction", "post", "room_invite"]),
-  actor: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+  actor: z.object({ id: z.uuid(), name: z.string(), picture: z.string().url().nullable() }).nullable(),
   post: z.object({ id: z.uuid(), snippet: z.string() }).nullable(),
   /** Spec 058: the room a room_invite is to. */
   room: z.object({ id: z.uuid(), title: z.string() }).nullable(),
