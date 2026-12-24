@@ -3854,6 +3854,31 @@
       "changed": []
     },
     {
+      "id": "SESS-086",
+      "area": "sess",
+      "name": "The faces stay in view over an enlarged shared screen, and can be tucked away",
+      "description": "",
+      "status": "planned",
+      "spec": "110",
+      "acs": [
+        "110/AC-001",
+        "110/AC-002",
+        "110/AC-003",
+        "110/AC-004",
+        "110/AC-005",
+        "110/AC-006",
+        "110/AC-007",
+        "110/AC-008"
+      ],
+      "surfaces": [
+        "call"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "SHIUR-001",
       "area": "shiur",
       "name": "Shiur page at /social/s/$shiurId",

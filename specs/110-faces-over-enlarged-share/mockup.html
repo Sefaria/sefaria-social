@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Faces over an enlarged share</title>
+    <style>
+      /* Mockup only. Stand-ins for the reader's tokens; the build uses the real --sefaria-* tokens from the host. */
+      :root {
+        --sefaria-color-text: #000;
+        --sefaria-color-text-muted: #666;
+        --sefaria-color-border: #ddd;
+        --sefaria-color-brand: #18345d;
+        --sefaria-color-focus: #2e7d6b;
+        --sefaria-color-surface: #fff;
+        --sefaria-color-surface-muted: #f3f3f1;
+        --sefaria-color-on-brand: #fff;
+        --sefaria-space-1: 4px;
+        --sefaria-space-2: 8px;
+        --sefaria-space-3: 12px;
+        --sefaria-space-4: 16px;
+        --sefaria-radius-lg: 8px;
+      }
+      body {
+        font:
+          15px system-ui,
+          sans-serif;
+        color: var(--sefaria-color-text);
+        background: var(--sefaria-color-surface);
+        margin: var(--sefaria-space-4);
+        line-height: 1.5;
+      }
+      h2 {
+        font-size: 15px;
+        margin: var(--sefaria-space-4) 0 var(--sefaria-space-2);
+      }
+      p.note {
+        color: var(--sefaria-color-text-muted);
+        margin: 0 0 var(--sefaria-space-3);
+        max-width: 70ch;
+      }
+      .frames {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--sefaria-space-4);
+        align-items: flex-start;
+      }
+      button {
+        font: inherit;
+        min-width: 24px;
+        min-height: 24px;
+        padding: var(--sefaria-space-1) var(--sefaria-space-2);
+        border: 1px solid var(--sefaria-color-border);
+        border-radius: var(--sefaria-radius-lg);
+        background: var(--sefaria-color-surface);
+        color: var(--sefaria-color-text);
+      }
+      button.primary {
+        background: var(--sefaria-color-brand);
+        border-color: var(--sefaria-color-brand);
+        color: var(--sefaria-color-on-brand);
+      }
+      .controls {
+        display: flex;
+        gap: var(--sefaria-space-2);
+        justify-content: center;
+      }
+      .stage {
+        flex: 1 1 520px;
+        max-width: 720px;
+        border: 1px solid var(--sefaria-color-border);
+        border-radius: var(--sefaria-radius-lg);
+        display: flex;
+        flex-direction: column;
+        gap: var(--sefaria-space-2);
+        padding: var(--sefaria-space-3);
+      }
+      .stage header {
+        display: flex;
+        align-items: center;
+        gap: var(--sefaria-space-2);
+      }
+      .stage header strong {
+        margin-inline-end: auto;
+      }
+      /* The share's row: the panel is placed inside it, so it never covers the bar above or the controls below. */
+      .share {
+        position: relative;
+        aspect-ratio: 16 / 9;
+        border-radius: var(--sefaria-radius-lg);
+        background: var(--sefaria-color-surface-muted);
+        display: grid;
+        place-items: center;
+        color: var(--sefaria-color-text-muted);
+      }
+      .faces {
+        position: absolute;
+        inline-size: 220px;
+        max-inline-size: 45%;
+        border: 1px solid var(--sefaria-color-border);
+        border-radius: var(--sefaria-radius-lg);
+        background: var(--sefaria-color-surface);
+        color: var(--sefaria-color-text);
+        padding: var(--sefaria-space-1);
+        font-size: 12px;
+      }
+      .faces.top-end {
+        inset-block-start: var(--sefaria-space-2);
+        inset-inline-end: var(--sefaria-space-2);
+      }
+      .faces.bottom-start {
+        inset-block-end: var(--sefaria-space-2);
+        inset-inline-start: var(--sefaria-space-2);
+      }
+      .faces.pill {
+        inline-size: auto;
+        max-inline-size: none;
+      }
+      .faces-bar {
+        display: flex;
+        align-items: center;
+        gap: var(--sefaria-space-1);
+        margin-block-end: var(--sefaria-space-1);
+      }
+      .faces-bar .handle {
+        flex: 1;
+        text-align: start;
+        cursor: grab;
+      }
+      .tiles {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: var(--sefaria-space-1);
+      }
+      .tile {
+        aspect-ratio: 4 / 3;
+        border-radius: var(--sefaria-radius-lg);
+        background: var(--sefaria-color-surface-muted);
+        border: 2px solid transparent;
+        display: grid;
+        place-items: center;
+        color: var(--sefaria-color-text-muted);
+        text-align: center;
+      }
+      .tile.speaking,
+      .avatar.speaking {
+        border-color: var(--sefaria-color-focus);
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: var(--sefaria-space-1);
+      }
+      .avatar {
+        display: inline-grid;
+        place-items: center;
+        inline-size: 28px;
+        block-size: 28px;
+        border-radius: 50%;
+        border: 2px solid transparent;
+        background: var(--sefaria-color-surface-muted);
+        font-size: 11px;
+      }
+      .menu {
+        display: grid;
+        gap: var(--sefaria-space-1);
+        margin-block-end: var(--sefaria-space-1);
+      }
+      .menu button {
+        text-align: start;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Faces over an enlarged share (spec 110)</h1>
+    <p class="note">
+      The dialog is spec 101's. New here: the faces panel inside it. It starts open at the top inline-end corner of the share,
+      which is the right in English and the left in Hebrew.
+    </p>
+
+    <div class="frames">
+      <section class="stage" aria-label="The faces panel over the share">
+        <h2>1. Enlarged: the faces float over the share</h2>
+        <p class="note">
+          The viewer first, then the others in the order they joined, as in the call window. Ruth is speaking (the ring). A camera
+          that is off shows the photo or initials. Dana's screen has no tile here: it is the share itself. The call's controls are
+          not repeated in the panel.
+        </p>
+        <header>
+          <strong>Dana's screen</strong>
+          <button>Full screen</button>
+          <button class="primary">Back to the call</button>
+        </header>
+        <div class="share">
+          Dana's screen, as large as fits
+          <div class="faces top-end" role="group" aria-label="Faces">
+            <div class="faces-bar">
+              <button class="handle" aria-haspopup="menu">⠿ Faces</button>
+              <button>Hide faces</button>
+            </div>
+            <div class="tiles">
+              <div class="tile">Avi (you)</div>
+              <div class="tile">Dana</div>
+              <div class="tile speaking">Ruth</div>
+            </div>
+          </div>
+        </div>
+        <div class="controls">
+          <button>Mic</button><button>Camera</button><button>Share screen</button><button>Leave call</button>
+        </div>
+      </section>
+      <section class="stage" aria-label="The collapsed pill">
+        <h2>2. Hidden: a pill of avatars</h2>
+        <p class="note">
+          "Hide faces" collapses the panel to avatars with speaking rings and "Show faces". No camera video is received for the
+          pill. The choice lasts for the rest of the call, also after closing and enlarging again.
+        </p>
+        <header>
+          <strong>Dana's screen</strong>
+          <button>Full screen</button>
+          <button class="primary">Back to the call</button>
+        </header>
+        <div class="share">
+          Dana's screen, as large as fits
+          <div class="faces pill top-end" role="group" aria-label="Faces">
+            <div class="row">
+              <span class="avatar">A</span><span class="avatar">D</span><span class="avatar speaking">R</span
+              ><button>Show faces</button>
+            </div>
+          </div>
+        </div>
+        <div class="controls">
+          <button>Mic</button><button>Camera</button><button>Share screen</button><button>Leave call</button>
+        </div>
+      </section>
+      <section class="stage" aria-label="More than four people">
+        <h2>3. Six people: four faces and "+2"</h2>
+        <p class="note">At most four faces; the rest are counted.</p>
+        <header>
+          <strong>Dana's screen</strong>
+          <button>Full screen</button>
+          <button class="primary">Back to the call</button>
+        </header>
+        <div class="share">
+          Dana's screen, as large as fits
+          <div class="faces top-end" role="group" aria-label="Faces">
+            <div class="faces-bar">
+              <button class="handle" aria-haspopup="menu">⠿ Faces</button>
+              <button>Hide faces</button>
+            </div>
+            <div class="tiles">
+              <div class="tile">Avi (you)</div>
+              <div class="tile">Dana</div>
+              <div class="tile speaking">Ruth</div>
+              <div class="tile">Eli</div>
+              <div class="tile">+2</div>
+            </div>
+          </div>
+        </div>
+        <div class="controls">
+          <button>Mic</button><button>Camera</button><button>Share screen</button><button>Leave call</button>
+        </div>
+      </section>
+      <section class="stage" aria-label="The panel in another corner">
+        <h2>4. Moved: dragged by the handle, or from the keyboard</h2>
+        <p class="note">
+          Dragging the handle and letting go snaps the panel to the nearest corner of the share. Pressing the handle (Enter or
+          Space) opens the four corners, shown open here.
+        </p>
+        <header>
+          <strong>Dana's screen</strong>
+          <button>Full screen</button>
+          <button class="primary">Back to the call</button>
+        </header>
+        <div class="share">
+          Dana's screen, as large as fits
+          <div class="faces bottom-start" role="group" aria-label="Faces">
+            <div class="faces-bar">
+              <button class="handle" aria-haspopup="menu">⠿ Faces</button>
+              <button>Hide faces</button>
+            </div>
+            <div class="menu" role="menu">
+              <button role="menuitem">Move to top left</button><button role="menuitem">Move to top right</button
+              ><button role="menuitem">Move to bottom left</button><button role="menuitem">Move to bottom right</button>
+            </div>
+            <div class="tiles">
+              <div class="tile">Avi (you)</div>
+              <div class="tile">Dana</div>
+              <div class="tile speaking">Ruth</div>
+            </div>
+          </div>
+        </div>
+        <div class="controls">
+          <button>Mic</button><button>Camera</button><button>Share screen</button><button>Leave call</button>
+        </div>
+      </section>
+      <section class="stage" dir="rtl" lang="he" aria-label="בעברית">
+        <h2>5. בעברית: החלונית בפינה העליונה השמאלית</h2>
+        <header>
+          <strong>המסך של דנה</strong>
+          <button>מסך מלא</button>
+          <button class="primary">חזרה לשיחה</button>
+        </header>
+        <div class="share">
+          המסך של דנה
+          <div class="faces top-end" role="group" aria-label="פנים">
+            <div class="faces-bar">
+              <button class="handle" aria-haspopup="menu">⠿ פנים</button>
+              <button>הסתרת הפנים</button>
+            </div>
+            <div class="tiles">
+              <div class="tile">אבי (את/ה)</div>
+              <div class="tile">דנה</div>
+              <div class="tile speaking">רות</div>
+            </div>
+          </div>
+        </div>
+        <div class="controls">
+          <button>מיקרופון</button><button>מצלמה</button><button>שיתוף מסך</button><button>יציאה מהשיחה</button>
+        </div>
+      </section>
+      <section class="stage" dir="rtl" lang="he" aria-label="בעברית, מוסתר">
+        <h2>6. בעברית: מוסתר</h2>
+        <header>
+          <strong>המסך של דנה</strong>
+          <button>מסך מלא</button>
+          <button class="primary">חזרה לשיחה</button>
+        </header>
+        <div class="share">
+          המסך של דנה
+          <div class="faces pill top-end" role="group" aria-label="פנים">
+            <div class="row">
+              <span class="avatar">א</span><span class="avatar">ד</span><span class="avatar speaking">ר</span><span>+2</span
+              ><button>הצגת הפנים</button>
+            </div>
+          </div>
+        </div>
+        <div class="controls">
+          <button>מיקרופון</button><button>מצלמה</button><button>שיתוף מסך</button><button>יציאה מהשיחה</button>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>
