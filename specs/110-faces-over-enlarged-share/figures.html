@@ -1,0 +1,46 @@
+<figure>
+  <svg
+    viewBox="0 0 720 330"
+    role="img"
+    aria-label="Three parts of the call each say whose video they show: the call window's tiles, the enlarged dialog's share, and the new faces panel. One module sends the media the union of the three lists, so hiding the faces withdraws only the panel's list."
+  >
+    <defs>
+      <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+        <path d="M0 0 L8 4 L0 8 z" fill="currentColor" />
+      </marker>
+    </defs>
+    <rect x="10" y="20" width="230" height="70" rx="6" fill="none" stroke="currentColor" />
+    <text x="125" y="48" text-anchor="middle" font-size="14" font-weight="600" fill="currentColor">Tiles in the call window</text>
+    <text x="125" y="70" text-anchor="middle" font-size="12" fill="currentColor" opacity="0.7">their ids; none when a pill</text>
+
+    <rect x="10" y="130" width="230" height="70" rx="6" fill="none" stroke="currentColor" />
+    <text x="125" y="158" text-anchor="middle" font-size="14" font-weight="600" fill="currentColor">Enlarged dialog</text>
+    <text x="125" y="180" text-anchor="middle" font-size="12" fill="currentColor" opacity="0.7">
+      the sharer's id; none when closed
+    </text>
+
+    <rect x="10" y="240" width="230" height="70" rx="6" fill="none" stroke="currentColor" stroke-width="2" />
+    <text x="125" y="268" text-anchor="middle" font-size="14" font-weight="600" fill="currentColor">Faces panel (new)</text>
+    <text x="125" y="290" text-anchor="middle" font-size="12" fill="currentColor" opacity="0.7">
+      up to four ids; none when hidden
+    </text>
+
+    <rect x="310" y="130" width="170" height="70" rx="6" fill="none" stroke="currentColor" />
+    <text x="395" y="158" text-anchor="middle" font-size="14" font-weight="600" fill="currentColor">video-visibility</text>
+    <text x="395" y="180" text-anchor="middle" font-size="12" fill="currentColor" opacity="0.7">union of the three lists</text>
+
+    <rect x="550" y="130" width="160" height="70" rx="6" fill="none" stroke="currentColor" />
+    <text x="630" y="158" text-anchor="middle" font-size="14" font-weight="600" fill="currentColor">media.setVisible</text>
+    <text x="630" y="180" text-anchor="middle" font-size="12" fill="currentColor" opacity="0.7">video for these only</text>
+
+    <line x1="240" y1="60" x2="312" y2="140" stroke="currentColor" marker-end="url(#arrow)" />
+    <line x1="240" y1="165" x2="308" y2="165" stroke="currentColor" marker-end="url(#arrow)" />
+    <line x1="240" y1="270" x2="312" y2="192" stroke="currentColor" marker-end="url(#arrow)" />
+    <line x1="480" y1="165" x2="548" y2="165" stroke="currentColor" marker-end="url(#arrow)" />
+  </svg>
+  <figcaption>
+    Who asks for video. Today the window's tiles and the enlarged dialog each report whose video they show, and one module sends
+    the media the union. The faces panel becomes a third asker: shown, it adds its faces; hidden to the pill or closed with the
+    dialog, it adds nothing, and the call receives only what the window and the share ask for.
+  </figcaption>
+</figure>

@@ -1,0 +1,51 @@
+- id: T-001
+  title: Tiles can draw as the faces panel, and the faces get their own say in what video the call receives
+  acs: [AC-003, AC-006]
+  files:
+    - "app/src/features/av/video-visibility.ts"
+    - "app/src/features/av/Tiles.tsx"
+    - "app/src/features/av/Pill.tsx"
+    - "app/src/features/av/Tiles.test.tsx"
+    - "docs/features/features.json"
+  depends_on: []
+  parallel: false
+  verify: ["npm run typecheck", "npm run lint", "npm run test:arch", "npm test -- Tiles screen-stage camera-mirror"]
+- id: T-002
+  title: The faces panel floats over the enlarged share, in fullscreen too, and can be hidden to a pill for the rest of the call
+  acs: [AC-001, AC-002, AC-003, AC-004, AC-006]
+  files:
+    - "app/src/features/av/FacesPanel.tsx"
+    - "app/src/features/av/faces-panel.ts"
+    - "app/src/features/av/faces.module.css"
+    - "app/src/features/av/screen-stage.tsx"
+    - "app/src/features/av/CallPanel.tsx"
+    - "app/src/features/av/Tiles.tsx"
+    - "app/src/features/av/Pill.tsx"
+    - "app/src/features/av/README.md"
+    - "app/src/features/shell/strings.ts"
+    - "app/src/surface/faces-panel.test.tsx"
+    - "docs/features/features.json"
+  depends_on: [T-001]
+  parallel: false
+  verify: ["npm run typecheck", "npm run lint", "npm run test:arch", "npm test -- faces-panel screen-stage Tiles call"]
+- id: T-003
+  title: The panel moves to any corner by drag or keyboard, leaves the call window as it was, and the journey runs in a real browser
+  acs: [AC-005, AC-007, AC-008]
+  files:
+    - "app/src/features/av/FacesPanel.tsx"
+    - "app/src/features/av/faces-panel.ts"
+    - "app/src/features/av/faces.module.css"
+    - "app/src/features/av/screen-stage.tsx"
+    - "app/src/features/shell/strings.ts"
+    - "app/src/surface/faces-panel.test.tsx"
+    - "e2e/screen-share.spec.ts"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-002]
+  parallel: false
+  verify:
+    - "npm run typecheck"
+    - "npm run lint"
+    - "npm test -- faces-panel screen-stage Tiles call recording"
+    - "npm run test:e2e -- screen-share call-window calls"
+  completes: [SESS-086]
