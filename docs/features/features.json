@@ -1271,6 +1271,24 @@
       "changed": []
     },
     {
+      "id": "HOST-013",
+      "area": "host",
+      "name": "In a room, the words one learner selects are highlighted for everyone, with that learner's circle beside the verse",
+      "description": "",
+      "status": "planned",
+      "spec": "112",
+      "acs": [],
+      "surfaces": [
+        "presence",
+        "host-integration",
+        "session"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "IDENT-006",
       "area": "ident",
       "name": "Sefaria identity token verified on every API call",
@@ -3850,6 +3868,24 @@
         "app/src/features/av/join-order.test.ts",
         "e2e/call-tile-order.spec.ts"
       ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-087",
+      "area": "sess",
+      "name": "In a room, the words one learner selects are highlighted for everyone, with that learner's circle beside the verse",
+      "description": "",
+      "status": "planned",
+      "spec": "112",
+      "acs": [],
+      "surfaces": [
+        "presence",
+        "host-integration",
+        "session"
+      ],
+      "depends_on": {},
+      "tests": [],
       "since": null,
       "changed": []
     },
