@@ -18,7 +18,8 @@ Two small, independent changes: one on the server, one in the two components tha
   `GET /api/v1/profiles/me`, and a second viewer then reads `picture: null` (AC-004); the existing test that calls
   `ensurePersonProfile` with a null photo and expects the photo kept is rewritten against `ensureProfileOfUser`. In
   `app/src/api.recording-shiur.int.test.ts`, a recording whose owner has a saved photo is finished by the stale path, with
-  no request from the owner, and the owner's `picture` is unchanged (AC-005).
+  no request from the owner, and the owner's display row is unchanged: the same `picture` and the same `updated_at`
+  (AC-005). That fails today, because the stand-in rewrites the row.
 
 ### T-002 Photos are requested without credentials (AC-001, AC-002, AC-003)
 
@@ -27,7 +28,8 @@ Two small, independent changes: one on the server, one in the two components tha
   stay. With that attribute the browser sends no cookies and shows the image only when the host answers with
   `Access-Control-Allow-Origin`; otherwise the `error` event fires and the existing handler leaves the initials (AC-002).
   The unit tests in `Avatar.test.tsx` and `Tiles.test.tsx` that assert the attribute is absent flip.
-- `e2e/profile-photo.spec.ts`: a learner whose token carries a photo on a test host. The browser is given a cookie for
+- `e2e/profile-photo.spec.ts`: a learner whose token carries a photo on a test host (`Persona` in `e2e/stack/tokens.ts`
+  gains an optional `picture`). The browser is given a cookie for
   that host. With the host answering with `Access-Control-Allow-Origin`, the photo shows on the profile, on a call tile
   and in the pill, and the request the page made carries no `Cookie`, no `Authorization` and no `Referer` (AC-001,
   AC-003). With the host answering without it, the initials show and there is no broken image (AC-002).
@@ -49,10 +51,10 @@ Two small, independent changes: one on the server, one in the two components tha
 
 ## Test strategy
 
-| Criterion | Test that proves it, and why it fails today                                                                                                                                                                                                                                                         |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AC-001    | `e2e/profile-photo.spec.ts`: the photo request has no `Cookie` header though the browser holds one for that host. Fails today: the cookie is sent. `Avatar.test.tsx`, `Tiles.test.tsx`: `crossorigin` is `anonymous`. Fail today: they assert it is absent                                          |
-| AC-002    | `e2e/profile-photo.spec.ts`: a host without the CORS header gives initials and no broken image. Fails today: the photo shows, because nothing asks for CORS                                                                                                                                         |
-| AC-003    | `e2e/profile-photo.spec.ts`: a host with the CORS header shows the photo on a profile, a tile and the pill. Passes only together with AC-001's assertion; the real bucket is the checklist step                                                                                                     |
-| AC-004    | `api.profiles.int.test.ts`: a token without a photo on `GET /api/v1/profiles/me` clears a saved photo. Fails today: the photo is kept                                                                                                                                                               |
-| AC-005    | `api.recording-shiur.int.test.ts`: a recording finished without its owner's request leaves the owner's photo. Fails only if T-001 is done wrongly; it guards the change. `api.profiles.int.test.ts`: `ensureProfileOfUser` does not write the display row. Fails today: the function does not exist |
+| Criterion | Test that proves it, and why it fails today                                                                                                                                                                                                                |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-001    | `e2e/profile-photo.spec.ts`: the photo request has no `Cookie` header though the browser holds one for that host. Fails today: the cookie is sent. `Avatar.test.tsx`, `Tiles.test.tsx`: `crossorigin` is `anonymous`. Fail today: they assert it is absent |
+| AC-002    | `e2e/profile-photo.spec.ts`: a host without the CORS header gives initials and no broken image. Fails today: the photo shows, because nothing asks for CORS                                                                                                |
+| AC-003    | `e2e/profile-photo.spec.ts`: a host with the CORS header shows the photo on a profile, a tile and the pill. Passes only together with AC-001's assertion; the real bucket is the checklist step                                                            |
+| AC-004    | `api.profiles.int.test.ts`: a token without a photo on `GET /api/v1/profiles/me` clears a saved photo. Fails today: the photo is kept                                                                                                                      |
+| AC-005    | `api.recording-shiur.int.test.ts`: a recording finished without its owner's request leaves the owner's display row exactly as it was, photo and `updated_at` both. Fails today: the stand-in rewrites the row's name and `updated_at`                      |

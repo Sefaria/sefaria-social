@@ -18,6 +18,7 @@
     - "app/src/features/av/Tiles.tsx"
     - "app/src/features/av/Tiles.test.tsx"
     - "e2e/profile-photo.spec.ts"
+    - "e2e/stack/tokens.ts"
     - "docs/features/features.json"
     - "docs/features/CHANGELOG.md"
   depends_on: []

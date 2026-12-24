@@ -5,7 +5,7 @@
   "approved": false,
   "spec_sha": "sha256:b7362d7ae2a27d048fccef3cc549f0595814f34ae68a028fbf0722dd4908f1c2",
   "feature_sha": "sha256:855466fb2d2bccaf874cd3fc664fdaef8c9e7a52482d2cfe7950263cba429944",
-  "tasks_sha": "sha256:7b17ecdf78178e9c5f98dd41331d086f4aca69a09a9d54c32f40f976c3a10dbe",
+  "tasks_sha": "sha256:d1d2cd3820726506503a5479a07a95040ff0ca4b95c0e0ed1035936b05bf973b",
   "risk": "normal",
   "features": [
     "IDENT-110"
@@ -47,6 +47,7 @@
         "app/src/features/av/Tiles.tsx",
         "app/src/features/av/Tiles.test.tsx",
         "e2e/profile-photo.spec.ts",
+        "e2e/stack/tokens.ts",
         "docs/features/features.json",
         "docs/features/CHANGELOG.md"
       ],
