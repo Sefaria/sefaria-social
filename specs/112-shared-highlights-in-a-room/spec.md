@@ -68,7 +68,7 @@ room's reader is shown to the other members as a highlight on the same words, wi
   number alone, and extend the architecture test that forbids querying the reader's markup. `docs/plans/segment-presence.md`
   is the plan that spec followed; this feature wants the same kind of page before the reader's pull request is written.
 - A shape to propose to the reader's owner, not a decision: `reader.selection: { get(): SegmentSelection | null;
-  subscribe(cb): Unsubscribe }` where a selection is a list of `{ ref, lang, versionKey, start, end }` in positions the
+subscribe(cb): Unsubscribe }` where a selection is a list of `{ ref, lang, versionKey, start, end }` in positions the
   reader defines over a segment's plain text; and on `reader.segments`, a range layer
   `ranges(id): { set(marks: { ref, lang, versionKey, start, end, tone }[]): void; dispose(): void }`. The reader decides
   how to draw (the CSS Custom Highlight API is only newly available across browsers, so it needs the fallback the browser
