@@ -89,9 +89,10 @@ describe("spec 079: finishing a recording makes its shiur", () => {
   it("makes the shiur when the stale finaliser ends an abandoned recording, owned by the recorder", async () => {
     const { h, rachel, room, start, mine } = await setup();
     const rec = await start();
-    await h.sql("update session_recordings set last_upload_at = now() - interval '13 minutes', state_messages = 1 where id = $1", [
-      rec.id,
-    ]);
+    await h.sql(
+      "update session_recordings set last_upload_at = now() - interval '13 minutes', state_messages = 1 where id = $1",
+      [rec.id],
+    );
     const read = await h.call("GET", `/api/v1/rooms/${room.id}/recordings`, { token: rachel });
     expect(read.status).toBe(200);
     const list = await mine();
@@ -122,9 +123,10 @@ describe("spec 079: finishing a recording makes its shiur", () => {
   it("makes exactly one shiur when the finish races the stale finaliser on a still-running recording", async () => {
     const { h, start, finish, mine } = await setup();
     const rec = await start();
-    await h.sql("update session_recordings set last_upload_at = now() - interval '13 minutes', state_messages = 1 where id = $1", [
-      rec.id,
-    ]);
+    await h.sql(
+      "update session_recordings set last_upload_at = now() - interval '13 minutes', state_messages = 1 where id = $1",
+      [rec.id],
+    );
     const { finaliseStale } = await import("~/server/services/recordings");
     const [done] = await Promise.all([
       finish(rec.id),
