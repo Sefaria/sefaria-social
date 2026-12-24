@@ -1,0 +1,35 @@
+- id: T-001
+  title: A learner's own request without a photo clears their saved photo, and a stand-in for someone else never touches it
+  acs: [AC-004, AC-005]
+  files:
+    - "app/src/server/services/person-profile.ts"
+    - "app/src/server/services/shiurim.ts"
+    - "app/src/api.profiles.int.test.ts"
+    - "app/src/api.recording-shiur.int.test.ts"
+  depends_on: []
+  parallel: true
+  verify: ["npm run test:integration", "npm run typecheck", "npm run lint"]
+- id: T-002
+  title: Avatar and call photos are requested without credentials and fall back to initials when the host refuses
+  acs: [AC-001, AC-002, AC-003]
+  files:
+    - "app/src/ui/Avatar.tsx"
+    - "app/src/ui/Avatar.test.tsx"
+    - "app/src/features/av/Tiles.tsx"
+    - "app/src/features/av/Tiles.test.tsx"
+    - "e2e/profile-photo.spec.ts"
+    - "e2e/stack/tokens.ts"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: []
+  parallel: true
+  verify:
+    [
+      "npm test -- Avatar",
+      "npm test -- Tiles",
+      "npm run test:e2e -- profile-photo",
+      "npm run typecheck",
+      "npm run lint",
+      "npm run factory -- atlas",
+    ]
+  completes: [IDENT-110]

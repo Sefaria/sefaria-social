@@ -1617,6 +1617,33 @@
       "changed": []
     },
     {
+      "id": "IDENT-110",
+      "area": "ident",
+      "name": "A profile photo is fetched without cookies, and a removed photo stops showing",
+      "description": "",
+      "status": "planned",
+      "spec": "111",
+      "acs": [
+        "111/AC-001",
+        "111/AC-002",
+        "111/AC-003",
+        "111/AC-004",
+        "111/AC-005"
+      ],
+      "surfaces": [
+        "profile",
+        "feed",
+        "post",
+        "notifications",
+        "call",
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "OPS-005",
       "area": "ops",
       "name": "Postgres schema, migrations and a public health check",
