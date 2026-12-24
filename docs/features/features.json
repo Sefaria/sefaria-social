@@ -2394,6 +2394,32 @@
       "changed": []
     },
     {
+      "id": "OPS-111",
+      "area": "ops",
+      "name": "The independent review before a pull request is done by a clean Claude session, with Codex still available by name",
+      "description": "",
+      "status": "planned",
+      "spec": "113",
+      "acs": [
+        "113/AC-001",
+        "113/AC-002",
+        "113/AC-003",
+        "113/AC-004",
+        "113/AC-005",
+        "113/AC-006",
+        "113/AC-007",
+        "113/AC-008",
+        "113/AC-009",
+        "113/AC-010",
+        "113/AC-011"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "ROOM-001",
       "area": "room",
       "name": "Room lobby page at /social/r/$roomId",
