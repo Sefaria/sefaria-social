@@ -21,15 +21,14 @@ import { membership } from "./rooms";
 import { upsertDisplay } from "./users";
 import { sweepOrphanAssets } from "./claude-assets";
 import { shiurForRecording } from "./shiurim";
+import { MAX_MEDIA_BYTES } from "../../lib/recording-limits";
 
 /** One media chunk (the recorder's 5-second timeslice) at most. */
 export const MAX_MEDIA_CHUNK_BYTES = 4 * 1024 * 1024;
-/** All media of one recording at most (about two hours at the recorder's bitrate). */
-export const MAX_MEDIA_BYTES = 700 * 1024 * 1024;
 /** One state batch's JSON body at most. */
 export const MAX_STATE_BATCH_BYTES = 256 * 1024;
 /** No upload for this long and a running recording is finalised on its next read. */
-export const RECORDING_STALE_MS = 2 * 60 * 1000;
+export const RECORDING_STALE_MS = 12 * 60 * 1000;
 /** The `client` the assembled state track names. */
 export const RECORDING_CLIENT = "sefaria-social";
 
@@ -219,8 +218,35 @@ export async function startRecording(
   return toDto(await visible(db, identity, id), identity);
 }
 
+/** One line for an upload that was refused or failed, so a recording that stopped can be traced (spec 108 AC-009). */
+async function logRefusal<T>(recordingId: string, seq: number, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (e) {
+    const refused = e instanceof ApiError;
+    log.warn("recording.upload_refused", {
+      recording_id: recordingId,
+      seq,
+      status: refused ? e.status : 500,
+      code: refused ? e.code : "internal",
+    });
+    throw e;
+  }
+}
+
 /** Keep media chunk `seq` (AC-002): the recorder, while running, the next seq, within the caps. */
-export async function putMedia(
+export function putMedia(
+  identity: Identity,
+  recordingId: string,
+  seq: number,
+  bytes: Uint8Array,
+  db: Db = getDb(),
+  store: (tx: Executor) => RecordingStore = postgresStore,
+): Promise<void> {
+  return logRefusal(recordingId, seq, () => keepMedia(identity, recordingId, seq, bytes, db, store));
+}
+
+async function keepMedia(
   identity: Identity,
   recordingId: string,
   seq: number,
@@ -258,14 +284,29 @@ export async function putMedia(
 
 /**
  * Keep a batch of state messages (AC-002): each must parse with the session's stream schema (400 otherwise), their seqs must
- * run on by one, and the first must continue the stored ones (409 otherwise). The whole batch is kept or none of it.
+ * run on by one, and the first must continue the stored ones (409 otherwise), except that a batch already stored whole
+ * (the same first and last seq) is answered as stored and written again nowhere: a retry whose first try landed (spec 108
+ * AC-004). The whole batch is kept or none of it.
  */
-export async function putState(
+export function putState(
   identity: Identity,
   recordingId: string,
   messages: readonly unknown[],
   db: Db = getDb(),
   store: (tx: Executor) => RecordingStore = postgresStore,
+): Promise<{ stored: number }> {
+  const first = (messages[0] as { seq?: unknown } | undefined)?.seq;
+  return logRefusal(recordingId, typeof first === "number" ? first : -1, () =>
+    keepState(identity, recordingId, messages, db, store),
+  );
+}
+
+async function keepState(
+  identity: Identity,
+  recordingId: string,
+  messages: readonly unknown[],
+  db: Db,
+  store: (tx: Executor) => RecordingStore,
 ): Promise<{ stored: number }> {
   const parsed = messages.map((m) => parseStreamMessage(m));
   const valid = parsed.filter((m): m is StreamMessage => m !== null);
@@ -278,8 +319,10 @@ export async function putState(
       .from(recordingStateChunks)
       .where(eq(recordingStateChunks.recordingId, recordingId));
     const first = valid[0]!.seq;
-    if (last?.seq !== null && last?.seq !== undefined && first !== Number(last.seq) + 1)
+    if (last?.seq !== null && last?.seq !== undefined && first !== Number(last.seq) + 1) {
+      if (await store(tx).hasStateBatch(recordingId, first, valid.at(-1)!.seq)) return;
       throw new ApiError(409, "recording.out_of_order");
+    }
     await store(tx).putState(recordingId, first, valid.at(-1)!.seq, valid);
     await tx
       .update(sessionRecordings)

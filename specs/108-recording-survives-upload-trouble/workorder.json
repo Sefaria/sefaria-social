@@ -5,7 +5,7 @@
   "approved": false,
   "spec_sha": "sha256:2a8c995d4ccd78bc694d22f039a5bb28f86fd087d201687054934eb679d6db9b",
   "feature_sha": "sha256:d339309501d4417c0d2426a53b62433ce9b1981e4e3ddd344864ee9f0ca837bd",
-  "tasks_sha": "sha256:4c7b1f7a31068c9536396ce304d7c44a8a3205e0a4d8570fe39f6ac1ec05a2f4",
+  "tasks_sha": "sha256:62f413bc4592bf65d8ec71fa2fe74164d3e1c5cc1605a9107a1be4dd0bfe0bfe",
   "risk": "normal",
   "features": [
     "SHIUR-015"
@@ -24,7 +24,9 @@
         "app/src/server/services/recording-store.ts",
         "app/src/server/api/contracts.ts",
         "app/src/server/log/logger.ts",
-        "app/src/api.recordings.int.test.ts"
+        "app/src/api.recordings.int.test.ts",
+        "app/src/api.recording-shiur.int.test.ts",
+        "app/src/routes/api/v1/recordings.$recordingId.media.$seq.ts"
       ],
       "depends_on": [],
       "parallel": false,

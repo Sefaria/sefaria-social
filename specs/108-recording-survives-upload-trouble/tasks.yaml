@@ -8,6 +8,8 @@
     - "app/src/server/api/contracts.ts"
     - "app/src/server/log/logger.ts"
     - "app/src/api.recordings.int.test.ts"
+    - "app/src/api.recording-shiur.int.test.ts"
+    - "app/src/routes/api/v1/recordings.$recordingId.media.$seq.ts"
   depends_on: []
   parallel: false
   verify: ["npm run test:integration", "npm run api:breaking", "npm run typecheck", "npm run lint"]

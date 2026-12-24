@@ -3,6 +3,7 @@
 // Adding an endpoint: declare it here, add it to ENDPOINTS, bind it in its route file, then `npm run api:generate`.
 import { z } from "zod";
 import { defineEndpoint } from "../http/endpoint";
+import { MAX_DURATION_MS } from "../../lib/recording-limits";
 
 export const Health = z.object({
   status: z.enum(["ok", "unavailable"]),
@@ -287,10 +288,7 @@ export const RecordingStateAck = z.object({ stored: z.int().positive() });
 
 /** At most two hours. */
 export const RecordingFinishInput = z.strictObject({
-  durationMs: z
-    .int()
-    .nonnegative()
-    .max(2 * 60 * 60 * 1000),
+  durationMs: z.int().nonnegative().max(MAX_DURATION_MS),
 });
 
 const RecordingParams = z.object({ recordingId: z.uuid() });
