@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Shared highlights in a room</title>
+    <style>
+      /* Mockup only. Stand-ins for the reader's tokens; the build uses the real --sefaria-* tokens from the host. The two
+         tones are two of the per-person colours the avatars already use (CURSOR_TONES in app/src/ui/Avatar.tsx). */
+      :root {
+        --sefaria-color-text: #000;
+        --sefaria-color-text-muted: #666;
+        --sefaria-color-border: #ddd;
+        --sefaria-color-surface: #fff;
+        --sefaria-space-1: 4px;
+        --sefaria-space-2: 8px;
+        --sefaria-space-4: 16px;
+        --sefaria-radius-round: 50%;
+        --tone-dana: #b8452f;
+        --tone-avi: #2c6cb0;
+        /* The wash is the reader's: the tone mixed into the page, so the text on it keeps its contrast. */
+        --wash-dana: color-mix(in srgb, var(--tone-dana) 24%, var(--sefaria-color-surface));
+        --wash-avi: color-mix(in srgb, var(--tone-avi) 24%, var(--sefaria-color-surface));
+        --wash-both: color-mix(in srgb, var(--tone-dana) 24%, var(--wash-avi));
+        --wash-light-dana: color-mix(in srgb, var(--tone-dana) 9%, var(--sefaria-color-surface));
+      }
+      body {
+        font-family: Georgia, serif;
+        color: var(--sefaria-color-text);
+        background: var(--sefaria-color-surface);
+        margin: var(--sefaria-space-4) 64px;
+        max-width: 560px;
+        line-height: 1.7;
+      }
+      h2 {
+        font:
+          600 13px system-ui,
+          sans-serif;
+        color: var(--sefaria-color-text-muted);
+        margin-block: 32px 12px;
+      }
+      .seg {
+        position: relative;
+        margin-block-end: 14px;
+      }
+      .seg[dir="rtl"] {
+        font-size: 20px;
+      }
+      .num {
+        position: absolute;
+        inset-inline-start: -48px;
+        width: 30px;
+        text-align: center;
+        font:
+          12px system-ui,
+          sans-serif;
+        color: var(--sefaria-color-text-muted);
+        top: 6px;
+      }
+      /* The reader's marks on words (contract: segments.ranges). Drawn by the reader, not by social. */
+      .mark-dana {
+        background: var(--wash-dana);
+      }
+      .mark-avi {
+        background: var(--wash-avi);
+      }
+      .mark-both {
+        background: var(--wash-both);
+      }
+      /* Unmatched: the whole segment, lightly, with a line at the inline start so it does not rely on the tint alone. */
+      .seg.whole-dana {
+        background: var(--wash-light-dana);
+        box-shadow: inset 2px 0 0 var(--tone-dana);
+      }
+      /* The reader's slot (contract 1.3): 16px, after the text. */
+      .slot {
+        position: absolute;
+        inset-inline-end: -20px;
+        top: 6px;
+        width: 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+      }
+      .circle {
+        position: relative;
+        width: 16px;
+        height: 16px;
+        border-radius: var(--sefaria-radius-round);
+        border: 1px solid var(--tone);
+        background: var(--sefaria-color-surface);
+        color: var(--sefaria-color-text);
+        font:
+          600 9px/14px system-ui,
+          sans-serif;
+        text-align: center;
+        padding: 0;
+        cursor: pointer;
+      }
+      .circle.dana {
+        --tone: var(--tone-dana);
+      }
+      .circle.avi {
+        --tone: var(--tone-avi);
+      }
+      /* The highlight mark: a bar under the circle. A shape, so it reads without colour. */
+      .circle.highlighting::after {
+        content: "";
+        position: absolute;
+        inset-inline: 1px;
+        bottom: -4px;
+        height: 2px;
+        background: var(--sefaria-color-text);
+      }
+      .note {
+        font:
+          13px system-ui,
+          sans-serif;
+        color: var(--sefaria-color-text-muted);
+        margin-top: 32px;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>1. Two members' highlights in one verse, with an overlap</h2>
+    <div class="seg">
+      <span class="num">12:3</span>
+      I will bless <span class="mark-dana">those who bless </span><span class="mark-both">you and curse</span
+      ><span class="mark-avi"> the one who curses you</span>; and all the families of the earth shall bless themselves by you.
+      <span class="slot">
+        <button class="circle dana highlighting" aria-label="Dana, highlighting in Genesis 12:3">D</button>
+        <button class="circle avi highlighting" aria-label="Avi, highlighting in Genesis 12:3">A</button>
+      </span>
+    </div>
+    <div class="seg">
+      <span class="num">12:4</span>
+      Abram went forth as the LORD had commanded him, and Lot went with him.
+      <span class="slot"></span>
+    </div>
+
+    <h2>2. Hebrew: the same marks, right to left</h2>
+    <div class="seg" dir="rtl" lang="he">
+      <span class="num">12:3</span>
+      וַאֲבָרְכָה מְבָרְכֶיךָ <span class="mark-dana">וּמְקַלֶּלְךָ אָאֹר וְנִבְרְכוּ</span> בְךָ כֹּל מִשְׁפְּחֹת הָאֲדָמָה׃
+      <span class="slot">
+        <button class="circle dana highlighting" aria-label="דנה, מסמנת בבראשית י״ב:ג׳">ד</button>
+      </span>
+    </div>
+
+    <h2>3. A different language or version: the whole verse, lightly</h2>
+    <div class="seg whole-dana">
+      <span class="num">12:3</span>
+      I will bless those who bless you and curse the one who curses you; and all the families of the earth shall bless themselves
+      by you.
+      <span class="slot">
+        <button class="circle dana highlighting" aria-label="Dana, highlighting in Genesis 12:3">D</button>
+      </span>
+    </div>
+
+    <h2>4. Reading there, not highlighting (spec 068, unchanged)</h2>
+    <div class="seg">
+      <span class="num">12:5</span>
+      Abram took his wife Sarai and his brother’s son Lot, and all the wealth that they had amassed.
+      <span class="slot">
+        <button class="circle avi" aria-label="Avi, reading Genesis 12:5">A</button>
+      </span>
+    </div>
+
+    <p class="note">
+      The washes on the words are drawn by the reader (the proposed <code>segments.ranges</code>); social only says which
+      positions and which tone. The circles are social's, in the 16px slot of contract 1.3. A highlighting circle carries a bar
+      under it and is named “…, highlighting in …”. Where the viewer's page shows another language or version, the reader marks
+      the whole verse lightly, with a line at its inline start, and never guesses at words. Nothing here is selectable text:
+      copying a verse gives the verse.
+    </p>
+  </body>
+</html>
