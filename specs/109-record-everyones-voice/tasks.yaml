@@ -1,0 +1,85 @@
+- id: T-001
+  title: The reversal of D1 for audio is a decision record, and the shiur plan points to it
+  acs: [AC-010]
+  files:
+    - "docs/decisions/0016-record-everyones-voice.md"
+    - "docs/decisions/0011-shiur-owner-decisions.md"
+    - "docs/plans/shiur.md"
+    - "docs/design/session-recording-and-broadcast.md"
+    - "app/src/features/recording/decision-record.test.ts"
+  depends_on: []
+  parallel: false
+  verify: ["npm test -- decision-record", "npm run factory -- doctor --skip-tests", "npm run format:check"]
+- id: T-002
+  title: The server tells the call when a recording is paused or running again, and the transcript request no longer says one speaker
+  acs: [AC-008, AC-009]
+  files:
+    - "app/src/server/api/contracts.ts"
+    - "app/src/server/services/recordings.ts"
+    - "app/src/routes/api/v1/recordings.$recordingId.paused.ts"
+    - "app/src/routeTree.gen.ts"
+    - "packages/api-client/openapi.json"
+    - "packages/api-client/src/schema.ts"
+    - "app/src/server/jobs/transcript.ts"
+    - "app/src/api.recordings.int.test.ts"
+    - "app/src/api.transcripts.int.test.ts"
+    - "app/src/api.routes.int.test.ts"
+    - "app/src/api.contract.test.ts"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: []
+  parallel: false
+  verify:
+    [
+      "npm run test:integration",
+      "npm run test:contract",
+      "npm run api:breaking",
+      "npm run typecheck",
+      "npm run lint",
+      "npm run factory -- atlas",
+    ]
+- id: T-003
+  title: The recorder mixes every unmuted microphone in the call, and a pause disconnects them and is told to the call
+  acs: [AC-001, AC-002, AC-003, AC-009]
+  files:
+    - "app/src/features/recording/recording-controller.ts"
+    - "app/src/features/recording/recording-api.ts"
+    - "app/src/features/recording/use-recording.ts"
+    - "app/src/features/recording/RecordButton.tsx"
+    - "app/src/features/recording/RecordButton.test.tsx"
+    - "app/src/features/recording/recorder.test.ts"
+    - "app/src/features/av/livekit-engine.ts"
+    - "app/src/features/av/media.ts"
+    - "app/src/features/av/test-media.ts"
+    - "app/src/features/shell/strings.ts"
+  depends_on: [T-002]
+  parallel: false
+  verify: ["npm test -- recorder", "npm test -- RecordButton", "npm run typecheck", "npm run lint", "npm run test:arch"]
+- id: T-004
+  title: Everyone in a recorded call reads that their voice is recorded, in the call, on the pre-join step and on the badge
+  acs: [AC-004, AC-005, AC-006, AC-009]
+  files:
+    - "app/src/features/recording/RecordingNotice.tsx"
+    - "app/src/features/recording/RecordingNotice.test.tsx"
+    - "app/src/features/recording/RecordingBadge.tsx"
+    - "app/src/features/recording/RecordingBadge.test.tsx"
+    - "app/src/features/recording/use-recording.ts"
+    - "app/src/features/recording/recording.module.css"
+    - "app/src/features/av/CallPanel.tsx"
+    - "app/src/features/av/PreJoin.tsx"
+    - "app/src/features/shell/strings.ts"
+  depends_on: [T-003]
+  parallel: false
+  verify: ["npm test -- RecordingNotice", "npm test -- RecordingBadge", "npm run typecheck", "npm run lint", "npm run test:arch"]
+- id: T-005
+  title: A browser journey with three voices proves who is in the recording and when, and the atlas says so
+  acs: [AC-001, AC-002, AC-004, AC-005, AC-007, AC-009]
+  files:
+    - "e2e/recording-voices.spec.ts"
+    - "e2e/stack/tones.ts"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-004]
+  parallel: false
+  verify: ["npm run test:e2e -- recording-voices", "npm run factory -- atlas"]
+  completes: [SHIUR-016]

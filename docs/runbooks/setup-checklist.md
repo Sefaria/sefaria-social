@@ -303,3 +303,10 @@ These are proposals by the F2 worker for a human to rewrite and own. Once real, 
 - [ ] **An identity for the agent** (spec 092): a machine account or a GitHub App for the orchestrating session that can
       push branches, open pull requests and merge into `dev` and `b/*` build branches, and cannot merge or push to `main`
       (not in `main`'s bypass list, no admin role). Sign the session's `gh` in as it, not as a person who may merge to `main`.
+- [ ] **Recorded voices and the privacy policy** (spec 109): do this before the build of spec 109 is promoted from `dev`
+      to `main`. From spec 109 a recording keeps the voice of everyone in the call whose microphone is on, not only the
+      leader's, and anyone with the recording's link can replay it (docs/plans/shiur.md D2). The product tells participants
+      in the call (a notice, the pre-join step, the Recording badge). Whether Sefaria's privacy policy or terms of use need
+      a line about recorded sessions (that a voice is kept, who can hear it, how long it is kept, how to ask for it to be
+      removed) is for the person who owns those documents to decide; no agent decides it. Write the answer, who gave it
+      and the date into `docs/decisions/0016-record-everyones-voice.md` under Consequences.
