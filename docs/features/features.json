@@ -4202,6 +4202,36 @@
       ],
       "since": null,
       "changed": []
+    },
+    {
+      "id": "SHIUR-016",
+      "area": "shiur",
+      "name": "A recorded session keeps everyone's voice, not only the leader's",
+      "description": "",
+      "status": "planned",
+      "spec": "109",
+      "acs": [
+        "109/AC-001",
+        "109/AC-002",
+        "109/AC-003",
+        "109/AC-004",
+        "109/AC-005",
+        "109/AC-006",
+        "109/AC-007",
+        "109/AC-008",
+        "109/AC-009",
+        "109/AC-010"
+      ],
+      "surfaces": [
+        "recording",
+        "call",
+        "room-lobby",
+        "shiur"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
     }
   ]
 }
