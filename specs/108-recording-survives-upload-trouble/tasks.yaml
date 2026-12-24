@@ -1,0 +1,49 @@
+- id: T-001
+  title: The server accepts a retried state batch, waits 12 minutes before finishing a silent recording, and logs each refused upload
+  acs: [AC-004, AC-009]
+  files:
+    - "app/src/lib/recording-limits.ts"
+    - "app/src/server/services/recordings.ts"
+    - "app/src/server/services/recording-store.ts"
+    - "app/src/server/api/contracts.ts"
+    - "app/src/server/log/logger.ts"
+    - "app/src/api.recordings.int.test.ts"
+  depends_on: []
+  parallel: false
+  verify: ["npm run test:integration", "npm run api:breaking", "npm run typecheck", "npm run lint"]
+- id: T-002
+  title: The recorder retries failed uploads for 10 minutes, holds at most 60 MB, and stops for a stated reason or cleanly at a limit
+  acs: [AC-001, AC-003, AC-005, AC-006, AC-007, AC-008, AC-010]
+  files:
+    - "app/src/features/recording/uploader.ts"
+    - "app/src/features/recording/uploader.test.ts"
+    - "app/src/features/recording/recording-api.ts"
+    - "app/src/features/recording/recorder.ts"
+    - "app/src/features/recording/recorder.test.ts"
+  depends_on: [T-001]
+  parallel: false
+  verify: ["npm test -- uploader", "npm test -- recorder", "npm run typecheck", "npm run lint"]
+- id: T-003
+  title: The leader sees reconnecting, the limit warning and the exact reason a recording stopped, in English and Hebrew
+  acs: [AC-002, AC-005, AC-006, AC-007, AC-008]
+  files:
+    - "app/src/features/recording/recording-controller.ts"
+    - "app/src/features/recording/RecordButton.tsx"
+    - "app/src/features/recording/RecordButton.test.tsx"
+    - "app/src/features/recording/recorder.test.ts"
+    - "app/src/features/recording/recording.module.css"
+    - "app/src/features/shell/strings.ts"
+  depends_on: [T-002]
+  parallel: false
+  verify: ["npm test -- RecordButton", "npm test -- recorder", "npm run typecheck", "npm run lint"]
+- id: T-004
+  title: A browser test records through a 25 second loss of the server and gets one asset that plays through it
+  acs: [AC-001, AC-002, AC-003]
+  files:
+    - "e2e/recording-outage.spec.ts"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-003]
+  parallel: false
+  verify: ["npm run test:e2e -- recording-outage", "npm run factory -- atlas"]
+  completes: [SHIUR-015]
