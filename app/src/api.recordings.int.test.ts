@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { getRouter } from "~/router";
+import { setLogSink } from "~/server/log/logger";
 
 const ROOM_RECORDINGS = "/api/v1/rooms/$roomId/recordings";
 const RECORDING = "/api/v1/recordings/$recordingId";
@@ -223,6 +224,60 @@ describe("spec 041: session recordings on the server", () => {
   });
 
   // @feature API-049 Recordings API: start, upload, list, read and delete a session recording
+  // @ac 108/AC-004
+  it("accepts a state batch it already holds, and still refuses any other batch out of order", async () => {
+    const { h, start, postState } = await setup();
+    const rec = (await start()).json as Recording;
+    expect((await postState(rec.id, [keyframe(0, 0), change(1, 1500, "/Genesis.1.2")])).status).toBe(200);
+    expect((await postState(rec.id, [change(2, 2000, "/Genesis.1.3")])).status).toBe(200);
+    const again = await postState(rec.id, [keyframe(0, 0), change(1, 1500, "/Genesis.1.2")]);
+    expect(code(again), "the batch in flight when the connection dropped, sent again").toBe("200");
+    expect(again.json).toEqual({ stored: 2 });
+    expect((await postState(rec.id, [change(2, 2000, "/Genesis.1.3")])).status, "the last batch sent again").toBe(200);
+    expect(code(await postState(rec.id, [change(1, 1500, "/Genesis.1.2")])), "part of a stored batch").toBe(
+      "409 recording.out_of_order",
+    );
+    expect(code(await postState(rec.id, [change(2, 2000, "/a"), change(3, 2100, "/b")])), "overlapping a stored batch").toBe(
+      "409 recording.out_of_order",
+    );
+    expect(code(await postState(rec.id, [change(5, 2000, "/Genesis.1.3")])), "a gap").toBe("409 recording.out_of_order");
+    expect(await h.sql("select count(*)::int as n from recording_state_chunks")).toEqual([{ n: 2 }]);
+    expect(await h.sql("select state_messages from session_recordings")).toEqual([{ state_messages: 3 }]);
+  });
+
+  // @feature API-049 Recordings API: start, upload, list, read and delete a session recording
+  // @ac 108/AC-009
+  it("logs each refused upload once, with the recording, the sequence number, the status and the code, and nothing else", async () => {
+    const { h, putChunk, postState, start } = await setup();
+    const rec = (await start()).json as Recording;
+    await putChunk(rec.id, 0, new Uint8Array([1, 2, 3]));
+    await postState(rec.id, [keyframe(0, 0)]);
+    await h.sql("update session_recordings set media_bytes = $1 where id = $2", [700 * 1024 * 1024 - 1, rec.id]);
+    const lines: Record<string, unknown>[] = [];
+    setLogSink((l) => lines.push(JSON.parse(l) as Record<string, unknown>));
+    try {
+      expect(code(await putChunk(rec.id, 1, new Uint8Array([1, 2])))).toBe("413 recording.too_large");
+      expect(code(await putChunk(rec.id, 5, new Uint8Array([9])))).toBe("409 recording.out_of_order");
+      expect(code(await postState(rec.id, [change(7, 1, "/Genesis.1.3")]))).toBe("409 recording.out_of_order");
+      await h.sql("update session_recordings set media_bytes = 3 where id = $1", [rec.id]);
+      expect((await putChunk(rec.id, 1, new Uint8Array([4]))).status, "an accepted upload logs nothing").toBe(204);
+    } finally {
+      setLogSink(null);
+    }
+    const refused = lines.filter((l) => l.msg === "recording.upload_refused");
+    expect(refused).toHaveLength(3);
+    const fields = (l: Record<string, unknown>) => {
+      const { time: _t, level: _l, msg: _m, ...rest } = l;
+      return rest;
+    };
+    expect(refused.map(fields)).toEqual([
+      { recording_id: rec.id, seq: 1, status: 413, code: "recording.too_large" },
+      { recording_id: rec.id, seq: 5, status: 409, code: "recording.out_of_order" },
+      { recording_id: rec.id, seq: 7, status: 409, code: "recording.out_of_order" },
+    ]);
+  });
+
+  // @feature API-049 Recordings API: start, upload, list, read and delete a session recording
   // @ac 041/AC-003
   it("finishes a recording with the recorder's duration, and finalises or drops one left without uploads", async () => {
     expect(served("POST", FINISH), `POST ${FINISH} is served`).toBeTypeOf("function");
@@ -240,14 +295,18 @@ describe("spec 041: session recordings on the server", () => {
     // Abandoned after some state: ready on the next read, its duration the last state message's t.
     const stale = (await start()).json as Recording;
     await postState(stale.id, [keyframe(0, 0), change(1, 4321, "/Genesis.2.1")]);
-    await h.sql("update session_recordings set last_upload_at = now() - interval '3 minutes' where id = $1", [stale.id]);
+    await h.sql("update session_recordings set last_upload_at = now() - interval '11 minutes' where id = $1", [stale.id]);
+    const waiting = await h.call("GET", `/api/v1/recordings/${stale.id}`, { token: dana });
+    expect(waiting.json, "silent for 11 minutes is still running (spec 108 AC-004)").toMatchObject({ status: "recording" });
+    expect((await putChunk(stale.id, 0, new Uint8Array([1]))).status, "and still takes the next chunk").toBe(204);
+    await h.sql("update session_recordings set last_upload_at = now() - interval '13 minutes' where id = $1", [stale.id]);
     const read = await h.call("GET", `/api/v1/recordings/${stale.id}`, { token: dana });
     expect(read.status).toBe(200);
     expect(read.json).toMatchObject({ id: stale.id, status: "ready", durationMs: 4321 });
 
     // Abandoned with nothing stored: deleted on the next read, and a new one may start.
     const empty = (await start()).json as Recording;
-    await h.sql("update session_recordings set last_upload_at = now() - interval '3 minutes' where id = $1", [empty.id]);
+    await h.sql("update session_recordings set last_upload_at = now() - interval '13 minutes' where id = $1", [empty.id]);
     expect(code(await h.call("GET", `/api/v1/recordings/${empty.id}`, { token: owner }))).toBe("404 recording.not_found");
     expect(await h.sql("select count(*)::int as n from session_recordings where id = $1", [empty.id])).toEqual([{ n: 0 }]);
     expect((await start()).status).toBe(201);

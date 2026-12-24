@@ -1,7 +1,7 @@
 // Where a session recording's parts live (spec 041; spec 051). Media chunks go to the object store under
 // `recordings/<id>/raw/<seq>` (services/object-store.ts); state batches stay in Postgres as jsonb (small, and read as one
 // document). The service checks who may write and in what order; the store only keeps and returns bytes and messages.
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { recordingStateChunks, sessionRecordings } from "../db/schema";
 import { objectStore, rawChunkKey, recordingPrefix, type ObjectStore } from "./object-store";
@@ -16,6 +16,8 @@ export interface RecordingStore {
   mediaChunks(recordingId: string): Promise<Uint8Array[]>;
   /** Keep a batch of state messages whose seqs run from `firstSeq` to `lastSeq`. */
   putState(recordingId: string, firstSeq: number, lastSeq: number, messages: readonly unknown[]): Promise<void>;
+  /** Whether a state batch with exactly these first and last seqs is already kept. */
+  hasStateBatch(recordingId: string, firstSeq: number, lastSeq: number): Promise<boolean>;
   /** Every state message, in seq order. */
   stateMessages(recordingId: string): Promise<unknown[]>;
   /** Remove the recording's row (its state chunks cascade). Its objects go with removeObjects, after the transaction. */
@@ -35,6 +37,20 @@ export function postgresStore(db: Executor, objects: ObjectStore = objectStore()
     },
     async putState(recordingId, firstSeq, lastSeq, messages) {
       await db.insert(recordingStateChunks).values({ recordingId, firstSeq, lastSeq, messages: [...messages] });
+    },
+    async hasStateBatch(recordingId, firstSeq, lastSeq) {
+      const rows = await db
+        .select({ id: recordingStateChunks.firstSeq })
+        .from(recordingStateChunks)
+        .where(
+          and(
+            eq(recordingStateChunks.recordingId, recordingId),
+            eq(recordingStateChunks.firstSeq, firstSeq),
+            eq(recordingStateChunks.lastSeq, lastSeq),
+          ),
+        )
+        .limit(1);
+      return rows.length > 0;
     },
     async stateMessages(recordingId) {
       const rows = await db
