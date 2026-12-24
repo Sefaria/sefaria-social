@@ -20,7 +20,13 @@ export function QuotedPost({ quoted }: { quoted: NonNullable<Post["quoted"]> }) 
   return (
     <Link to="/social/p/$postId" params={{ postId: quoted.id }} className={styles.quoted} data-quoted={quoted.id}>
       <span className={styles.quotedHeader}>
-        <Avatar id={quoted.author.id} name={quoted.author.name} kind={quoted.author.kind} size={20} />
+        <Avatar
+          id={quoted.author.id}
+          name={quoted.author.name}
+          kind={quoted.author.kind}
+          picture={quoted.author.picture}
+          size={20}
+        />
         <span className={styles.quotedAuthor}>{quoted.author.name}</span>
         <span className={styles.dot} aria-hidden="true">
           ·

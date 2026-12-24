@@ -43,6 +43,7 @@ describe("build: rules and names", () => {
     expect(RULES).toEqual([
       "plan-covered",
       "stop-blocks",
+      "aside-is-told",
       "main-is-human",
       "landable",
       "lands-when-finished",
@@ -453,6 +454,8 @@ function fakeGh(routes) {
     calls.push(args);
     if (args[0] === "repo") return "fixture/repo\n";
     const p = args[args.length - 1].replace(/^repos\/\{owner\}\/\{repo\}/, "");
+    // No pull request comes from a spec's own branch unless a route says so.
+    if (!(p in routes) && p.startsWith("/pulls?state=all")) return "[]";
     if (!(p in routes)) throw Object.assign(new Error("gh failed"), { status: 1, stderr: "HTTP 404: Not Found" });
     return JSON.stringify(routes[p]);
   };
@@ -548,7 +551,7 @@ describe("lib/gh: the one place that runs gh", () => {
     expect(await specPulls(ghClient({ run: f.run }), root, "900", "HEAD")).toEqual([5, 9, 7]);
   });
 
-  it("keeps the newest plan pull request when the spec's history alone would fill the list", async () => {
+  it("keeps the first pull request of the spec and the newest plan pull request when the spec's history alone would fill the list", async () => {
     const root = makeRepo();
     const first = commit(root, specFiles("900", { slug: "fixture" }), "spec 900");
     const later = Array.from({ length: 10 }, (_, k) => commit(root, { [`${DIR}/spec.md`]: `# Spec ${k}\n` }, `spec ${k}`));
@@ -558,17 +561,17 @@ describe("lib/gh: the one place that runs gh", () => {
       [`/commits/${planSha}/pulls`]: [{ number: 7 }],
     });
     const pulls = await specPulls(ghClient({ run: f.run }), root, "900", "HEAD");
-    expect([pulls.length, pulls.slice(0, 2)]).toEqual([10, [110, 7]]);
+    expect([pulls.length, pulls.slice(0, 4)]).toEqual([10, [100, 110, 7, 109]]);
   });
 
-  it("reads at most the latest 20 commits that changed the plan", async () => {
+  it("reads at most the first and the latest 20 commits that changed the plan", async () => {
     const root = makeRepo();
     const specSha = commit(root, specFiles("900", { slug: "fixture" }), "spec 900");
-    const shas = Array.from({ length: 21 }, (_, k) => commit(root, { [`${DIR}/plan.md`]: `# Plan ${k}\n` }, `plan ${k}`));
+    const shas = Array.from({ length: 22 }, (_, k) => commit(root, { [`${DIR}/plan.md`]: `# Plan ${k}\n` }, `plan ${k}`));
     const f = fakeGh(Object.fromEntries([specSha, ...shas].map((s) => [`/commits/${s}/pulls`, [{ number: 3 }]])));
     const pulls = await specPulls(ghClient({ run: f.run }), root, "900", "HEAD");
     const asked = f.calls.map((c) => c.at(-1)).filter((p) => p.endsWith("/pulls"));
-    expect([pulls, asked.length, asked.some((p) => p.includes(shas[0]))]).toEqual([[3], 21, false]);
+    expect([pulls, asked.length, asked.some((p) => p.includes(shas[0]))]).toEqual([[3], 22, false]);
   });
 
   it.each([
@@ -582,7 +585,7 @@ describe("lib/gh: the one place that runs gh", () => {
     const caught = await specPulls(ghClient({ run: f.run }), root, "900", "HEAD").catch((e) => e);
     expect([caught instanceof FactoryError, caught.message]).toEqual([
       true,
-      `gh api /commits/${sha}/pulls did not answer a list of pull requests with positive integer numbers`,
+      `GitHub's answer to GET /commits/${sha}/pulls is not a list of pull requests with positive integer numbers`,
     ]);
   });
 });

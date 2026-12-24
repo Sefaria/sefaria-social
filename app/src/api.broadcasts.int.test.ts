@@ -168,7 +168,7 @@ describe("spec 043: broadcasts on the server", () => {
     expect((hostRes.json as CallToken).url).toBe(livekit.url);
     const hostClaims = await decode((hostRes.json as CallToken).token);
     expect(hostClaims.sub).toBe(`u:${HOST}`);
-    expect(JSON.parse(hostClaims.metadata ?? "null")).toEqual({ v: 1, role: "host" });
+    expect(JSON.parse(hostClaims.metadata ?? "null")).toEqual({ v: 1, role: "host", picture: null });
     expect(hostClaims.video).toEqual({
       roomJoin: true,
       room: `bcast_${b.id}`,
@@ -182,7 +182,7 @@ describe("spec 043: broadcasts on the server", () => {
     expect(viewerRes.status).toBe(200);
     const viewerClaims = await decode((viewerRes.json as CallToken).token);
     expect(viewerClaims.sub).toBe(`u:${VIEWER}`);
-    expect(JSON.parse(viewerClaims.metadata ?? "null")).toEqual({ v: 1, role: "viewer" });
+    expect(JSON.parse(viewerClaims.metadata ?? "null")).toEqual({ v: 1, role: "viewer", picture: null });
     expect(viewerClaims.video).toEqual({
       roomJoin: true,
       room: `bcast_${b.id}`,

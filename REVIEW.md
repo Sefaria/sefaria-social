@@ -19,6 +19,8 @@ PR cannot weaken its own review. Agent review is advisory; a human approves ever
 - A secret in the diff.
 - An empty `catch`.
 - A test with no assertion.
+- A test deleted, skipped or loosened so that a failing check passes. Only a change to the spec (a commit with a `Spec-Change:`
+  trailer) explains a test that asserts less than before.
 - A boundary input (request body, snapshot, `ctx` value, location state, host data) used without schema validation.
 - A write to `window.history` or `location` outside `app/src/surface/host-history.ts` (routing rule R1).
 

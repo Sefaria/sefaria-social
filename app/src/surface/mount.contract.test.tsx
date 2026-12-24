@@ -77,7 +77,7 @@ describe("surface mount on the fake host", () => {
   it("never touches window.history or window.location while navigating (R1)", async () => {
     const before = { href: window.location.href, length: window.history.length };
     const { fake, el } = await mountPage("/social");
-    await waitForHeading(el, "Sefaria Social");
+    await waitForHeading(el, "Sefaria Rooms");
     await click(link(el, "Settings"));
     await waitForHeading(el, "Settings");
     await click(link(el, "Notifications"));
@@ -109,7 +109,7 @@ describe("R6 path grammar, deep links and social's not-found page", () => {
   // @ac 002/AC-003
   it("every page of R6 loads on a cold load (a deep link) and anything else under /social is social's not-found", async () => {
     const cases: [string, string][] = [
-      ["/social", "Sefaria Social"],
+      ["/social", "Sefaria Rooms"],
       ["/social/r/room-00001", "Room"],
       ["/social/s/Shiur_Abc-123", "Shiur"],
       ["/social/settings", "Settings"],

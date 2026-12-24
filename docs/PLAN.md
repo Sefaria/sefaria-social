@@ -429,8 +429,9 @@ contract_impact: none    # none | host-minor | host-major | api-minor | api-majo
   Agreement is human: `specs/**` is in CODEOWNERS, so every change to a spec or feature file needs a human owner's approving
   review, whoever wrote it. `npm run factory -- approve NNN` (run after that review) records `approved_by` and the content hash
   of the spec and feature file in the frontmatter.
-- **Changing an agreed spec** is allowed and goes the same way: edit, human review, re-approve. Because the hash changes, the
-  work order stops matching and must be recompiled (section 5.3), so code can never be built against a spec nobody agreed to.
+- **Changing an agreed spec** during its build needs no second approval (spec 094): the change is a commit of its own that says
+  why, no approved criterion is dropped, and the owner reads every change in the one review before `dev` goes to main. Because
+  the hash changes, the work order stops matching and must be recompiled (section 5.3). A finished spec is approved again.
 - The spec lists the features it adds or changes (`features: [ROOM-012, …]`), which become atlas entries (section 5.10).
 - UI specs include `mockup.html` (static HTML using the tokens) or a link to the design.
 - Size rule: a spec that needs more than about eight tasks is split.
@@ -484,7 +485,7 @@ Hook rules: fast (seconds), no network, no nested agent runs, no git writes. One
    Pass with a notice. Anything larger needs a spec.
 4. Otherwise require: the spec exists and is `approved` or `building`; `workorder.json` exists and its `spec_sha` matches the
    spec on the PR's base; every changed product file matches a glob of a named task; a PR that changes a spec or feature file
-   does not also change product code (spec changes are agreed first, in their own PR); the atlas entries for the spec's features
+   changes an agreed one only in commits of its own, each with its reason (spec 094); the atlas entries for the spec's features
    are updated in this PR when the task completes a feature (section 5.10).
 5. Fail with a message that names the missing piece and the command that creates it.
 
@@ -579,7 +580,7 @@ retro.
 3. How work flows: spec → work order → one task per session → verify → PR. The four commands.
 4. **Non-negotiables** (each is also enforced by code; the file says which check):
    - No product code without an active work order.
-   - A spec change is its own PR and needs a human owner's review; never change a spec and product code together.
+   - An agreed spec changes only in a commit of its own that says why; no criterion is dropped, no test weakened to pass.
    - A feature is not done until its atlas entry is updated and has a tagged test.
    - The surface never imports server code or the Start runtime.
    - Never touch `window.history` or `location`; navigate through the host.
