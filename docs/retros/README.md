@@ -1,8 +1,8 @@
 # Retros
 
-The weekly factory retro (plan 5.9). Real retros are written by `.github/workflows/retro.yml` to the **`factory-data`** branch
-(`retros/YYYY-Www.md`), because workflow commits go to the data branch, which needs no CI (plan 5.8;
-[decision 0080](../decisions/0080-agent-actions.md)). Read them with `git show origin/factory-data:retros/<week>.md`.
+The weekly retro. A scheduled task of the Claude app on the owner's computer runs
+[docs/automations/retro.md](../automations/retro.md) each week, reads the week's merged pull requests and their bodies from
+GitHub, and opens one pull request into `dev` that adds `docs/retros/YYYY-Www.md`. How it is set up:
+[docs/runbooks/automations.md](../runbooks/automations.md).
 
-This folder holds the format: [2026-W48.md](2026-W48.md) is a **fixture run** of `npm run factory -- retro --fixture` on the
-sample metrics in `factory/test/fixtures/metrics/`, not real data. A test keeps it identical to the script's output.
+[2026-W48.md](2026-W48.md) is history: a fixture run of the metrics script, not real data, kept as it was written.

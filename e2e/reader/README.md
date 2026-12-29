@@ -1,8 +1,8 @@
 # L4b: the rooms journeys against the real reader (disabled)
 
 The same journey as `e2e/rooms.spec.ts`, against the reader (`reader-next`) with the social lab on, instead of the harness.
-Plan 5.5 runs it in the merge queue and nightly. It is **not** run by `npm run test:e2e` (the root Playwright config ignores
-`e2e/reader/**`) and has no CI job here, because it needs the reader seam (Sefaria-Project PR 4122, milestone A1) merged and
+It is **not** run by `npm run test:e2e` (the root Playwright config ignores
+`e2e/reader/**`) and its job in `.github/workflows/e2e-reader.yml` is disabled, because it needs the reader seam (Sefaria-Project PR 4122, milestone A1) merged and
 a reader image to run.
 
 To run it by hand once A1 is merged:

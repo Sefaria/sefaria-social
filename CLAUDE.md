@@ -18,60 +18,47 @@ The full design is `docs/PLAN.md`; when this file and the plan disagree, the pla
 
 ## Map: read when
 
-| File                                      | Read it when                                                                                            |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `docs/PLAN.md`                            | Before any milestone; it is the source of truth (sections 0–3 first)                                    |
-| `docs/ARCHITECTURE.md`                    | Adding a file under `app/src` or a package; deciding which layer owns code                              |
-| `docs/ROUTING.md`                         | Anything that reads or changes the URL, links, enlarge/minimise (R1–R18)                                |
-| `docs/CONTRACT.md`                        | Anything that touches the host object, the surface entry, or the pinned contract                        |
-| `docs/decisions/`                         | Before re-deciding something; record a new decision as `NNNN-slug.md` (format: `0000-record-format.md`) |
-| `docs/runbooks/setup-checklist.md`        | A step needs a human (settings, secrets, owners); append it there                                       |
-| `docs/runbooks/working-in-the-factory.md` | Before any spec, task or PR: the pipeline, spec numbers, trailers, what the gate says                   |
-| `docs/runbooks/agent-lanes.md`            | Agent review/QA/security, nightly, metrics, retro, quarantine: what runs, what skips, how to operate it |
-| `REVIEW.md`                               | Reviewing a PR, or wondering what reviewers block on                                                    |
-| `.claude/rules/routing.md`                | Loaded for `app/src/**` and `packages/session/**`: R1–R18 verbatim                                      |
-| `.claude/rules/surface-contract.md`       | Loaded for `app/src/surface/**`, `packages/host-contract/**`, `harness/**`                              |
-| `.claude/rules/server-api.md`             | Loaded for `app/src/server/**`, `app/src/routes/api/**`, `packages/api-client/**`                       |
-| `.claude/rules/db.md`                     | Loaded for `app/src/server/db/**`                                                                       |
-| `.claude/rules/relay.md`                  | Loaded for `packages/relay/**`, `packages/session/**`                                                   |
-| `.claude/rules/tests.md`                  | Loaded for test files and `e2e/**`                                                                      |
-| `.claude/rules/security.md`               | Loaded for server, auth, webhooks, workflows                                                            |
-| `.claude/rules/specs.md`                  | Loaded for `specs/**` and the atlas                                                                     |
-| `.claude/rules/styling-i18n.md`           | Loaded for `*.tsx`, `*.css`                                                                             |
+| File                                      | Read it when                                                                                |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `docs/PLAN.md`                            | Before any milestone; the source of truth, but for section 5 (0–3 first)                    |
+| `docs/ARCHITECTURE.md`                    | Adding a file under `app/src` or a package; deciding which layer owns code                  |
+| `docs/ROUTING.md`                         | Anything that reads or changes the URL, links, enlarge/minimise (R1–R18)                    |
+| `docs/CONTRACT.md`                        | Anything that touches the host object, the surface entry, or the pinned contract            |
+| `docs/decisions/`                         | Before re-deciding something; record a new one as `NNNN-slug.md` (`0000-record-format.md`)  |
+| `docs/runbooks/working-in-the-factory.md` | Before any spec, task or PR: the pipeline, spec numbers, trailers, when a build stops       |
+| `docs/runbooks/setup-checklist.md`        | A step needs a human (settings, secrets, owners); append it there                           |
+| `docs/runbooks/automations.md`            | The nightly and the weekly retro, scheduled on the owner's computer                         |
+| `docs/factory-design.md`                  | Why the factory is as it is; "plan 5.x" in the factory's code means its section 5           |
+| `REVIEW.md`                               | Reviewing a PR, or wondering what reviewers block on                                        |
+| `.claude/rules/`                          | Loaded by path: routing (R1–R18), contract, API, db, relay, tests, security, specs, styling |
 
 ## How work flows
 
-document → questions → specs and plan pages → one approval → one build → lands on `dev` → one review → a person promotes `dev`
-to main. A human agrees to every spec and approves every merge to main. Branch names: `factory/branches.json`.
+story in Planning → questions → the owner moves it to Ready → spec, plan and build → lands on `dev` → a person promotes `dev` to main.
+Branch names: `factory/branches.json`.
 
-1. `/grill-architecture` questions the owner on their document, then writes the specs with `/shape-spec`
-   (`specs/NNN-slug/spec.md` + `acceptance.feature`; use it alone for a small change). A human code owner approves with the
-   comment `approve spec NNN` on the pull request, never an agent.
-2. `/plan-spec NNN` writes `plan.md` + `tasks.yaml`; `npm run factory -- compile NNN` writes `workorder.json`
-   (`--draft` before approval: buildable locally, refused by CI's `spec-gate`); it ends by publishing the plan page the
-   owner approves from (`factory present`, address in `page.json`).
-3. `/build-spec NNN`: after approval one session builds every task, merges each task's PR into the build branch
-   `b/NNN-slug` only on `factory landable` (pinned to the head it checked), then the build's one PR into `dev` the same
-   way, and tells the owner (`factory report NNN --notify`). Spec PRs target `dev` too. It does not wait for the owner: it
-   fixes failures, records a spec change (`Spec-Change: NNN <why>`) and sets aside a task it cannot finish.
-4. A person promotes `dev` to main: `npm run factory -- promotion` is the report, with
-   everything that differs from what was approved; the person opens and merges the PR.
-5. `/build-task NNN/T-xxx` builds one task test-first, in one session, as one PR; commits carry `Spec: NNN` /
-   `Task: NNN/T-xxx`.
-6. `/verify` records each check's command and real output, ending with a VERDICT line.
+The stories are on the Labs board in Shortcut. **A story in Ready is an approved spec**: the owner's move is the approval, nobody
+asks for another, and an agent never moves a story to Ready.
+
+1. `/grill-architecture` questions the owner on the stories in Planning (or on a document) and writes the answers into them.
+2. `/build-spec` moves a Ready story of this repository to Building, writes its spec and plan, builds every task, merges each into the build branch on a passed `result` and review, and lands the
+   finished build on `dev`. It stops for the owner only on a change of architecture or of how the app behaves.
+3. `/build-task NNN/T-xxx` builds one task test-first, as one PR; commits carry `Spec: NNN`.
+4. `/verify` records each check's command and real output, ending with a VERDICT line; `/review` has a fresh session review it.
+5. A person promotes `dev` to main; `npm run factory -- promotion` is the report.
 
 ## Non-negotiables (each is enforced by the named check)
 
-- No product code without an active work order. [`guard-paths` hook and CI `spec-gate`]
-- An agreed spec changes only in a commit of its own that says why (`Spec-Change:`); no criterion is dropped, and no test is
-  weakened to pass. [`spec-gate`; `factory report`; review: CRITICAL]
-- A feature is not done until its atlas entry (`docs/features/features.json`) is updated and has a tagged test. [`factory atlas` in CI `static`]
+- A spec, once written, changes only in a commit of its own that says why; no criterion is dropped, no test is weakened
+  to pass. [review: CRITICAL; `risk-files` lists tests that lost lines]
+- A feature is not done until its atlas entry (`docs/features/features.json`) is updated and has a tagged test.
+  [`factory atlas`: a built feature has a tagged test; review]
 - The surface never imports server code or the Start runtime; server never imports React; layers import only to their left.
   [`test/architecture/` in CI `static`]
 - Never touch `window.history` or `location`; navigate through the host (R1). Only `app/src/surface/host-history.ts` may.
   [ESLint `no-restricted-syntax` + `test/architecture/history.test.ts`]
 - Validate everything that crosses a boundary with a zod schema; a TypeScript cast is not validation. [review: CRITICAL]
-- Tokens stay in memory. Never log a token, a request body or a header. [review: CRITICAL; secret scan from F2]
+- Tokens stay in memory. Never log a token, a request body or a header. [review: CRITICAL]
 - Real Postgres in tests. No mocks of our own database. [`.claude/rules/tests.md`; review]
 - A claim of done is a command and its output. [`/verify`; review]
 - No ticket ids in source, no personal data in fixtures, no secrets in the repo.
@@ -88,8 +75,8 @@ npm run test:arch         # L0 architecture tests (CI static job)
 npm test                  # L1 unit tests (CI unit job)
 npm run test:e2e          # Playwright (empty until P1; passes with no tests)
 npm run build             # Start build (the surface build arrives with spike S1)
-npm run test:factory      # the factory's own negative tests (CI static job)
-npm run factory -- help   # compile, approve (humans only), gate, doctor, prove-red, atlas, next, aside, stop, landable, report, present, promotion
+npm run test:factory      # the factory's own tests (CI static job)
+npm run factory -- help   # check, risk-files, prove-red, atlas, atlas:build, promotion, doctor
 ```
 
 CI: `.github/workflows/ci.yml`; the only required check is `result`.
@@ -110,5 +97,5 @@ Baseline widely available without a decision record.
 - Architecture tests scan with the TypeScript parser; the `~/` alias means `app/src`. A new top-level folder under `app/src` is a
   violation until it is added as a layer in `test/architecture/rules.ts` and `docs/ARCHITECTURE.md`.
 - `docs/PLAN.md` is excluded from Prettier on purpose; do not reformat the owner's plan.
-- The guard hook blocks Edit/Write on `app/`, `packages/`, `harness/`, `e2e/` without `.factory/active.json` (set by
-  `/build-task`) and on protected paths always (`factory/lib/paths.mjs`). Specs are open; `specs/approvals.json` never is.
+- Two hooks inform and neither blocks: `post-edit-check` lints the file you edited; `stop-verify` sends you back when
+  typecheck, lint or the related tests that need no database fail. The integration and end-to-end tests run in CI.

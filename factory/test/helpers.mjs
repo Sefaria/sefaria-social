@@ -1,7 +1,7 @@
 // Fixture git repositories for the factory's negative tests. Each test builds the repo it needs under a fresh temp directory,
 // so no violating fixture ever sits inside the real tree.
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, symlinkSync, readFileSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, symlinkSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,7 +15,7 @@ afterEach(() => {
   while (made.length) rmSync(made.pop(), { recursive: true, force: true });
 });
 
-/** Environment of a person at a terminal: no agent or CI markers (approve refuses those). */
+/** Environment of a person at a terminal: no agent or CI markers. */
 export function humanEnv(extra = {}) {
   const env = { ...process.env };
   for (const k of ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_REMOTE", "GITHUB_ACTIONS", "CI", "FACTORY_BASE"])
@@ -47,10 +47,6 @@ export function read(root, rel) {
   return readFileSync(path.join(root, rel), "utf8");
 }
 
-export function exists(root, rel) {
-  return existsSync(path.join(root, rel));
-}
-
 export function commit(root, files, message = "change") {
   write(root, files);
   git(root, "add", "-A");
@@ -65,8 +61,8 @@ export const PACKAGE_JSON = {
   scripts: { test: "vitest run", typecheck: "tsc --noEmit", lint: "eslint ." },
 };
 
-/** A fixture repo on `main` with one base commit. `withFactory` puts a factory/gate.mjs on the base (not a bootstrap PR). */
-export function makeRepo(files = {}, { withFactory = true } = {}) {
+/** A fixture repo on `main` with one base commit, checked out on branch `pr`. */
+export function makeRepo(files = {}) {
   const root = mkdtempSync(path.join(tmpdir(), "factory-fixture-"));
   made.push(root);
   git(root, "init", "-q", "-b", "main");
@@ -81,7 +77,6 @@ export function makeRepo(files = {}, { withFactory = true } = {}) {
       "docs/features/features.json": { $comment: "atlas", features: [] },
       "docs/features/CHANGELOG.md": "# Feature changelog\n",
       "app/src/existing.ts": Array.from({ length: 40 }, (_, i) => `export const v${i} = ${i};`).join("\n") + "\n",
-      ...(withFactory ? { "factory/gate.mjs": "// present on the base\n" } : {}),
       ...files,
     },
     "base",
@@ -99,7 +94,7 @@ export function cli(root, args, env = humanEnv()) {
   return { code: r.status, stdout: r.stdout, stderr: r.stderr, out: `${r.stdout}${r.stderr}` };
 }
 
-/** Files for a valid spec NNN with one AC, one scenario and one task. Override any part. */
+/** Files for a valid spec NNN with one AC and one scenario. Override any part. */
 export function specFiles(id = "001", o = {}) {
   const slug = o.slug ?? "hello";
   const dir = `specs/${id}-${slug}`;
@@ -125,10 +120,7 @@ export function specFiles(id = "001", o = {}) {
   const feature =
     o.feature ??
     `Feature: Hello\n${acs.map((a) => `\n  @${a}\n  Scenario: ${a} says hello\n    Given a page\n    Then it says hello\n`).join("")}`;
-  const tasks =
-    o.tasks ??
-    `- id: T-001\n  title: Say hello\n  acs: [${acs.join(", ")}]\n  files: ["app/src/hello.ts", "app/src/hello.test.ts"]\n  depends_on: []\n  verify: ["npm test", "npm run typecheck"]\n${o.completes ? `  completes: [${o.completes.join(", ")}]\n` : ""}`;
-  return { [`${dir}/spec.md`]: spec, [`${dir}/acceptance.feature`]: feature, [`${dir}/tasks.yaml`]: tasks };
+  return { [`${dir}/spec.md`]: spec, [`${dir}/acceptance.feature`]: feature };
 }
 
 export const BUILT_FEATURE = (id = "HOST-001", tests = ["app/src/hello.test.ts"], spec = "001") => ({

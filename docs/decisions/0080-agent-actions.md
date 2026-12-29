@@ -1,6 +1,6 @@
 # 0080. Agent actions: confirmed inputs, and where they differ from the plan
 
-- Status: proposed
+- Status: proposed; superseded in part by 0095: the agent jobs in CI that use these actions are removed
 - Date: 2026-11-23
 - Deciders: milestone F2 worker; a human owner confirms by approving the PR
 
