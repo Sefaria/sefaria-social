@@ -1,6 +1,6 @@
-# The relay for a Coolify deployment (docker-compose.yaml, spec 022): the Worker in workerd through `wrangler dev`, the
-# same local runtime the integration tests and `qa:relay` use. Good for previews and the shared dev deployment; production runs
-# on Cloudflare (docs/runbooks/deploy.md). Room state lives in memory and in /tmp; a restart empties every room.
+# The relay for Coolify (docker-compose.yaml, spec 022) and Kubernetes (deploy/k8s, spec 102): the Worker in workerd through
+# `wrangler dev`, the same local runtime the integration tests and `qa:relay` use. Room state lives in memory and in /tmp; a
+# restart empties every room.
 FROM node:22.23.5-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee
 WORKDIR /srv
 # workerd verifies TLS (for the JWKS fetch) against the system's CA store, which the slim image does not ship.

@@ -2,6 +2,7 @@
 // CLI and the deploy workflow's own tag step as child processes, on copies with one thing broken, so they load on the merge
 // base and fail there on an assertion. The backup and the restore run on real Postgres: app/src/server/db/backup.int.test.ts.
 // @feature OPS-113 Kubernetes manifests for dev and production, checked against compose
+// @feature OPS-115 A nightly dump of production's database, and a tested restore
 // @feature OPS-114 A push builds, pushes, dispatches and smoke-tests its environment
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -41,10 +42,12 @@ const read = (rel) => {
   return readFileSync(file, "utf8");
 };
 const kustomization = (env) => YAML.parse(read(`deploy/k8s/${env}/kustomization.yaml`));
-/** Every object of an environment. secret.yaml exists only in the infrastructure repository, encrypted. */
+/** The secrets exist only in the infrastructure repository, encrypted. */
+const here = (f) => !/^secret.*\.yaml$/.test(f);
+/** Every object of an environment. */
 const objects = (env) =>
   kustomization(env)
-    .resources.filter((f) => f !== "secret.yaml")
+    .resources.filter(here)
     .flatMap((f) => YAML.parseAllDocuments(read(`deploy/k8s/${env}/${f}`)).map((d) => d.toJS()));
 const find = (objs, kind, name) => objs.find((o) => o.kind === kind && o.metadata.name === name);
 
@@ -292,7 +295,7 @@ describe("spec 102: the deploy", () => {
     const snapshot = () =>
       Object.fromEntries(
         ["dev", "prod"].flatMap((env) =>
-          [...kustomization(env).resources.filter((f) => f !== "secret.yaml"), "kustomization.yaml"].map((f) => {
+          [...kustomization(env).resources.filter(here), "kustomization.yaml"].map((f) => {
             const rel = `${env}/cluster-1/spec/sefaria-social/${f}`;
             return [rel, readFileSync(path.join(root, rel), "utf8")];
           }),

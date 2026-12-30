@@ -1,0 +1,32 @@
+# Sefaria Social in the production cluster (spec 102). Authored and checked in Sefaria/sefaria-social, deploy/k8s/prod;
+# applied by Flux from Sefaria/infrastructure, prod/cluster-1/spec/sefaria-social. Change it in sefaria-social first,
+# then copy it, keeping the infrastructure repository's `newTag`s: they are the version that is running.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  # SOPS-encrypted, only in the infrastructure repository. Its keys: docs/runbooks/setup-checklist.md, "Added by spec 102".
+  - secret.yaml
+  - postgres.yaml
+  - networkpolicy.yaml
+  - server.yaml
+  - surface.yaml
+  - relay.yaml
+  - gateway.yaml
+  - backup.yaml
+# The settings that are not secret. A changed file gets a new name, so the pods that read it are replaced.
+configMapGenerator:
+  - name: server
+    namespace: sefaria-social
+    envs: [server.env]
+  - name: relay
+    namespace: sefaria-social
+    envs: [relay.env]
+# The version of all three images: .github/workflows/sefaria-social-deploy.yaml writes it here and nowhere else.
+images:
+  - name: us-east1-docker.pkg.dev/production-deployment/sefaria-social/server
+    newTag: "0.0.0"
+  - name: us-east1-docker.pkg.dev/production-deployment/sefaria-social/surface
+    newTag: "0.0.0"
+  - name: us-east1-docker.pkg.dev/production-deployment/sefaria-social/relay
+    newTag: "0.0.0"

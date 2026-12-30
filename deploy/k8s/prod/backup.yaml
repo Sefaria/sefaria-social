@@ -1,0 +1,84 @@
+# A dump of Social's database every night, to gs://sefaria-social-backup/prod/. The account may only add objects to the bucket.
+# Restoring one: docs/runbooks/deploy.md, "The database's backups".
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: backup
+  namespace: sefaria-social
+  annotations:
+    iam.gke.io/gcp-service-account: sefaria-social-backup@production-deployment.iam.gserviceaccount.com
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup
+  namespace: sefaria-social
+spec:
+  schedule: "20 2 * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app: backup
+        spec:
+          serviceAccountName: backup
+          restartPolicy: Never
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: dump
+              image: postgres:17.7-bookworm@sha256:86e0b703649d7a792bd9243ee28afc9d8f7c6b2b5638077c9d6882d4d472bbfd
+              command: ["sh", "-ec", 'pg_dump --format=custom --no-owner --no-privileges --file="$BACKUP_FILE" "$DATABASE_URL"']
+              env:
+                - name: DATABASE_URL
+                  valueFrom: { secretKeyRef: { name: sefaria-social, key: DATABASE_URL } }
+                - name: BACKUP_FILE
+                  value: /backup/social.dump
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              resources:
+                requests: { cpu: 100m, memory: 128Mi }
+                limits: { memory: 512Mi }
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+          containers:
+            - name: upload
+              image: us-east1-docker.pkg.dev/production-deployment/sefaria-social/server
+              command: ["node", "app/scripts/backup-upload.mjs"]
+              env:
+                - name: BACKUP_FILE
+                  value: /backup/social.dump
+                - name: BACKUP_TARGET
+                  value: gs://sefaria-social-backup
+                - name: BACKUP_ENVIRONMENT
+                  value: prod
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              resources:
+                requests: { cpu: 50m, memory: 128Mi }
+                limits: { memory: 512Mi }
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+          volumes:
+            - name: backup
+              emptyDir:
+                sizeLimit: 10Gi

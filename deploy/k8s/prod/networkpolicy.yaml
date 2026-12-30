@@ -1,0 +1,22 @@
+# Only the server and the backup may reach the database. It takes effect only in a cluster that enforces network policies; the
+# production cluster did not on 2026-12-30, so there the database's password is what protects it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres
+  namespace: sefaria-social
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: server
+        - podSelector:
+            matchLabels:
+              app: backup
+      ports:
+        - { protocol: TCP, port: 5432 }

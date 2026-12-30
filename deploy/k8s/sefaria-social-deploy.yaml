@@ -1,0 +1,48 @@
+# Lives in Sefaria/infrastructure as .github/workflows/sefaria-social-deploy.yaml; authored and tested in Sefaria/sefaria-social,
+# deploy/k8s/sefaria-social-deploy.yaml (spec 102). Dispatched by sefaria-social's deploy.yml, or by hand to roll back.
+name: deploy sefaria-social
+on:
+  workflow_dispatch:
+    inputs:
+      appVersion:
+        type: string
+        required: true
+        description: The version of the server, surface and relay images
+      environment:
+        type: choice
+        options: [prod, dev]
+        default: prod
+
+jobs:
+  update:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: sefaria-social-deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    steps:
+      - name: require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::dispatched on $GITHUB_REF; this workflow only deploys from refs/heads/main"
+          exit 1
+      - name: checkout
+        uses: actions/checkout@v4
+      - name: deploy
+        env:
+          APP_VERSION: ${{ inputs.appVersion }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          case "$ENVIRONMENT" in
+            dev|prod) ;;
+            *) echo "::error::unknown environment: $ENVIRONMENT"; exit 1 ;;
+          esac
+          [[ "$APP_VERSION" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "::error::invalid image tag: $APP_VERSION"; exit 1; }
+          FILE="$ENVIRONMENT/cluster-1/spec/sefaria-social/kustomization.yaml"
+          test -f "$FILE" || { echo "::error::$FILE does not exist"; exit 1; }
+          source .github/scripts/commit-to-main.sh
+          # yq is on GitHub's Ubuntu runners.
+          set_tag() { yq -i '.images[].newTag = strenv(APP_VERSION)' "$FILE"; }
+          commit_to_main "ci: deploy sefaria-social $APP_VERSION to $ENVIRONMENT" set_tag

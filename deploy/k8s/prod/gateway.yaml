@@ -1,0 +1,90 @@
+# social.sefaria.org (the server, and the surface under /surface/) and rooms.sefaria.org (the relay). Both are proxied
+# Cloudflare records, so TLS here is the existing *.sefaria.org origin certificate in the default namespace; the
+# ReferenceGrant lets this Gateway read it.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: sefaria-social-origin-tls
+  namespace: default
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      namespace: sefaria-social
+  to:
+    - group: ""
+      kind: Secret
+      name: origin-tls-prod2
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: sefaria-social
+  namespace: sefaria-social
+spec:
+  gatewayClassName: envoy
+  listeners:
+    - name: social
+      protocol: HTTPS
+      port: 443
+      hostname: social.sefaria.org
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - { kind: Secret, name: origin-tls-prod2, namespace: default }
+      allowedRoutes:
+        namespaces:
+          from: Same
+    - name: rooms
+      protocol: HTTPS
+      port: 443
+      hostname: rooms.sefaria.org
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - { kind: Secret, name: origin-tls-prod2, namespace: default }
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: social
+  namespace: sefaria-social
+spec:
+  parentRefs:
+    - { name: sefaria-social, sectionName: social }
+  hostnames: [social.sefaria.org]
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: /surface }
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path: { type: ReplacePrefixMatch, replacePrefixMatch: / }
+      backendRefs:
+        - { name: surface, port: 8080 }
+    - matches:
+        - path: { type: PathPrefix, value: / }
+      backendRefs:
+        - { name: server, port: 3200 }
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: rooms
+  namespace: sefaria-social
+spec:
+  parentRefs:
+    - { name: sefaria-social, sectionName: rooms }
+  hostnames: [rooms.sefaria.org]
+  rules:
+    # A room's WebSocket, and health. The relay's /internal/ routes are for the server and stay inside the cluster.
+    - matches:
+        - path: { type: PathPrefix, value: /r/ }
+        - path: { type: Exact, value: /health }
+      timeouts:
+        request: 0s
+      backendRefs:
+        - { name: relay, port: 8787 }

@@ -2,6 +2,7 @@
 //  - smokeVersion: read back through the storage target (before the pointer moves).
 //  - smokeUrl: over HTTP, as the reader does: the manifest and every file, with an Origin header, checking CORS and SRI.
 //  - smokeServer: the deployed server answers health and refuses protected routes without a token.
+//  - smokeDeployment: a Kubernetes environment runs a version, waiting for the rollout (spec 102).
 import { matchesIntegrity } from "./integrity";
 import { MANIFEST, SERVED_MAJORS, manifestFiles, parseManifest, versionPrefix } from "./manifest";
 import type { StorageTarget } from "./storage";
@@ -95,4 +96,43 @@ export async function smokeServer(apiOrigin: string): Promise<string[]> {
     else if (res.status !== status) problems.push(`${method} ${p} -> ${res.status} (expected ${status})`);
   }
   return problems;
+}
+
+/**
+ * Problems with a Kubernetes environment that should be running `version`, asked again until there are none or `waitMs` has
+ * passed: Flux takes minutes to apply a tag. The surface is asked for its version; the server and the relay for their health.
+ */
+export async function smokeDeployment(
+  at: { server: string; relay: string; version: string },
+  { waitMs = 600_000, everyMs = 10_000 } = {},
+): Promise<string[]> {
+  const status = async (what: string, url: URL, want: number) => {
+    const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10_000) }).catch((e: Error) => e);
+    if (res instanceof Error) return `${what}: ${url.href}: ${res.message}`;
+    return res.status === want ? null : `${what}: ${url.href} -> ${res.status} (expected ${want})`;
+  };
+  const surfaceVersion = async () => {
+    const url = new URL("/surface/manifest.json", at.server);
+    try {
+      const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) return `surface version: ${url.href} -> ${res.status}`;
+      const version = ((await res.json()) as { version?: unknown }).version;
+      return version === at.version ? null : `surface version: running ${String(version)}, expected ${at.version}`;
+    } catch (e) {
+      return `surface version: ${url.href}: ${(e as Error).message}`;
+    }
+  };
+  const until = Date.now() + waitMs;
+  for (;;) {
+    const problems = (
+      await Promise.all([
+        surfaceVersion(),
+        status("server health", new URL("/api/v1/health", at.server), 200),
+        status("server refuses a call without a token", new URL("/api/v1/rooms", at.server), 401),
+        status("relay health", new URL("/health", at.relay), 200),
+      ])
+    ).filter((p) => p !== null);
+    if (!problems.length || Date.now() + everyMs > until) return problems;
+    await new Promise((r) => setTimeout(r, everyMs));
+  }
 }

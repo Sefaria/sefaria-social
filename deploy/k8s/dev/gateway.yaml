@@ -1,0 +1,74 @@
+# social-dev.sefaria.org (the server, and the surface under /surface/) and rooms-dev.sefaria.org (the relay), with a Cloudflare
+# origin certificate for both names (secret-tls.yaml, encrypted, only in the infrastructure repository).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: sefaria-social
+  namespace: sefaria-social
+spec:
+  gatewayClassName: envoy
+  listeners:
+    - name: social
+      protocol: HTTPS
+      port: 443
+      hostname: social-dev.sefaria.org
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - { kind: Secret, name: sefaria-social-tls }
+      allowedRoutes:
+        namespaces:
+          from: Same
+    - name: rooms
+      protocol: HTTPS
+      port: 443
+      hostname: rooms-dev.sefaria.org
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - { kind: Secret, name: sefaria-social-tls }
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: social
+  namespace: sefaria-social
+spec:
+  parentRefs:
+    - { name: sefaria-social, sectionName: social }
+  hostnames: [social-dev.sefaria.org]
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: /surface }
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path: { type: ReplacePrefixMatch, replacePrefixMatch: / }
+      backendRefs:
+        - { name: surface, port: 8080 }
+    - matches:
+        - path: { type: PathPrefix, value: / }
+      backendRefs:
+        - { name: server, port: 3200 }
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: rooms
+  namespace: sefaria-social
+spec:
+  parentRefs:
+    - { name: sefaria-social, sectionName: rooms }
+  hostnames: [rooms-dev.sefaria.org]
+  rules:
+    # A room's WebSocket, and health. The relay's /internal/ routes are for the server and stay inside the cluster.
+    - matches:
+        - path: { type: PathPrefix, value: /r/ }
+        - path: { type: Exact, value: /health }
+      timeouts:
+        request: 0s
+      backendRefs:
+        - { name: relay, port: 8787 }

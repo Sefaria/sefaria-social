@@ -7,8 +7,10 @@
 //   rollback [<version>]                      move the pointer back to the last known-good (or a named known-good) version
 //   status                                    the pointer's current, known-good and rolled-back versions
 //   smoke --version <v> | --url <manifest URL> [--origin <reader origin>] | --server <API origin>
+//   smoke --environment <dev|prod> --version <v> [--wait <seconds>]       a Kubernetes deployment runs <v> (spec 102)
 //   serve --dir <folder> [--port 3410]        serve a filesystem target over HTTP with CORS (local rehearsal, e2e)
 //   check-dockerfile [Dockerfile]             the server image's rules (spec 021)
+//   check-k8s [--root <repository>]           the Kubernetes manifests against compose, the configuration, the checklist (spec 102)
 //
 // The storage target comes from --target or RELEASE_TARGET: file:<folder>, or bucket:<name> (a stub until the hosting exists).
 // Exit codes: 0 done, 1 refused or failed (the message says why and how to fix it), 2 bad usage or configuration.
@@ -17,10 +19,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkBudget } from "./budget";
 import { checkDockerfile } from "./dockerfile";
+import { checkK8s, K8S_ENVIRONMENTS, routeOrigins } from "./k8s";
 import { promote, readState, rollback } from "./pointer";
 import { publish } from "./publish";
 import { createReleaseServer } from "./serve";
-import { smokeServer, smokeUrl, smokeVersion } from "./smoke";
+import { smokeDeployment, smokeServer, smokeUrl, smokeVersion } from "./smoke";
 import { targetFromSpec, type StorageTarget } from "./storage";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -106,7 +109,19 @@ async function main(argv: string[]): Promise<number> {
     }
     case "smoke": {
       let problems: string[];
-      if (flags.server) problems = await smokeServer(flags.server);
+      if (flags.environment) {
+        const env = K8S_ENVIRONMENTS.find((e) => e === flags.environment);
+        if (!env || !flags.version) throw new Usage("smoke --environment needs dev or prod, and --version <v>");
+        const origins = routeOrigins(ROOT, env);
+        problems = await smokeDeployment(
+          {
+            server: flags["server-origin"] ?? origins.server!,
+            relay: flags["relay-origin"] ?? origins.relay!,
+            version: flags.version,
+          },
+          { waitMs: Number(flags.wait ?? 600) * 1000 },
+        );
+      } else if (flags.server) problems = await smokeServer(flags.server);
       else if (flags.url) {
         const r = await smokeUrl(flags.url, flags.origin ?? "https://www.sefaria.org");
         problems = r.problems;
@@ -138,9 +153,18 @@ async function main(argv: string[]): Promise<number> {
       out(`check-dockerfile: PASS (${path.relative(process.cwd(), file) || file})`);
       return 0;
     }
+    case "check-k8s": {
+      const problems = checkK8s(path.resolve(flags.root ?? ROOT));
+      if (problems.length) {
+        for (const p of problems) console.error(`x ${p}`);
+        return 1;
+      }
+      out(`check-k8s: PASS (${K8S_ENVIRONMENTS.join(", ")})`);
+      return 0;
+    }
     default:
       throw new Usage(
-        `unknown command "${cmd ?? ""}". Commands: budget, version, publish, promote, rollback, status, smoke, serve, check-dockerfile.`,
+        `unknown command "${cmd ?? ""}". Commands: budget, version, publish, promote, rollback, status, smoke, serve, check-dockerfile, check-k8s.`,
       );
   }
 }

@@ -2561,6 +2561,69 @@
       "changed": []
     },
     {
+      "id": "OPS-113",
+      "area": "ops",
+      "name": "Kubernetes manifests for dev and production, checked against compose",
+      "description": "deploy/k8s holds the server, surface, relay and Postgres for each environment, with migrations before the server; `release check-k8s` keeps them in step with compose, the configuration and the setup checklist, and refuses unsafe ones.",
+      "status": "built",
+      "spec": "102",
+      "acs": [
+        "102/AC-001",
+        "102/AC-002",
+        "102/AC-003",
+        "102/AC-004",
+        "102/AC-011"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [
+        "factory/test/acceptance-102.test.mjs"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-114",
+      "area": "ops",
+      "name": "A push builds, pushes, dispatches and smoke-tests its environment",
+      "description": "deploy.yml builds three images under one version on dev and main, dispatches the infrastructure repository's deploy for that environment and waits until it answers with the version; without configuration it builds and skips.",
+      "status": "built",
+      "spec": "102",
+      "acs": [
+        "102/AC-005",
+        "102/AC-006",
+        "102/AC-007",
+        "102/AC-008"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [
+        "factory/test/acceptance-102.test.mjs"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-115",
+      "area": "ops",
+      "name": "A nightly dump of production's database, and a tested restore",
+      "description": "A CronJob dumps Social's Postgres to a bucket every night, and restore.sh restores a dump into an empty database and refuses any other.",
+      "status": "built",
+      "spec": "102",
+      "acs": [
+        "102/AC-009",
+        "102/AC-010"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [
+        "app/src/server/db/backup.int.test.ts",
+        "factory/test/acceptance-102.test.mjs"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "ROOM-001",
       "area": "room",
       "name": "Room lobby page at /social/r/$roomId",

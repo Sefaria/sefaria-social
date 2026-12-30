@@ -32,10 +32,10 @@
 | Criterion        | Test                                                                     | Why it fails today           |
 | ---------------- | ------------------------------------------------------------------------ | ---------------------------- |
 | AC-001 to AC-003 | `factory/test/acceptance-102.test.mjs`: the manifests, and broken copies | no manifests, no `check-k8s` |
-| AC-004           | the same file, plus `deploy/k8s/backup.int` scenarios on real Postgres   | no init container            |
+| AC-004           | the same file, plus `app/src/server/db/backup.int.test.ts` scenarios on real Postgres   | no init container            |
 | AC-005 to AC-007 | the same file: `deploy.yml` read as YAML; the tag step run on a copy     | no workflow, no tag step     |
 | AC-008           | the same file: `release smoke --environment` against a local HTTP server | no such flag                 |
-| AC-009, AC-010   | `app/scripts/backup/backup.int.test.ts` on real Postgres                 | no backup or restore         |
+| AC-009, AC-010   | `app/src/server/db/backup.int.test.ts` on real Postgres                 | no backup or restore         |
 | AC-011           | the same acceptance file: a Secret key removed from the checklist        | no `check-k8s`               |
 
 ## Tasks

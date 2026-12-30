@@ -1,0 +1,134 @@
+# The social server: API, webhooks, health and the standalone pages. One pod, replaced and not rolled: its assets are on a disk
+# one node can mount at a time (spec 051), so a deploy is a short interruption.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: assets
+  namespace: sefaria-social
+  annotations:
+    # Removing it from this folder must not delete what learners saved.
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  storageClassName: premium-rwo
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: server
+  namespace: sefaria-social
+spec:
+  selector:
+    app: server
+  ports:
+    - name: http
+      port: 3200
+      targetPort: 3200
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: server
+  namespace: sefaria-social
+  labels:
+    app: server
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: server
+  template:
+    metadata:
+      labels:
+        app: server
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # The server stops within 8 seconds of SIGTERM (app/scripts/start.mjs).
+      terminationGracePeriodSeconds: 15
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Forward-only. While it fails it is retried, and the server does not start.
+        - name: migrate
+          image: us-east1-docker.pkg.dev/production-deployment/sefaria-social/server
+          command: ["node", "app/scripts/migrate.mjs"]
+          env:
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: sefaria-social, key: DATABASE_URL } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi }
+      containers:
+        - name: server
+          image: us-east1-docker.pkg.dev/production-deployment/sefaria-social/server
+          ports:
+            - name: http
+              containerPort: 3200
+          envFrom:
+            - configMapRef: { name: server }
+          env:
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: sefaria-social, key: DATABASE_URL } }
+            - name: RELAY_INTERNAL_SECRET
+              valueFrom: { secretKeyRef: { name: sefaria-social, key: RELAY_INTERNAL_SECRET } }
+            - name: USER_DELETED_WEBHOOK_SECRET
+              valueFrom: { secretKeyRef: { name: sefaria-social, key: USER_DELETED_WEBHOOK_SECRET } }
+            # Optional: what each turns on is off until its key is in the Secret (setup checklist).
+            - name: LIVEKIT_API_KEY
+              valueFrom: { secretKeyRef: { name: sefaria-social, key: LIVEKIT_API_KEY, optional: true } }
+            - name: LIVEKIT_API_SECRET
+              valueFrom: { secretKeyRef: { name: sefaria-social, key: LIVEKIT_API_SECRET, optional: true } }
+            - name: SOFER_API_KEY
+              valueFrom: { secretKeyRef: { name: sefaria-social, key: SOFER_API_KEY, optional: true } }
+            - name: RESEND_API_KEY
+              valueFrom: { secretKeyRef: { name: sefaria-social, key: RESEND_API_KEY, optional: true } }
+            - name: SEFARIA_LOOKUP_SECRET
+              valueFrom: { secretKeyRef: { name: sefaria-social, key: SEFARIA_LOOKUP_SECRET, optional: true } }
+            - name: ASSET_CONTENT_SECRET
+              valueFrom: { secretKeyRef: { name: sefaria-social, key: ASSET_CONTENT_SECRET, optional: true } }
+          # 503 when the database does not answer: take the pod out of the route, but do not restart it for that.
+          readinessProbe:
+            httpGet: { path: /api/v1/health, port: 3200 }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket: { port: 3200 }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 1Gi }
+          volumeMounts:
+            - name: assets
+              mountPath: /srv/.data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: assets
+          persistentVolumeClaim:
+            claimName: assets
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi
