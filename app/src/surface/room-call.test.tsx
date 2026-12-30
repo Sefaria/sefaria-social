@@ -36,7 +36,14 @@ beforeEach(() => {
 });
 afterEach(() => {
   while (teardown.length) teardown.pop()!();
+  vi.unstubAllGlobals();
 });
+
+/**
+ * A browser with no channel between tabs: joining then waits for no answer, so where nobody should be joined a wrong join would
+ * be there after `settled()`, not 300 ms later when the test is over.
+ */
+const withoutTabs = () => vi.stubGlobal("BroadcastChannel", undefined);
 
 interface PageOptions {
   role?: "owner" | "member";
@@ -91,6 +98,10 @@ async function page(url: string, { role = "member", calls: available = true, vie
     await act(async () => $(sel)!.click());
   };
   const flush = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+  /** Everything an arrival does here has happened: the fakes answer in a few turns, and the page before loaded its code. */
+  const settled = async () => {
+    for (let i = 0; i < 10; i++) await flush();
+  };
   /** What every connection to the call was opened with. */
   const joined = () => engine.calls.connects.map(({ mic, camera }) => ({ mic, camera }));
   const inCall = () =>
@@ -106,7 +117,7 @@ async function page(url: string, { role = "member", calls: available = true, vie
     teardown.push(card.unmount);
     await act(async () => card.el.querySelector<HTMLAnchorElement>("a")!.click());
   };
-  return { fake, engine, loadEngine, api, rooms, calls, close, $, press, flush, joined, inCall, inRoom, liveCard };
+  return { fake, engine, loadEngine, api, rooms, calls, close, $, press, flush, settled, joined, inCall, inRoom, liveCard };
 }
 
 /** A person who went into the room by its card, was in its call and pressed Leave call there. */
@@ -128,7 +139,7 @@ async function endedAs(reason: "removed" | "elsewhere") {
   before.close();
   const after = await page(before.fake.url());
   await vi.waitFor(() => expect(after.$(JOIN_CALL)).not.toBeNull());
-  await after.flush();
+  await after.settled();
   expect(after.loadEngine).not.toHaveBeenCalled();
 }
 
@@ -285,6 +296,8 @@ describe("a reload in the room", () => {
 });
 
 describe("someone who left the call", () => {
+  beforeEach(withoutTabs);
+
   // @feature SESS-088 Coming into a room joins its call
   // @ac 115/AC-004
   it("is not put back while they stay in the room, and is joined when they leave the room and come in again", async () => {
@@ -293,6 +306,7 @@ describe("someone who left the call", () => {
     await p.press('[data-action="enlarge"]');
     await p.inRoom();
     await vi.waitFor(() => expect(p.$(JOIN_CALL), "Join call stays for them").not.toBeNull());
+    await p.settled();
     expect(p.joined()).toHaveLength(1);
 
     await p.press('[data-action="leave-session"]');
@@ -309,6 +323,9 @@ describe("someone who left the call", () => {
     const before = await leftTheCall();
     before.close();
     const after = await page(before.fake.url());
+    await vi.waitFor(() => expect(after.$(JOIN_CALL)).not.toBeNull());
+    await after.settled();
+    expect(after.loadEngine).not.toHaveBeenCalled();
     await after.press(JOIN_CALL);
     await vi.waitFor(() => expect(after.$('[data-social-call="prejoin"]')).not.toBeNull());
     expect(after.joined()).toEqual([]);
@@ -377,7 +394,7 @@ describe("one connection per person", () => {
     const second = await page(IN_ROOM);
     await vi.waitFor(() => expect(answers, "the first tab answered").toHaveLength(2)); // the question and its answer
     await vi.waitFor(() => expect(second.$(JOIN_CALL)).not.toBeNull());
-    await second.flush();
+    await second.settled();
     expect(second.loadEngine).not.toHaveBeenCalled();
     expect(first.calls.view().kind).toBe("in-call");
 
@@ -388,22 +405,24 @@ describe("one connection per person", () => {
 });
 
 describe("without calls", () => {
+  beforeEach(withoutTabs);
+
   // @feature SESS-088 Coming into a room joins its call
   // @ac 115/AC-006
   it("people come into the room as before and nothing about a call loads, where the same press joins one with calls", async () => {
+    const on = await page("/Exodus.2");
+    await on.liveCard();
+    await on.inCall();
+    on.close();
+
     const off = await page("/Exodus.2", { calls: false });
     await off.liveCard();
     await off.inRoom();
     await vi.waitFor(() => expect(off.api.getRoom).toHaveBeenCalled());
-    await off.flush();
+    await off.settled();
     expect(off.loadEngine).not.toHaveBeenCalled();
     expect(off.api.getCallToken).not.toHaveBeenCalled();
     expect(off.$("[data-social-call]")).toBeNull();
     expect(off.$('[data-action="join-call"]')).toBeNull();
-    off.close();
-
-    const on = await page("/Exodus.2");
-    await on.liveCard();
-    await on.inCall();
   });
 });
