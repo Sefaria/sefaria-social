@@ -60,11 +60,19 @@ async function open(opts: { isOwn: boolean; answers: Record<string, Reply>; lang
     ...opts.answers,
   };
   const asked: string[] = [];
+  const read: string[] = [];
   vi.stubGlobal("fetch", async (request: Request) => {
     const key = `${request.method} ${new URL(request.url).pathname}`;
     asked.push(key);
     const { status = 200, body } = answers[key] ?? { status: 404, body: { error: { code: "test.unexpected" } } };
-    return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    const response = new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    const text = response.text.bind(response);
+    const readBy = async () => {
+      const value = await text();
+      read.push(key);
+      return value;
+    };
+    return Object.assign(response, { text: readBy, json: async () => JSON.parse(await readBy()) as unknown });
   });
   const fake = createFakeHost({ viewer: { id: 4242, name: "Test Viewer" }, ui: { interfaceLang: opts.lang ?? "english" } });
   const page = () => createElement(HostContext.Provider, { value: fake.host }, createElement(ProfilePage, { profileId: P }));
@@ -81,20 +89,27 @@ async function open(opts: { isOwn: boolean; answers: Record<string, Reply>; lang
     act(() => root.unmount());
     box.remove();
   });
-  await vi.waitFor(() => expect(asked).toContain(PUBLIC_READ));
-  const settle = () => act(async () => new Promise((done) => setTimeout(done, 20)));
-  await settle();
+  /** The page has read the answer to this request, and shows what it made of it. */
+  const answered = async (key: string) => {
+    await vi.waitFor(() => expect(read).toContain(key));
+    await act(async () => {});
+  };
+  await answered(PUBLIC_READ);
   const link = () => {
     const a = box.querySelector<HTMLAnchorElement>("[data-profile-assets] a");
     return a && [a.textContent, a.getAttribute("href"), a.target, a.rel];
   };
-  return { box, asked, link, settle };
+  return { box, asked, link, answered };
 }
 
 describe("spec 114: a profile page while Sefaria stores the assets", () => {
   // @ac 114/AC-006
   it("links a visitor to the person's assets on Voices, in a new tab, instead of listing them", async () => {
-    const text = { english: "See Test Learner's assets on Voices", hebrew: "לנכסים של Test Learner ב־Voices" };
+    // The name keeps its own direction inside the sentence (U+2068 and U+2069).
+    const text = {
+      english: "See \u2068Test Learner\u2069's assets on Voices",
+      hebrew: "לנכסים של \u2068Test Learner\u2069 ב־Voices",
+    };
     for (const lang of ["english", "hebrew"] as const) {
       const { box, link } = await open({ isOwn: false, lang, answers: { [PUBLIC_READ]: { body: VOICES } } });
       expect(link(), lang).toEqual([text[lang], PROFILE_URL, "_blank", "noopener noreferrer"]);
@@ -132,7 +147,7 @@ describe("spec 114: a profile page while Sefaria stores the assets", () => {
   // @ac 114/AC-006
   it("tells an owner whose page was open before the switch that their assets are on Voices", async () => {
     const moved = { status: 410, body: { error: { code: "asset.moved", message: "" } } };
-    const { box, settle } = await open({
+    const { box, answered } = await open({
       isOwn: true,
       answers: {
         [PUBLIC_READ]: { body: { assets: [] } },
@@ -141,20 +156,22 @@ describe("spec 114: a profile page while Sefaria stores the assets", () => {
       },
     });
     const message = () => box.querySelector("[data-asset-message]")?.textContent;
+    await answered(MINE);
     await act(async () => box.querySelector<HTMLButtonElement>("[data-action=publish-asset]")!.click());
-    await settle();
-    expect(message()).toBe("Your assets are on Voices");
+    await answered(`POST /api/v1/claude-assets/${saved.id}/publish`);
+    await vi.waitFor(() => expect(message()).toBe("Your assets are on Voices"));
 
     const input = box.querySelector<HTMLInputElement>("[data-action=upload-asset]")!;
     const file = new File(["<html></html>"], "days.html", { type: "text/html" });
     Object.defineProperty(input, "files", { value: [file], configurable: true });
     await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
-    await settle();
+    await answered("POST /api/v1/claude-assets");
     await vi.waitFor(() => expect(message()).toBe("Your assets are on Voices"));
   });
 
   it("lists a person's assets, and the owner's with upload and Publish, as before while Social stores them", async () => {
     const mine = await open({ isOwn: true, answers: { [PUBLIC_READ]: { body: { assets: [] } } } });
+    await mine.answered(MINE);
     expect([
       mine.box.querySelector("[data-profile-assets]")?.textContent,
       mine.box.querySelector("[data-own-asset]") !== null,

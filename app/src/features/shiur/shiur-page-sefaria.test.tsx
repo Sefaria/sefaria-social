@@ -182,7 +182,7 @@ describe("spec 114: an asset of a shiur that cannot be opened", () => {
         myShiurim,
       });
       await vi.waitFor(() => expect(myShiurim).toHaveBeenCalledTimes(1));
-      await act(async () => new Promise((done) => setTimeout(done, 0)));
+      await act(async () => void (await myShiurim.mock.results[0]!.value));
       for (const box of [answered, own])
         expect([box.querySelector("[data-shiur]"), box.querySelector("h1")?.textContent], JSON.stringify(over)).toEqual([
           null,
