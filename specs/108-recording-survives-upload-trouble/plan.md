@@ -107,6 +107,8 @@ to `app/src/lib/recording-limits.ts` with the same values. A refused or failed u
   offers Record again when it ends. Nothing is queued.
 - The notices stay when the leader's own network drops: in the room window while its owner does not lead, and in the call window
   while the call reconnects or has ended. Why a recording ended by itself is shown in whichever room its leader is.
+- What the recording has to say is always on screen: while no Record control or notice is mounted to say it (the room closed, its
+  window folded or minimised, another room recording), a card in the persistent mount does. Mounted places register themselves.
 
 ### T-004 A browser test records through a loss of the server and gets one asset that plays through it
 
