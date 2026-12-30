@@ -103,10 +103,14 @@ export function fakeAsset(id: string, versionIds: string[], over: Partial<FakeAs
 
 /**
  * What the asset route does instead of answering: `reply` sends this status, body and headers (a string body goes as it is);
- * `hang` never answers; `stall` sends the headers and half a body, then nothing.
+ * `hang` never answers; `stall` sends the headers and half a body, then nothing; `hold` answers when the promise resolves, with
+ * the asset as it was when the request came.
  */
 export type FakeAssetFailure =
-  { kind: "reply"; status: number; body: unknown; headers?: Record<string, string> } | { kind: "hang" } | { kind: "stall" };
+  | { kind: "reply"; status: number; body: unknown; headers?: Record<string, string> }
+  | { kind: "hang" }
+  | { kind: "stall" }
+  | { kind: "hold"; until: Promise<void> };
 
 export interface FakeSefaria {
   origin: string;
@@ -145,14 +149,14 @@ export async function startFakeSefaria(): Promise<FakeSefaria> {
     res.writeHead(status, { "content-type": "application/json", ...headers });
     res.end(typeof body === "string" ? body : JSON.stringify(body));
   };
-  const answerAsset = (id: string, res: ServerResponse) => {
-    if (assetFailure?.kind === "hang") return;
-    if (assetFailure?.kind === "stall") {
+  const answerAsset = async (res: ServerResponse, asset: FakeAsset | undefined, failure: FakeAssetFailure | null) => {
+    if (failure?.kind === "hang") return;
+    if (failure?.kind === "hold") await failure.until;
+    if (failure?.kind === "stall") {
       res.writeHead(200, { "content-type": "application/json" });
       return void res.write('{"id":');
     }
-    if (assetFailure) return reply(res, assetFailure.status, assetFailure.body, assetFailure.headers);
-    const asset = assets.get(id);
+    if (failure?.kind === "reply") return reply(res, failure.status, failure.body, failure.headers);
     if (!asset || asset.visibility === "private" || asset.hidden)
       return reply(res, 404, { error: { code: "asset.not_found", message: "There is no such asset." } });
     reply(res, 200, asset);
@@ -167,7 +171,8 @@ export async function startFakeSefaria(): Promise<FakeSefaria> {
         fake.assetRequestsAtOnce = Math.max(fake.assetRequestsAtOnce, ++open);
         res.on("close", () => void open--);
         // One turn later, so that requests sent together are counted together.
-        return void setTimeout(() => answerAsset(asset[1]!, res), 5);
+        const [stored, failure] = [assets.get(asset[1]!), assetFailure];
+        return void setTimeout(() => void answerAsset(res, stored, failure), 5);
       }
       if (req.method !== "POST" || req.url !== "/api/refs/expand") return void res.writeHead(404).end();
       if (fake.mode === "error") return void res.writeHead(500).end("boom");

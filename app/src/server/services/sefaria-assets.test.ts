@@ -337,6 +337,41 @@ describe("spec 114: many assets, and what is remembered", () => {
   });
 
   // @feature API-085 Social asks Sefaria for assets, off by default, and answers without it
+  it("keeps the answer to the later of two asks, and counts its 30 seconds from the ask", async () => {
+    const { sefariaAsset } = await seam();
+    vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+    const hold = () => {
+      let release = () => undefined as void;
+      sefaria.failAssets({ kind: "hold", until: new Promise<void>((resolve) => (release = resolve)) });
+      return () => release();
+    };
+    sefaria.setAsset(fakeAsset(A, [V1]));
+    const releaseFirst = hold();
+    const first = sefariaAsset(A);
+    await vi.waitFor(() => expect(sefaria.assetRequests).toHaveLength(1));
+    sefaria.failAssets(null);
+    sefaria.removeAsset(A);
+    expect(await sefariaAsset(A, { fresh: true })).toEqual(GONE);
+    releaseFirst();
+    expect((await first).kind).toBe("found");
+    expect(await sefariaAsset(A), "the earlier ask, answered later, is not kept").toEqual(GONE);
+
+    vi.setSystemTime(NOW + 60_000);
+    const releaseNext = hold();
+    const next = sefariaAsset(A);
+    await vi.waitFor(() => expect(sefaria.assetRequests).toHaveLength(3));
+    sefaria.failAssets(null);
+    sefaria.setAsset(fakeAsset(A, [V1]));
+    vi.setSystemTime(NOW + 62_000);
+    releaseNext();
+    expect(await next).toEqual(GONE);
+    vi.setSystemTime(NOW + 89_999);
+    expect(await sefariaAsset(A)).toEqual(GONE);
+    vi.setSystemTime(NOW + 90_000);
+    expect((await sefariaAsset(A)).kind).toBe("found");
+  });
+
+  // @feature API-085 Social asks Sefaria for assets, off by default, and answers without it
   it("does not lose a kept answer to a failure", async () => {
     const { sefariaAsset } = await seam();
     sefaria.setAsset(fakeAsset(A, [V1]));
