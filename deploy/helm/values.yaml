@@ -126,6 +126,10 @@ configMap:
     ASSET_CONTENT_ORIGIN: ""
     ASSET_TRUSTED_CDNS: cdnjs.cloudflare.com,cdn.jsdelivr.net,unpkg.com,fonts.googleapis.com,fonts.gstatic.com
     ASSET_TRUSTED_CDNS_ENABLED: "false"
+    # Where assets are stored (spec 114): empty means Social, until the switch to Sefaria. VOICES_ORIGIN empty means
+    # https://voices.sefaria.org.
+    ASSETS_SOURCE: ""
+    VOICES_ORIGIN: ""
 
 # Secret values, by name only. The Secret (sefaria-social-secrets) is created by the cluster's secret store.
 secret:
@@ -205,6 +209,13 @@ env:
   # Optional until the owner adds it (setup checklist): without it a shiur gives no open-network asset URL.
   - name: ASSET_CONTENT_SECRET
     valueFrom: { secretKeyRef: { name: sefaria-social-secrets, key: ASSET_CONTENT_SECRET, optional: true } }
+  - name: ASSETS_SOURCE
+    valueFrom: { configMapKeyRef: { name: sefaria-social-config, key: ASSETS_SOURCE } }
+  - name: VOICES_ORIGIN
+    valueFrom: { configMapKeyRef: { name: sefaria-social-config, key: VOICES_ORIGIN } }
+  # Optional (spec 114): without it a shiur gives the plain address of an asset Sefaria stores, with no open network access.
+  - name: SEFARIA_ASSETS_GRANT_SECRET
+    valueFrom: { secretKeyRef: { name: sefaria-social-secrets, key: SEFARIA_ASSETS_GRANT_SECRET, optional: true } }
   - name: LIVEKIT_API_KEY
     valueFrom: { secretKeyRef: { name: sefaria-social-secrets, key: LIVEKIT_API_KEY } }
   - name: LIVEKIT_API_SECRET

@@ -80,6 +80,15 @@ const Env = z.object({
     z.string().default("cdnjs.cloudflare.com,cdn.jsdelivr.net,unpkg.com,fonts.googleapis.com,fonts.gstatic.com"),
   ),
   ASSET_TRUSTED_CDNS_ENABLED: z.preprocess(emptyIsUnset, z.string().optional()),
+  /** Spec 114: who stores Claude assets: "social" (this server, the default) or "sefaria". Any other value stops the server. */
+  ASSETS_SOURCE: z.preprocess(emptyIsUnset, z.enum(["social", "sefaria"]).default("social")),
+  /**
+   * Spec 114: HMAC key shared with Sefaria's asset content host, for a shiur's open-network grants. Not ASSET_CONTENT_SECRET,
+   * which is Social's own. Unset: a shiur gives the plain address, which has the closed policy.
+   */
+  SEFARIA_ASSETS_GRANT_SECRET: z.preprocess(emptyIsUnset, z.string().min(32).optional()),
+  /** Spec 114: the Voices site, where a person's assets are on their profile. */
+  VOICES_ORIGIN: z.preprocess(emptyIsUnset, z.url({ protocol: /^https?$/ }).default("https://voices.sefaria.org")),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 });
 
