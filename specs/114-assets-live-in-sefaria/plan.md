@@ -20,6 +20,8 @@ today's code path and never calls the seam.
 - **The grant** is made in `asset-content.ts` from the version's address in Sefaria's answer, only by the shiur service.
 - **Closed writes.** The five routes answer 410 before anything is read, checked or stored. The profile's asset list gains an optional
   `voices` with the addresses to link to.
+- **Reads of Social's own copy.** While Sefaria is the source, the asset, its file (also at its `/shiur/<grant>` address) and the ref
+  list ask Sefaria for the asset first, through the same seam and cache, and give only what it answers as `found`.
 - **Export.** `npm run export-assets -- <folder>` reads the rows in one read-only, repeatable-read transaction.
 
 Decision 0016 replaces points 3, 6 and 8 of decision 0015 for assets that Sefaria stores.
@@ -114,3 +116,13 @@ The 410 answers, the addresses on Voices, and the profile page.
 - Completes: OPS-113
 
 `npm run export-assets -- <folder>`, described in `docs/runbooks/server.md`.
+
+### T-007 Social's reads ask Sefaria first
+
+- Criteria: AC-003, AC-004, AC-007
+- Depends on: T-005, T-006
+- Verify: `npm run test:integration -- assets-moved claude-asset export-assets`
+
+Note 11 of the spec: in Sefaria mode the three reads answer 404 `asset.not_found`, or leave the asset out of the ref list, when it
+is deleted, private or hidden there or Sefaria gives no usable answer. Unchanged, and Sefaria is not asked, while Social is the
+source. Also two small faults of the export: only a missing file counts as missing, and each file is flushed to the disk.
