@@ -1,13 +1,16 @@
 // The enlarged screen share (spec 101): a modal <dialog> that fills the window with one participant's shared screen, whose
 // screen it is, "Back to the call" and the call's own controls. CallPanel renders it beside the call window, not inside it.
 // Escape (the dialog's cancel) or Back closes it and returns focus to the Enlarge button it came from. Opening is the viewer's
-// own act and is never sent anywhere.
+// own act and is never sent anywhere. The call's faces float over the share (spec 110, ./FacesPanel.tsx).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useInterfaceLang } from "~/features/host/host-context";
 import { useStrings } from "~/features/shell/use-strings";
 import type { CallController } from "./call-controller";
 import { Controls } from "./Controls";
+import { FacesPanel } from "./FacesPanel";
+import { DEFAULT_FACES, type FacesState } from "./faces-panel";
 import { FullScreenIcon, ShrinkIcon } from "./icons";
+import type { CallKind } from "./machine";
 import type { CallParticipant } from "./media";
 import { setStageVisible } from "./video-visibility";
 import type { ScreenStageApi } from "./screen-stage-context";
@@ -16,11 +19,18 @@ import styles from "./av.module.css";
 
 /**
  * The state CallPanel keeps: whose screen is enlarged, the button it came from, and what to say when the share ends under the
- * dialog (the sharer stopped, left or was removed). `active` is whether the viewer is in the call; the dialog is dropped
- * silently when they are not.
+ * dialog (the sharer stopped, left or was removed). `call` is where the viewer's call is; the dialog is dropped silently when
+ * they are not in it. The faces panel's state (spec 110) is kept here because it outlives the dialog: it lasts for the call,
+ * through a reconnect, and is written nowhere.
  */
-export function useScreenStage(participants: CallParticipant[], active: boolean) {
+export function useScreenStage(participants: CallParticipant[], call: CallKind) {
   const t = useStrings();
+  const active = call === "in-call";
+  const [faces, setFaces] = useState(DEFAULT_FACES);
+  const noCall = call === "off" || call === "prejoin" || call === "ended";
+  useEffect(() => {
+    if (noCall) setFaces(DEFAULT_FACES);
+  }, [noCall]);
   const [open, setOpen] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const returnTo = useRef<HTMLElement | null>(null);
@@ -61,7 +71,7 @@ export function useScreenStage(participants: CallParticipant[], active: boolean)
     section.addEventListener("blur", () => section.removeAttribute("tabindex"), { once: true });
     section.focus();
   }, [open]);
-  return { api: api.current, open, close, announcement, fallback };
+  return { api: api.current, open, close, announcement, fallback, faces, setFaces };
 }
 
 export function ScreenStage({
@@ -71,6 +81,8 @@ export function ScreenStage({
   mic,
   camera,
   screen,
+  faces,
+  onFaces,
   onClose,
 }: {
   controller: CallController;
@@ -79,6 +91,9 @@ export function ScreenStage({
   mic: boolean;
   camera: boolean;
   screen: boolean;
+  /** Spec 110: whether the faces over the share are hidden, and their corner. */
+  faces: FacesState;
+  onFaces: (state: FacesState) => void;
   onClose: () => void;
 }) {
   const t = useStrings();
@@ -165,6 +180,7 @@ export function ScreenStage({
             <span>{t.backToCall}</span>
           </button>
         </header>
+        <FacesPanel controller={controller} participants={participants} state={faces} onChange={onFaces} />
         <div className={styles.stageVideo}>
           {who?.screen && (
             <Video controller={controller} participantId={participantId} source="screen" label={t.screenOf(name)} fit="contain" />
