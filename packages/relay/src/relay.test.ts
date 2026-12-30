@@ -282,6 +282,71 @@ describe("relay", () => {
     expect([badPath.status, plain.status, foreign.status, noOrigin.status]).toEqual([404, 426, 403, 403]);
   });
 
+  // @feature SESS-090 In a room, the words one learner selects are highlighted for everyone, with that learner's circle beside the verse
+  // @ac 112/AC-006 112/AC-008
+  it("tells the others a checked selection, clears it for a bad one, and drops it with its connection", async () => {
+    expect(Object.keys(workers), "packages/relay/src/worker.ts exists").toEqual(["./worker.ts"]);
+    const { connect, join } = support;
+    const room = "/r/room-select-01";
+    type Seen = {
+      ch?: string;
+      body: { type: string; id?: string; sel?: unknown; participants?: { id: string; sel?: unknown }[] };
+    };
+    const presenceOf = (peer: Support.Peer) => (peer.received as Seen[]).filter((m) => m.ch === "presence").map((m) => m.body);
+    const selectedBy = (peer: Support.Peer) => presenceOf(peer).filter((b) => b.type === "selected");
+    const lastList = (peer: Support.Peer) =>
+      presenceOf(peer)
+        .filter((b) => b.type === "participants")
+        .at(-1)
+        ?.participants?.map((p) => [p.id, p.sel ?? null])
+        .sort();
+    const enter = async (sub: string) => {
+      const peer = await connect(relay.mf, room, { protocols: protocolsFor(await relay.token({ sub })) });
+      peer.send(join(sub));
+      await vi.waitFor(() => expect(lastList(peer)?.map(([id]) => id)).toContain(sub));
+      return peer;
+    };
+    const words = { ref: "Genesis 12:3", lang: "he", versionKey: "k-12.3_a", start: 4, end: 17 };
+    const select = (sel: unknown) => ({ ch: "presence", body: { type: "status", following: null, away: false, sel } });
+
+    const avi = await enter("4242");
+    const dana = await enter("5151");
+    dana.send(select([{ ...words, text: "the selected words" }]));
+    await vi.waitFor(() => expect(selectedBy(avi)).toEqual([{ type: "selected", id: "5151", sel: [words] }]));
+
+    // Someone who joins now is told of it in the list.
+    const late = await enter("6161");
+    expect(lastList(late)).toEqual([
+      ["4242", null],
+      ["5151", [words]],
+      ["6161", null],
+    ]);
+
+    // 11 segments: dropped, and the earlier one goes.
+    dana.send(select(Array.from({ length: 11 }, (_, i) => ({ ...words, ref: `Genesis 12:${i + 1}` }))));
+    await vi.waitFor(() => expect(selectedBy(avi).at(-1)).toEqual({ type: "selected", id: "5151", sel: null }));
+
+    dana.send(select([words]));
+    await vi.waitFor(() => expect(selectedBy(avi)).toHaveLength(3));
+    dana.socket?.close();
+    await vi.waitFor(() =>
+      expect(lastList(avi)).toEqual([
+        ["4242", null],
+        ["6161", null],
+      ]),
+    );
+    // Back on a new connection: no old selection comes back.
+    await enter("5151");
+    await vi.waitFor(() =>
+      expect(lastList(avi)).toEqual([
+        ["4242", null],
+        ["5151", null],
+        ["6161", null],
+      ]),
+    );
+    expect(JSON.stringify([avi.received, late.received])).not.toContain("the selected words");
+  });
+
   // @feature IDENT-041 Relay accepts only verified Sefaria tokens
   // @ac 064/AC-004
   // @feature IDENT-107 Tokens issued through the MCP write Claude assets and nothing else

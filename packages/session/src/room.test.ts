@@ -666,6 +666,255 @@ describe("places (spec 067)", () => {
   });
 });
 
+describe("selections (spec 112)", () => {
+  const words = { ref: "Genesis 12:3", lang: "he", versionKey: "k-12.3_a", start: 4, end: 17 };
+  const presence = (fields: object) => ({ ch: "presence", body: { type: "status", following: null, away: false, ...fields } });
+  const cleared = { type: "selected", id: "dan", sel: null };
+  /** What a member's screen holds after these messages: a list replaces what it had, `moved` and `selected` change one member. */
+  const seenAfter = (out: Outgoing[]) => {
+    const seen = new Map<string, Record<string, unknown>>();
+    for (const b of bodies(out) as ({ type: string; id: string; participants: { id: string }[] } & Record<string, unknown>)[]) {
+      if (b.type === "participants") {
+        seen.clear();
+        for (const p of b.participants) seen.set(p.id, { ...p });
+      }
+      if (b.type === "moved") seen.set(b.id, { ...seen.get(b.id), at: b.at });
+      if (b.type === "selected") seen.set(b.id, { ...seen.get(b.id), sel: b.sel });
+    }
+    return seen;
+  };
+  /** Two members, Dan with a selection, and a fresh rate window. */
+  const withSelection = (sel: unknown = [words]) => {
+    const s = setup();
+    enter(s.room, "h", host);
+    enter(s.room, "d", dan);
+    const out = s.room.handle("d", presence({ sel }));
+    s.advance(1000);
+    return { ...s, out };
+  };
+
+  // @feature SESS-090 In a room, the words one learner selects are highlighted for everyone, with that learner's circle beside the verse
+  // @ac 112/AC-006
+  it("tells everyone a new selection, another one and its clearing, each once and alone", () => {
+    const s = withSelection();
+    expect(s.out).toEqual([
+      { to: "all", envelope: { ch: "presence", t: 1_000, body: { type: "selected", id: "dan", sel: [words] } } },
+    ]);
+    const elsewhere = { ...words, ref: "Genesis 12:4" };
+    expect(bodies(s.room.handle("d", presence({ sel: [elsewhere] })))).toEqual([
+      { type: "selected", id: "dan", sel: [elsewhere] },
+    ]);
+    expect(bodies(s.room.handle("d", presence({ sel: null })))).toEqual([cleared]);
+    expect(s.room.handle("d", presence({ sel: null }))).toEqual([]);
+  });
+
+  // @ac 112/AC-006
+  it("does not send an unchanged selection again, whatever the order of its keys, nor when a status leaves it out", () => {
+    const s = withSelection();
+    expect(bodies(s.out)).toHaveLength(1);
+    const { ref, lang, versionKey, start, end } = words;
+    expect(s.room.handle("d", presence({ sel: [{ end, start, versionKey, lang, ref }] }))).toEqual([]);
+    expect(s.room.handle("d", presence({}))).toEqual([]);
+    const out = s.room.handle("d", presence({ away: true }));
+    expect(seenAfter(out).get("dan")).toEqual({ ...dan, following: null, away: true, sel: [words] });
+  });
+
+  // @ac 112/AC-006
+  it("loses nothing when one status changes the place, following or away, and the selection", () => {
+    const s = withSelection();
+    const place = { ref: "Genesis 12:4" };
+    const both = s.room.handle("d", presence({ at: place, sel: null }));
+    expect(bodies(both)).toEqual([{ type: "moved", id: "dan", at: place }, cleared]);
+    const all = s.room.handle("d", presence({ at: { ref: "Genesis 12:5" }, sel: [words], following: "host", away: true }));
+    expect(seenAfter(all).get("dan")).toEqual({
+      ...dan,
+      following: "host",
+      away: true,
+      at: { ref: "Genesis 12:5" },
+      sel: [words],
+    });
+    const gone = s.room.handle("d", presence({ sel: null }));
+    expect(seenAfter(gone).get("dan")).toEqual({ ...dan, following: null, away: false, at: { ref: "Genesis 12:5" } });
+  });
+
+  // @ac 112/AC-006
+  it("gives a joining and a reconnecting member the selections there are now", () => {
+    const s = withSelection();
+    const entry = { ...dan, following: null, away: false, sel: [words] };
+    expect(seenAfter(enter(s.room, "r", reader2)).get("dan")).toEqual(entry);
+    s.room.disconnect("h");
+    expect(seenAfter(enter(s.room, "h2", host)).get("dan")).toEqual(entry);
+    // The same join sent again is answered with the list too.
+    expect(seenAfter(s.room.handle("h2", join(host))).get("dan")).toEqual(entry);
+  });
+
+  // @ac 112/AC-006
+  it("keeps no selection of a member who left, dropped, came back on another connection or joined as someone else", () => {
+    const plain = { ...dan, following: null, away: false };
+    const after = (act: (s: ReturnType<typeof withSelection>) => Outgoing[]) => {
+      const s = withSelection();
+      const had = s.room.snapshot().participants.find((p) => p.id === "dan");
+      return { had: (had as { sel?: unknown }).sel, now: seenAfter(act(s)).get("dan") };
+    };
+    expect({
+      left: after((s) => s.room.handle("d", ctl({ type: "leave" }))),
+      leftAndBack: after((s) => (s.room.handle("d", ctl({ type: "leave" })), s.room.handle("d", join(dan)))),
+      dropped: after((s) => s.room.disconnect("d")),
+      droppedAndBack: after((s) => (s.room.disconnect("d"), enter(s.room, "d2", dan))),
+      anotherConnection: after((s) => enter(s.room, "d2", dan)),
+      someoneElse: after((s) => s.room.handle("d", join(reader2))),
+    }).toEqual({
+      left: { had: [words], now: undefined },
+      leftAndBack: { had: [words], now: plain },
+      dropped: { had: [words], now: undefined },
+      droppedAndBack: { had: [words], now: plain },
+      anotherConnection: { had: [words], now: plain },
+      someoneElse: { had: [words], now: undefined },
+    });
+  });
+
+  // @ac 112/AC-006
+  it("keeps no selection when a session ends, for the next one in the same room", () => {
+    const ended = (end: (s: ReturnType<typeof withSelection>) => void) => {
+      const s = withSelection();
+      const had = bodies(s.out);
+      end(s);
+      const isEnded = s.room.snapshot().ended;
+      // The host starts a new session while Dan's connection is still there.
+      return { had, isEnded, now: seenAfter(enter(s.room, "h2", host)).get("dan") };
+    };
+    const expected = {
+      had: [{ type: "selected", id: "dan", sel: [words] }],
+      isEnded: true,
+      now: { ...dan, following: null, away: false },
+    };
+    expect(ended((s) => s.room.handle("h", ctl({ type: "end" })))).toEqual(expected);
+    expect(
+      ended((s) => {
+        s.room.disconnect("h");
+        s.advance(120_000);
+        s.room.tick();
+      }),
+    ).toEqual(expected);
+  });
+
+  // @ac 112/AC-008
+  it("relays a selection of 10 segments in two languages, and only the fields the protocol knows", () => {
+    const full = Array.from({ length: 10 }, (_, i) =>
+      ["he", "en"].map((lang) => ({ ...words, ref: `Genesis 12:${i + 1}`, lang })),
+    );
+    const sel = full.flat();
+    expect(sel).toHaveLength(20);
+    expect(bodies(withSelection(sel).out)).toEqual([{ type: "selected", id: "dan", sel }]);
+    const extra = [{ ...words, text: "the selected words", tone: "#ff0000", nested: { a: 1 } }];
+    const s = withSelection(extra);
+    expect(bodies(s.out)).toEqual([{ type: "selected", id: "dan", sel: [words] }]);
+    expect(s.room.snapshot().participants[1]).toEqual({ ...dan, following: null, away: false, sel: [words], conn: "d" });
+    // Any language the contract allows, the shortest and longest values, and the last position.
+    const edges = [
+      { ref: "x".repeat(200), lang: "f", versionKey: "k", start: 0, end: 1 },
+      { ref: "Genesis 1:1", lang: "zh-Hant-TW-x-abc", versionKey: "Az09.-_".padEnd(64, "k"), start: 99_999, end: 100_000 },
+    ];
+    expect(bodies(withSelection(edges).out)).toEqual([{ type: "selected", id: "dan", sel: edges }]);
+  });
+
+  // @ac 112/AC-008
+  it("drops a selection that fails a check, clears the member's earlier one, and applies the rest of the status", () => {
+    const many = (n: number, part: (i: number) => object) => Array.from({ length: n }, (_, i) => ({ ...words, ...part(i) }));
+    const bad: Record<string, unknown> = {
+      "11 segments": many(11, (i) => ({ ref: `Genesis 12:${i + 1}` })),
+      "21 parts": many(21, (i) => ({ ref: `Genesis 12:${(i % 10) + 1}`, lang: `l${i}` })),
+      "the same ref and language twice": [words, { ...words, start: 20, end: 22 }],
+      "no parts": [],
+      "not a list": words,
+      "a string": "Genesis 12:3",
+      "a number": 0,
+      false: false,
+      "a part that is not an object": [words, null],
+      "a ref that is an address": [{ ...words, ref: "//elsewhere.example" }],
+      "a ref over 200 characters": [{ ...words, ref: "x".repeat(201) }],
+      "a ref with a control character": [{ ...words, ref: "Genesis 12:3\u0000" }],
+      "no ref": [{ ...words, ref: undefined }],
+      "an empty language": [{ ...words, lang: "" }],
+      "a language of 17 characters": [{ ...words, lang: "a".repeat(17) }],
+      "a language with a space": [{ ...words, lang: "he il" }],
+      "a language that is not a string": [{ ...words, lang: ["he"] }],
+      "an empty version key": [{ ...words, versionKey: "" }],
+      "a version key over 64 characters": [{ ...words, versionKey: "k".repeat(65) }],
+      "a version key with words in it": [{ ...words, versionKey: "the selected words" }],
+      "a version key ending in a new line": [{ ...words, versionKey: "k\n" }],
+      "a version key that is not a string": [{ ...words, versionKey: 7 }],
+      "a negative start": [{ ...words, start: -1 }],
+      "a start that is not whole": [{ ...words, start: 1.5 }],
+      "a start that is a string": [{ ...words, start: "4" }],
+      "an empty range": [{ ...words, start: 17 }],
+      "an end before the start": [{ ...words, end: 3 }],
+      "an end past the limit": [{ ...words, end: 100_001 }],
+      "no end": [{ ...words, end: undefined }],
+      "one bad part among good ones": [words, { ...words, ref: "Genesis 12:4", end: null }],
+    };
+    const at = { ref: "Genesis 12:9" };
+    const answers = Object.fromEntries(
+      Object.entries(bad).map(([name, sel]) => [name, bodies(withSelection().room.handle("d", presence({ at, sel })))]),
+    );
+    const expected = [{ type: "moved", id: "dan", at }, cleared];
+    expect(answers).toEqual(Object.fromEntries(Object.keys(bad).map((name) => [name, expected])));
+  });
+
+  // @ac 112/AC-006 112/AC-008
+  it("keeps every message within the frame a client accepts, and still tells everyone every selection", () => {
+    const s = setup();
+    const ids = Array.from({ length: 60 }, (_, i) => `member-${i}`);
+    // The largest selections the rules allow: 20 parts, long refs in three-byte characters.
+    const largest = (id: string) =>
+      Array.from({ length: 20 }, (_, i) => ({
+        ref: `${id} ${i % 10} `.padEnd(200, "\u20ac"),
+        lang: `language-${String(i).padStart(7, "0")}`,
+        versionKey: "k".repeat(64),
+        start: 99_998,
+        end: 99_999,
+      }));
+    for (const id of ids) {
+      enter(s.room, `c-${id}`, { id, isHost: false, canLead: false });
+      s.room.handle(`c-${id}`, presence({ sel: largest(id) }));
+    }
+    const out = enter(s.room, "h", host);
+    const seen = seenAfter(out);
+    expect(ids.filter((id) => JSON.stringify(seen.get(id)?.sel) !== JSON.stringify(largest(id)))).toEqual([]);
+    const sizes = out.map((o) => new TextEncoder().encode(JSON.stringify(o.envelope)).length);
+    expect(sizes.filter((n) => n > 16_384)).toEqual([]);
+  });
+
+  it("puts selections that fit in the list itself, with nothing sent apart", () => {
+    const s = withSelection();
+    expect(bodies(enter(s.room, "r", reader2)).map((b) => b.type)).toEqual(["room", "participants"]);
+  });
+
+  it("drops a clear over the rate limit, like any presence message, and applies the next one", () => {
+    const s = setup({ limits: { controlMessagesPerSecond: 2 } });
+    enter(s.room, "d", dan);
+    expect(bodies(s.room.handle("d", presence({ sel: [words] })))).toEqual([{ type: "selected", id: "dan", sel: [words] }]);
+    expect(s.room.handle("d", presence({ sel: null }))).toEqual([]);
+    expect(s.room.snapshot().participants[0]?.sel).toEqual([words]);
+    s.advance(1000);
+    expect(bodies(s.room.handle("d", presence({ sel: null })))).toEqual([cleared]);
+  });
+
+  it("never puts a selection in a member's stream, which is all a recording takes", () => {
+    const s = setup();
+    enter(s.room, "h", host);
+    enter(s.room, "d", dan);
+    s.room.handle("h", keyframe(0, 0, snap("/Genesis.12")));
+    const out = [
+      ...s.room.handle("h", presence({ sel: [words] })),
+      ...s.room.handle("d", { ch: "state", body: { type: "resync", of: "host" } }),
+    ];
+    expect(out.map((o) => o.envelope.ch)).toEqual(["presence", "state"]);
+    expect(out[1]?.envelope.body).toEqual({ type: "keyframe", seq: 0, t: 0, snapshot: snap("/Genesis.12") });
+    expect(JSON.stringify(s.room.snapshot().streams)).not.toContain(words.versionKey);
+  });
+});
+
 describe("end", () => {
   it("is host-only; broadcasts ended, then refuses control and drops everything else", () => {
     const s = setup();
