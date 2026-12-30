@@ -195,7 +195,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A Claude asset for anyone with its id (spec 060): metadata, versions, the current manifest. Hidden or unknown: 404. */
+        /** A Claude asset for anyone with its id (spec 060): metadata, versions, the current manifest. Hidden or unknown: 404; when Sefaria stores the assets, also one that it no longer gives, or gives no usable answer for (spec 114). */
         get: operations["getClaudeAsset"];
         put?: never;
         post?: never;
@@ -247,7 +247,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A version's file, sandboxed, with the closed network policy (spec 061). Served on ASSET_CONTENT_ORIGIN only; hidden, deleted or unknown: 404. */
+        /** A version's file, sandboxed, with the closed network policy (spec 061). Served on ASSET_CONTENT_ORIGIN only; hidden, deleted or unknown: 404; when Sefaria stores the assets, also one that it no longer gives, or gives no usable answer for (spec 114). */
         get: operations["getClaudeAssetContent"];
         put?: never;
         post?: never;
@@ -264,7 +264,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A version's file, sandboxed, with the open network policy of a shiur (spec 061): the grant is signed, expires, and holds only while the shiur pins the version. */
+        /** A version's file, sandboxed, with the open network policy of a shiur (spec 061): the grant is signed, expires, and holds only while the shiur pins the version. When Sefaria stores the assets, 404 for one that it no longer gives, or gives no usable answer for (spec 114). */
         get: operations["getClaudeAssetShiurContent"];
         put?: never;
         post?: never;
@@ -298,7 +298,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Published, not hidden Claude assets of verified authors on a section or segment (Sefaria's normal form), for the reader's sidebar (spec 062). Public; cacheable for 60 seconds. */
+        /** Published, not hidden Claude assets of verified authors on a section or segment (Sefaria's normal form), for the reader's sidebar (spec 062). When Sefaria stores the assets, those that it no longer gives, or gives no usable answer for, are left out (spec 114). Public; cacheable for 60 seconds. */
         get: operations["getClaudeAssetsForRef"];
         put?: never;
         post?: never;
