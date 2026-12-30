@@ -14,6 +14,7 @@ import { FeedCard, type CardItem } from "~/features/feed/FeedCard";
 import { HostContext } from "~/features/host/host-context";
 import { enterRoom } from "~/features/room/enter";
 import { StartRoom } from "~/features/rooms/StartRoom";
+import { recordingCtx, replayControllerFor } from "~/features/replay/replay-controller";
 import { roomControllerFor, type RoomController } from "~/features/session/controller";
 import { installTestRelay, type TestPeer } from "~/features/session/test-relay";
 import { render } from "~/features/session/test-surface";
@@ -761,6 +762,40 @@ describe("an arrival overtaken before the room answered", () => {
     expect(await later.elsewhere(ID)).toBe(false);
     await p.settled();
     expect(p.loadEngine).not.toHaveBeenCalled();
+  });
+});
+
+describe("a replay", () => {
+  beforeEach(withoutTabs);
+  const REC = "0c1c2d3e-4f5a-4b6c-8d7e-00112233ccdd";
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-002
+  it("closes as its viewer goes into a room, whose call they join", async () => {
+    const p = await page(`/Genesis.1?ctx=${recordingCtx(REC)}`);
+    const replay = replayControllerFor(p.fake.host);
+    expect(replay.view().kind).not.toBe("closed");
+    await act(async () => p.fake.host.navigate(IN_ROOM));
+    await p.inCall();
+    expect(replay.view().kind).toBe("closed");
+  });
+
+  it("opened while the room was still answering is not ended by its call", async () => {
+    const p = await page("/Exodus.2");
+    const answer = p.api.getRoom.getMockImplementation()!;
+    const waiting: (() => void)[] = [];
+    p.api.getRoom.mockImplementation(async () => {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      return answer();
+    });
+    await p.liveCard();
+    await p.inRoom();
+    const replay = replayControllerFor(p.fake.host);
+    await act(async () => void replay.open(REC));
+    await act(async () => waiting.forEach((answered) => answered()));
+    await p.settled();
+    expect(p.loadEngine).not.toHaveBeenCalled();
+    expect(replay.view().kind).not.toBe("closed");
   });
 });
 
