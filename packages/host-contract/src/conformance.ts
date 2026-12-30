@@ -2,7 +2,18 @@
 // reader changes a type in the contract (and the pin is updated), `npm run typecheck` fails here until the schema follows.
 // Nothing in this file runs.
 import type { z } from "zod";
-import type { ChromeInsets, ReaderSnapshot, SegmentLayer, SnapshotChange, SurfaceHost } from "./contract";
+import type {
+  ChromeInsets,
+  ReaderSnapshot,
+  SegmentDecorations,
+  SegmentLayer,
+  SegmentRange,
+  SegmentRangeLayer,
+  SegmentRangeMark,
+  SegmentSelectionApi,
+  SnapshotChange,
+  SurfaceHost,
+} from "./contract";
 import type {
   chromeInsetsSchema,
   contractVersionSchema,
@@ -11,14 +22,25 @@ import type {
   readerSnapshotSchema,
   reportEventSchema,
   segmentLayerIdSchema,
+  segmentRangeLayerIdSchema,
+  segmentRangeLayerSchema,
+  segmentRangeMarkSchema,
+  segmentRangeMarksSchema,
+  segmentRangeSchema,
+  segmentRangeStatusesSchema,
   segmentRefsSchema,
+  segmentSelectionSchema,
   snapshotChangeSchema,
+  surfaceHostShapeSchema,
   viewerSchema,
 } from "./schemas";
 
 /** True only when A and B are mutually assignable. */
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 type Assert<T extends true> = T;
+/** True only when the two objects have the same members (a schema can say of a function only that it is one). */
+type SameMembers<A, B> = Same<keyof A, keyof B>;
+type HostReader = z.infer<typeof surfaceHostShapeSchema>["reader"];
 
 export type Conformance = [
   Assert<Same<z.infer<typeof contractVersionSchema>, SurfaceHost["contract"]>>,
@@ -36,4 +58,16 @@ export type Conformance = [
       ? true
       : false
   >,
+  // SurfaceHost 1.4 (spec 112): what the reader reports as selected, the marks social sends, and the layer that takes them.
+  Assert<Same<z.infer<typeof segmentRangeSchema>, SegmentRange>>,
+  Assert<Same<z.infer<typeof segmentSelectionSchema>, ReturnType<SegmentSelectionApi["get"]>>>,
+  Assert<Same<z.infer<typeof segmentRangeMarkSchema>, SegmentRangeMark>>,
+  Assert<z.infer<typeof segmentRangeMarksSchema> extends Parameters<SegmentRangeLayer["set"]>[0] ? true : false>,
+  Assert<Same<z.infer<typeof segmentRangeStatusesSchema>, ReturnType<SegmentRangeLayer["status"]>>>,
+  Assert<SameMembers<z.infer<typeof segmentRangeLayerSchema>, SegmentRangeLayer>>,
+  Assert<
+    z.infer<typeof segmentRangeLayerIdSchema> extends Parameters<NonNullable<SegmentDecorations["ranges"]>>[0] ? true : false
+  >,
+  Assert<SameMembers<NonNullable<HostReader["selection"]>, SegmentSelectionApi>>,
+  Assert<SameMembers<NonNullable<HostReader["segments"]>, SegmentDecorations>>,
 ];
