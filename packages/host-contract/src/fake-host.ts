@@ -11,6 +11,7 @@ import type {
   SegmentLayerOptions,
   ApplyResult,
   ReaderSnapshot,
+  SegmentRange,
   SliceFilter,
   SnapshotChange,
   SurfaceHost,
@@ -19,7 +20,10 @@ import type {
   NavState,
 } from "./contract";
 import { SURFACE_HOST_CONTRACT } from "./contract";
+import { createFakeHighlights, type FakeMarkedRange, type FakeSegment, type FakeShown } from "./fake-highlights";
 import { READER_CONTEXT_RE, SAME_SITE_PATH_RE, readerSnapshotSchema } from "./schemas";
+
+export type { FakeMarkedRange, FakeSegment, FakeShown, FakeText } from "./fake-highlights";
 
 export type HostLocation = ReturnType<SurfaceHost["location"]["get"]>;
 export type Viewer = ReturnType<SurfaceHost["viewer"]["get"]>;
@@ -113,6 +117,8 @@ export interface FakeHostOptions {
   chromeSupported?: boolean;
   /** `false` builds a 1.2 host without `reader.segments` (spec 068), to test that nothing is drawn. Default true. */
   segmentsSupported?: boolean;
+  /** `false` builds a 1.3 host without `reader.selection` and `segments.ranges` (spec 112), as every older host is. Default true. */
+  highlightsSupported?: boolean;
 }
 
 export interface FakeHostCalls {
@@ -143,8 +149,23 @@ export interface FakeHost {
    * Renders segments as the reader does (spec 068): `<div role="group" data-ref>` with its text and an empty `[data-decorations]`
    * slot, appended to `parent` (default `document.body`), and settles every decoration layer, as the reader does when segments come
    * and go. Returns the new segment elements. A test that removes segments calls it (with no refs) to settle.
+   *
+   * A segment given as a ref alone has its ref as its text, in English under the version key "fake-en" until `show` names another.
+   * One given with `texts` shows one of them, with its `lang` and `dir`. The segments of one `parent` are one reading column.
    */
-  renderSegments(refs: string[], parent?: Element): HTMLElement[];
+  renderSegments(segments: readonly (string | FakeSegment)[], parent?: Element): HTMLElement[];
+  /**
+   * The viewer selects these parts (spec 112): `reader.selection` answers them as given, unchecked, so a test can also send what the
+   * reader never would. Null clears the selection. A real selection inside the fake's segments replaces it.
+   */
+  select(parts: readonly SegmentRange[] | null): void;
+  /** Every mark the surface has set, layer by layer in the order given, with its positions as set and how it is drawn now. */
+  markedRanges(): FakeMarkedRange[];
+  /**
+   * Changes the language and version every segment shows, now and later ones. A segment without such a text keeps the one it shows; one
+   * made of a ref alone keeps its words and takes the language and version (the key is "fake-<lang>" when none is given).
+   */
+  show(shown: FakeShown): void;
   /** Simulates the user scrolling or clicking in the reader (fires onLocalInput subscribers). */
   localInput(): void;
   /**
@@ -220,6 +241,7 @@ export function createFakeHost(opts: FakeHostOptions = {}): FakeHost {
   const chromeSubs = new Set<() => void>();
   const inputSubs = new Set<() => void>();
   const decorations = createFakeDecorations();
+  const highlights = createFakeHighlights((name, message) => calls.report.push({ kind: "error", name, data: { message } }));
   const stateSubs = new Set<(change: SnapshotChange, snapshot: ReaderSnapshot) => void>();
 
   const url = () => {
@@ -262,18 +284,19 @@ export function createFakeHost(opts: FakeHostOptions = {}): FakeHost {
     (replace ? history.replace : history.push)(to, o?.state ?? null);
   };
 
+  const minor =
+    opts.besideSupported === false
+      ? 0
+      : opts.chromeSupported === false
+        ? 1
+        : opts.segmentsSupported === false
+          ? 2
+          : opts.highlightsSupported === false
+            ? 3
+            : SURFACE_HOST_CONTRACT.minor;
+
   const host: SurfaceHost = {
-    contract: {
-      major: SURFACE_HOST_CONTRACT.major,
-      minor:
-        opts.besideSupported === false
-          ? 0
-          : opts.chromeSupported === false
-            ? 1
-            : opts.segmentsSupported === false
-              ? 2
-              : SURFACE_HOST_CONTRACT.minor,
-    },
+    contract: { major: SURFACE_HOST_CONTRACT.major, minor },
     location: {
       get: () => history.get(),
       subscribe: (cb) => history.subscribe(cb),
@@ -357,7 +380,10 @@ export function createFakeHost(opts: FakeHostOptions = {}): FakeHost {
           });
         },
       },
-      ...(opts.segmentsSupported === false ? {} : { segments: { layer: decorations.layer } }),
+      ...(opts.segmentsSupported === false
+        ? {}
+        : { segments: { layer: decorations.layer, ...(minor < 4 ? {} : { ranges: highlights.ranges }) } }),
+      ...(minor < 4 ? {} : { selection: highlights.selection }),
     },
     viewer: {
       get: () => viewer,
@@ -425,13 +451,16 @@ export function createFakeHost(opts: FakeHostOptions = {}): FakeHost {
       chrome = { ...next };
       chromeSubs.forEach((cb) => cb());
     },
-    renderSegments(refs, parent) {
-      const made = refs.map((ref) => {
+    select: highlights.select,
+    markedRanges: highlights.markedRanges,
+    show: highlights.show,
+    renderSegments(segments, parent) {
+      const made = segments.map((segment) => {
         const el = document.createElement("div");
         el.setAttribute("role", "group");
-        el.setAttribute("data-ref", ref);
+        el.setAttribute("data-ref", typeof segment === "string" ? segment : segment.ref);
         const text = document.createElement("p");
-        text.textContent = ref;
+        highlights.fill(el, text, segment);
         const slot = document.createElement("span");
         slot.setAttribute("data-decorations", "");
         slot.setAttribute("data-no-select", "true");
@@ -440,6 +469,7 @@ export function createFakeHost(opts: FakeHostOptions = {}): FakeHost {
         return el;
       });
       decorations.settle();
+      highlights.settle();
       return made;
     },
     setUi(next) {

@@ -8,5 +8,6 @@
 - The pin is SurfaceHost 1.4: `reader.selection` (what the viewer selected, as positions) and `reader.segments.ranges` (marks on
   words), both optional. An older 1.x reader still works; check for the member, never for the minor.
 - `src/fake-host.ts` (`@sefaria-social/host-contract/fake-host`): the in-memory SurfaceHost for tests and the harness.
+  Its selection and marks on words are in `src/fake-highlights.ts`.
 
 See [docs/CONTRACT.md](../../docs/CONTRACT.md) and plan sections 4.2 and 4.6.

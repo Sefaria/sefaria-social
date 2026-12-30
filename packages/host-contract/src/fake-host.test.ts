@@ -437,7 +437,14 @@ describe("fake host: the selection, and marks on words (spec 112)", () => {
     const { fake, ranges } = await fakeReader();
     const highlights = new Map<string, Set<Range>>();
     vi.stubGlobal("CSS", { highlights });
-    vi.stubGlobal("Highlight", Set);
+    vi.stubGlobal(
+      "Highlight",
+      class extends Set<Range> {
+        constructor(...ranges: Range[]) {
+          super(ranges);
+        }
+      },
+    );
     vi.stubGlobal(
       "CSSStyleSheet",
       class {
