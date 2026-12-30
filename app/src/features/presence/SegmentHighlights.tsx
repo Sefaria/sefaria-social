@@ -12,6 +12,9 @@ import { marksOf } from "./highlights";
 
 const LAYER_ID = segmentRangeLayerIdSchema.parse("social.highlights");
 
+/** The readers already told that their range layer does not work, so that coming into a room again does not tell them again. */
+const told = new WeakSet<SurfaceHost>();
+
 /**
  * The reader's range layer, set only when the marks changed. A reader that throws, or hands back something else than a layer, is
  * told to `invalid` and asked for nothing more; what it drew before is taken away.
@@ -59,15 +62,15 @@ export function SegmentHighlights({ roomId }: { roomId: string }) {
   const state = useSessionState(useRoomSession(roomId));
   const marks = useMemo(() => (state ? marksOf(state) : []), [state]);
   const layer = useRef<ReturnType<typeof openLayer> | null>(null);
-  const reported = useRef(false);
 
   // A layer for each room, so that nothing of one room is ever left in another's.
   useEffect(() => {
     const segments = host?.reader.segments;
-    if (!segments?.ranges) return;
+    if (!host || !segments?.ranges) return;
     const open = openLayer(segments, () => {
-      if (!reported.current) host!.report({ kind: "error", name: "segment_ranges_invalid" });
-      reported.current = true;
+      if (told.has(host)) return;
+      told.add(host);
+      host.report({ kind: "error", name: "segment_ranges_invalid" });
     });
     layer.current = open;
     return () => {
