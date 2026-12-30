@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { act, createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeHost } from "@sefaria-social/host-contract/fake-host";
 import { callControllerFor } from "~/features/av/call-controller";
 import type { CallController } from "~/features/av/call-controller";
@@ -24,6 +24,10 @@ import { render } from "~/features/session/test-surface";
 import { PersistentView } from "./persistent";
 
 const teardown: (() => void)[] = [];
+beforeEach(() => {
+  // Spec 115: this person left the call and stayed in the room, so coming in does not join them and Join call is there.
+  sessionStorage.setItem("social.roomCalls", JSON.stringify({ [ID]: { state: "left", mic: false, camera: false } }));
+});
 afterEach(() => {
   while (teardown.length) teardown.pop()!();
   localStorage.clear();
@@ -87,8 +91,6 @@ describe("your own camera is a mirror (spec 104)", () => {
     teardown.push(() => relay.restore());
     relay.peer(ID, "5151", "Avi Owner");
     Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: vi.fn() }, configurable: true });
-    // Spec 115: this person left the call and stayed in the room, so coming in does not join them and Join call is there.
-    sessionStorage.setItem("social.roomCalls", JSON.stringify({ [ID]: { state: "left", mic: false, camera: false } }));
     const fake = createFakeHost({ url: `/Genesis.1?ctx=social.room.${ID}`, viewer: { id: 4242, name: "Test Learner" } });
     const engine = createFakeEngine();
     const api = {
