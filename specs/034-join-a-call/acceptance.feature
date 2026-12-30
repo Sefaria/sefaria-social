@@ -15,7 +15,7 @@ Feature: Join a room's call, choose devices, talk and leave, while the call surv
 
   @AC-003
   Scenario: AC-003 nothing of the call loads before Join call
-    Given Dana opens room R's lobby and its reader context
+    Given Dana opens room R's lobby, or its reader context after leaving its call
     When she has not clicked "Join call"
     Then no LiveKit code was requested, no LiveKit connection exists and no device access was asked
 
@@ -59,8 +59,8 @@ Feature: Join a room's call, choose devices, talk and leave, while the call surv
     Then the call stays connected with no new join
 
   @AC-010
-  Scenario: AC-010 a reload never rejoins by itself
-    Given Dana was in room R's call
+  Scenario: AC-010 a reload never rejoins someone who left the call
+    Given Dana was in room R's call and left it, staying in the room
     When she reloads the page at room R's reader context
     Then the room reconnects and "Join call" is offered, and no call or device request starts
 

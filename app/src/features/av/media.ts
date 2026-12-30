@@ -33,8 +33,8 @@ export interface CallParticipant {
 }
 
 export type ConnectionState = "connected" | "reconnecting" | "disconnected";
-/** Why a connection ended, when the media server says. */
-export type DisconnectReason = "left" | "removed" | "room-closed" | "other";
+/** Why a connection ended, when the media server says. "elsewhere": the same person joined this call in another window or device. */
+export type DisconnectReason = "left" | "removed" | "elsewhere" | "room-closed" | "other";
 
 /** A camera preview for the pre-join step. */
 export interface Preview {
@@ -61,6 +61,11 @@ export interface CallMedia {
   onConnection(cb: (state: ConnectionState, reason?: DisconnectReason) => void): () => void;
   /** The room's owner muted one of the viewer's own tracks through the server (spec 039). */
   onMutedByHost(cb: (source: "microphone" | "camera" | "screen_share") => void): () => void;
+  /**
+   * Resolves once the microphone and camera the call was joined with are on, or were refused: until then `participants()` shows
+   * them off although the viewer chose them. Absent: they are as they will be from the start.
+   */
+  ready?: Promise<void>;
   setMicrophone(on: boolean): Promise<void>;
   setCamera(on: boolean): Promise<void>;
   setScreenShare(on: boolean): Promise<void>;

@@ -42,10 +42,12 @@ const room = (available: boolean) => ({
 const teardown: (() => void)[] = [];
 afterEach(() => {
   while (teardown.length) teardown.pop()!();
+  sessionStorage.clear();
   vi.restoreAllMocks();
 });
 
-async function setup(url: string, opts: { available?: boolean; canShareScreen?: boolean } = {}) {
+/** `left` (default true): the person had left the call and stayed in the room (spec 115), so Join call is there for them. */
+async function setup(url: string, opts: { available?: boolean; canShareScreen?: boolean; left?: boolean } = {}) {
   const callMod = await mods.call["../features/av/call-controller.ts"]?.();
   expect(callMod, "app/src/features/av/call-controller.ts exists").toBeDefined();
   const persistentMod = (await mods.persistent["./persistent.tsx"]!())!;
@@ -65,6 +67,8 @@ async function setup(url: string, opts: { available?: boolean; canShareScreen?: 
   });
   Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia }, configurable: true });
 
+  if (opts.left ?? true)
+    sessionStorage.setItem("social.roomCalls", JSON.stringify({ [ID]: { state: "left", mic: false, camera: false } }));
   const fake = createFakeHost({ url, viewer: { id: 4242, name: "Test Learner" } });
   const engine = createFakeEngine({ canShareScreen: opts.canShareScreen ?? true });
   const loadEngine = vi.fn(async () => engine);
@@ -314,7 +318,7 @@ describe("joining a call", () => {
 
   // @feature SESS-059 Calls load on demand and survive reading
   // @ac 034/AC-010
-  it("after a reload in the room's context offers Join call and never rejoins or asks for devices by itself", async () => {
+  it("after a reload in the room's context offers someone who left the call Join call, never rejoins them or asks for devices, and joins anyone else", async () => {
     const t = await setup(`/Genesis.1?${CTX}`);
     await vi.waitFor(() => expect(t.$('[data-social-persistent="room"] [data-action="join-call"]')).not.toBeNull());
     await t.flush();
@@ -322,5 +326,12 @@ describe("joining a call", () => {
     expect(t.engine.calls.connects).toHaveLength(0);
     expect(t.getUserMedia).not.toHaveBeenCalled();
     expect(t.calls.view()).toEqual({ kind: "off" });
+    while (teardown.length) teardown.pop()!();
+    sessionStorage.clear();
+
+    const stayed = await setup(`/Genesis.1?${CTX}`, { left: false });
+    await vi.waitFor(() => expect(stayed.calls.view()).toMatchObject({ kind: "in-call", roomId: ID }));
+    expect(stayed.engine.calls.connects).toEqual([expect.objectContaining({ mic: false, camera: false })]);
+    expect(stayed.getUserMedia).not.toHaveBeenCalled();
   });
 });

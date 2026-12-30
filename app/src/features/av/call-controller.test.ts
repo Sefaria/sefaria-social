@@ -226,6 +226,26 @@ describe("call controller", () => {
     expect(engine.connections).toHaveLength(1);
   });
 
+  // @feature SESS-087 A call that moved to another window or device ends here
+  // @ac 115/AC-005
+  it("ends a call the same person joined somewhere else, without asking for a token or connecting again", async () => {
+    const { calls, engine, api, fake, sessions, join } = await setup();
+    await join(R);
+    engine.last().drop("disconnected", "elsewhere");
+    expect(calls.view()).toEqual({ kind: "ended", roomId: R, reason: "elsewhere" });
+    expect(sessions.held(R), "the call's hold is released").toBe(0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(engine.connections, "it does not push the other one out again").toHaveLength(1);
+    expect(api.getCallToken).toHaveBeenCalledTimes(1);
+    expect(fake.calls.report.filter((r) => r.name === "av.leave")).toEqual([
+      { kind: "event", name: "av.leave", data: { durationS: 0, peakParticipants: 1, reason: "elsewhere" } },
+    ]);
+
+    // The person may bring the call back here: Rejoin opens the device step, as after a lost call.
+    await calls.open(R);
+    expect(calls.view()).toMatchObject({ kind: "prejoin", roomId: R });
+  });
+
   // @feature SESS-057 Call state machine and controller
   // @ac 034/AC-012
   it("reports join, reconnect, error and leave with counts and durations only", async () => {

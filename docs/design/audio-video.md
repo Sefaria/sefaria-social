@@ -74,7 +74,7 @@ type CallView =
   | { kind: "connecting"; roomId: RoomId }
   | { kind: "in-call"; roomId: RoomId; mic: boolean; camera: boolean; window: WindowState }
   | { kind: "reconnecting"; roomId: RoomId; since: number }
-  | { kind: "ended"; roomId: RoomId; reason: "left" | "removed" | "room-closed" | "error" };
+  | { kind: "ended"; roomId: RoomId; reason: "left" | "removed" | "room-closed" | "elsewhere" | "error" };
 ```
 
 Rules:

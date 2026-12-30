@@ -18,6 +18,14 @@ have moved off one that went away when it emits the event. What happened to a de
 shown by `DeviceMenu.tsx` in a live region above the controls. A failed switch is reported as `{ kind: "device_<kind>_<reason>" }`
 only: no device name or id, in reports or logs.
 
+Coming into a room (spec 115): `call-record.ts` keeps, in this tab's sessionStorage, whether the person is in a room's call (with
+their microphone and camera) or left it, so a reload can tell; the controller writes it for a room's call only. `call-tabs.ts`
+asks this browser's other tabs whether the same person is already in the call. Both are read by `features/room/arrive.ts`.
+
+The room's side window (spec 115) runs the call with the same buttons: `CallButton.tsx` with `controls` shows Join call, or, while
+the viewer is in this room's call, `RoomCallControls.tsx` (`Controls.tsx` in its short form). That is in the call panel's chunk,
+loaded through `CallSlot.tsx`, so the entry does not carry it.
+
 The enlarged screen (spec 101) and the faces over it (spec 110): `screen-stage.tsx` draws a modal dialog beside the call window.
 `FacesPanel.tsx` lies over the share's row of that dialog, inside the element that goes full screen, and draws the window's own
 tiles (`<Tiles faces>`: at most four, no shared screens, none of the window's controls) or, hidden, the pill's avatars

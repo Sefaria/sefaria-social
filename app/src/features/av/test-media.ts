@@ -27,6 +27,10 @@ export interface FakeCall extends CallMedia {
   release(participantId: string): void;
   /** Play the network: reconnecting, back, or gone (with the server's reason). */
   drop(state: ConnectionState, reason?: DisconnectReason): void;
+  /** Spec 115: resolves once the devices the call was joined with are on, or were refused (`holdDevices`). */
+  ready?: Promise<void>;
+  /** Play one of the viewer's own tracks stopping by itself (the device went away). */
+  stopTrack(source: "mic" | "camera"): void;
   blockAudio(blocked: boolean): void;
   /** Play the call's audio: the tracks `audioTracks()` returns from now on (spec 041). */
   setAudioTracks(tracks: MediaStreamTrack[]): void;
@@ -71,6 +75,11 @@ export interface FakeEngine extends MediaEngine {
   /** The next N connects fail (a network error, or permission). */
   failNextConnects(n: number, error?: Error): void;
   denyDevices(deny: boolean): void;
+  /**
+   * Spec 115: from the next connect, the microphone and camera joined with are not on yet (the browser is still asking), until
+   * the returned function says what became of them.
+   */
+  holdDevices(): (how: "on" | "refused") => Promise<void>;
   devices: DeviceList;
   /**
    * Spec 075 AC-004: play unplugging: the device leaves the browser's list and every open call hears the change.
@@ -95,6 +104,7 @@ export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
   const self = opts.self ?? { id: "u:4242", name: "Test Learner" };
   let failures: { n: number; error: Error } = { n: 0, error: new Error("connect failed") };
   let deny = false;
+  let held: { ready: Promise<void>; settled: (() => void)[] } | null = null;
   const connections: FakeCall[] = [];
   const engine: FakeEngine = {
     calls: { listDevices: 0, previews: [], previewsStopped: 0, connects: [] },
@@ -127,6 +137,17 @@ export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
     },
     denyDevices(d) {
       deny = d;
+    },
+    holdDevices() {
+      let resolve = () => {};
+      const hold = { ready: new Promise<void>((r) => (resolve = r)), settled: [] as (() => void)[] };
+      held = hold;
+      return async (how) => {
+        held = null;
+        if (how === "on") hold.settled.forEach((turnOn) => turnOn());
+        resolve();
+        await hold.ready;
+      };
     },
     unplug(deviceId, { switchedFirst = false } = {}) {
       const keep = (list: DeviceList["audioInputs"]) => list.filter((d) => d.deviceId !== deviceId);
@@ -171,8 +192,8 @@ export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
         ...self,
         picture: self.picture ?? null,
         local: true,
-        mic: options.mic && !deny,
-        camera: options.camera && !deny,
+        mic: options.mic && !deny && !held,
+        camera: options.camera && !deny && !held,
         screen: false,
         speaking: false,
       };
@@ -257,6 +278,11 @@ export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
           [...hostMuteListeners].forEach((cb) => cb(source));
           emit();
         },
+        ...(held ? { ready: held.ready } : {}),
+        stopTrack(source) {
+          local[source] = false;
+          emit();
+        },
         async setMicrophone(on) {
           call.calls.mic.push(on);
           if (on) call.turnedOnWith.push({ kind: "audioinput", deviceId: active.audioinput ?? null });
@@ -333,6 +359,11 @@ export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
           emit();
         },
       };
+      held?.settled.push(() => {
+        local.mic = options.mic;
+        local.camera = options.camera;
+        emit();
+      });
       connections.push(call);
       return call;
     },

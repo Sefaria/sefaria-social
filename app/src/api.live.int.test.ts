@@ -94,7 +94,7 @@ describe("spec 056: live status of posted sessions", () => {
     expect((await report(h, { room: MISSING, ref: "Genesis 9:9", participants: 1, at })).status).toBe(204);
     expect((await report(h, { room: `b_${MISSING}`, ref: "Genesis 9:9", participants: 1, at })).status).toBe(204);
 
-    expect(await h.sql("select relay_room, ref, participants from live_status order by relay_room")).toEqual(
+    expect(await h.sql('select relay_room, ref, participants from live_status order by relay_room collate "C"')).toEqual(
       [
         { relay_room: s.room, ref: "Genesis 1:2", participants: 2 },
         { relay_room: `b_${s.broadcast}`, ref: "Exodus 3:1", participants: 5 },
