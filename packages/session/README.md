@@ -22,3 +22,9 @@ records the reader commit, the sha256 of every copied file, and each local chang
   is dropped whole, before it is read, so it clears nothing. The relay takes `sel` out of a status in a broadcast's room, so
   that room holds none. Presence only: never in a stream, so never
   in a recording. An older client ignores it.
+- The client's side of selections: the option `selection` (`SelectionSource`: `get`, `subscribe`) and `getState().selections`, a map
+  from member id to `Selection`. It holds the others' only, never this member's, and only of members in `participants`; the map, and
+  each selection in it, is the same object while unchanged. Its order means nothing: go by `participants` for the join order. A new
+  selection is sent after 300 ms of stillness, only if it was made while `canPublish` holds and off a private page; its end is sent
+  at once. If the room's last `selected` for this member is not what was sent, the whole status goes again after 1.2 s, at most 3
+  times. Without a source nothing is sent, kept or reported, and the map stays empty.

@@ -31,10 +31,12 @@ import {
   type Envelope,
   type LeadershipMode,
   isPlace,
+  parseSelection,
   type Participant,
   type ParticipantId,
   type Place,
   type PresenceMessage,
+  type Selection,
   type StateChannelMessage,
 } from "./protocol";
 import { parseRoomEnvelope } from "./incoming";
@@ -73,6 +75,11 @@ export interface SessionState {
   status: SessionStatus;
   room: RoomState;
   participants: PresentParticipant[];
+  /**
+   * Spec 112: what the other members have selected, by member; only members in `participants`, and never this one. The map, and
+   * each member's selection in it, is the same object while it is unchanged. Empty without the `selection` option.
+   */
+  selections: ReadonlyMap<ParticipantId, Selection>;
   /** Whose stream is being followed now (picked, else the spotlight holder); null when nobody (or self leads). */
   following: ParticipantId | null;
   /** The participant the person picked with follow(id); null means "follow the spotlight". */
@@ -110,6 +117,12 @@ export interface StreamFactories {
   createStreamReader(api: ReaderStateApi, ctx: ApplyContext): StreamReader;
 }
 
+/** What this reader has selected (spec 112): `subscribe` fires when `get()` may answer differently. */
+export interface SelectionSource {
+  get(): Selection | null;
+  subscribe(cb: () => void): () => void;
+}
+
 export interface SessionClientOptions {
   api: ReaderStateApi;
   transport: StateTransport<AnyEnvelope>;
@@ -142,6 +155,12 @@ export interface SessionClientOptions {
   place?: (snapshot: ReaderSnapshot) => string | null;
   /** How long the reader must be still before a new place is sent (ms). Default 500. */
   placeQuietMs?: number;
+  /**
+   * Spec 112 (local change in social's copy): what this reader has selected. With it, a selection made while `canPublish` holds,
+   * off a private page, is sent as `sel` once it has been still for 300 ms, and its end at once; and the others' are kept in
+   * `selections`. Without it (null), no status carries `sel` and what the others select is ignored.
+   */
+  selection?: SelectionSource | null;
   /** Errors worth knowing about (`room_message_invalid`: a presence message from the room failed its checks), each name once. */
   report?: (name: string) => void;
 }
@@ -155,6 +174,11 @@ const SETTLE_MS = 400;
 const PASS_ON_MS = 150;
 /** Spec 067 AC-001: a place is sent once the reader has been still this long. */
 const PLACE_QUIET_MS = 500;
+/** Spec 112 AC-002: a selection is sent once it has been still this long. */
+const SELECTION_QUIET_MS = 300;
+/** Spec 112: how long to wait for the room to say it holds a selection, past its one-second rate window; and how often to ask. */
+const SELECTION_ECHO_MS = 1_200;
+const SELECTION_RESENDS = 3;
 
 const INITIAL_ROOM: RoomState = { spotlight: null, term: 0, mode: "presenter", hands: [], ended: false };
 
@@ -194,6 +218,14 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
   /** Spec 067: the place last settled on (sent with presence), and the timer that settles the next one. */
   let settledPlace: Place | null = null;
   let placeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Spec 112: this reader's selection as last settled on (what the room should hold), and the timer that settles the next one. */
+  let settledSelection: Selection | null = null;
+  let selectionTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Spec 112, as JSON: the selection last sent on this connection, and the one the room last said it holds for this member. */
+  let sentSelection = "null";
+  let roomSelection = "null";
+  let echoTimer: ReturnType<typeof setTimeout> | null = null;
+  let selections: SessionState["selections"] = new Map();
   const reported = new Set<string>();
 
   const listeners = new Set<() => void>();
@@ -234,6 +266,7 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
       status: computeStatus(),
       room,
       participants,
+      selections,
       following: target(),
       chosen,
       self,
@@ -249,6 +282,7 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
       next.status !== state.status ||
       next.room !== state.room ||
       next.participants !== state.participants ||
+      next.selections !== state.selections ||
       next.following !== state.following ||
       next.chosen !== state.chosen ||
       next.warnings !== state.warnings ||
@@ -275,8 +309,16 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
   const sendState = (body: StateChannelMessage) => send({ ch: "state", body });
   const sendPresence = (body: PresenceMessage) => send({ ch: "presence", body });
 
-  /** Presence says whom I am actually watching: null when leading, paused, or nobody. Sent only when it changes. */
-  function syncPresence(): void {
+  /**
+   * Presence says whom I am actually watching: null when leading, paused, or nobody. Sent only when it changes, or `again` when
+   * the room seems to have dropped it.
+   */
+  function syncPresence(again = false): void {
+    // Before anything else, also while the connection is down: what may not be said is forgotten, not kept for later.
+    if (!maySay()) {
+      settledSelection = null;
+      cancelSelectionTimer();
+    }
     if (ended || transport.status !== "open" || !roomKnown) return;
     const following = state.status === "live" || state.status === "leader-away" ? target() : null;
     // Spec 067: no place of my own while I follow someone, nor whenever the place itself says none (checked now, not after the quiet).
@@ -287,19 +329,101 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
     if (now === null) settledPlace = null;
     else if (following === null && !placeTimer) settledPlace = now;
     const at = !opts.place ? undefined : following !== null || now === null ? null : settledPlace;
-    const key = JSON.stringify([following, away, at]);
-    if (key === lastPresence) return;
+    const sel = JSON.stringify(settledSelection);
+    const key = JSON.stringify([following, away, at, sel]);
+    if (key === lastPresence && !again) return;
     lastPresence = key;
-    sendPresence({ type: "status", following, away, ...(at !== undefined ? { at } : {}) });
+    const reselected = sel !== sentSelection;
+    sentSelection = sel;
+    sendPresence({
+      type: "status",
+      following,
+      away,
+      ...(at !== undefined ? { at } : {}),
+      ...(reselected || again ? { sel: settledSelection } : {}),
+    });
+    if (reselected) expectEcho(SELECTION_RESENDS);
+  }
+
+  /** May this reader's place and selection be said now? Not while social keeps it out of the room's reader, nor on a private page. */
+  function maySay(): boolean {
+    return !ended && (!opts.canPublish || opts.canPublish()) && !isPrivateUrl(api.getSnapshot().url);
+  }
+
+  // ── Own selection (spec 112) ──────────────────────────────────────────────────────────────────────────────
+
+  function cancelSelectionTimer(): void {
+    if (selectionTimer) clearTimeout(selectionTimer);
+    selectionTimer = null;
+  }
+
+  /** What is selected now, checked as the room will check it, if it may be said. */
+  function currentSelection(): Selection | null {
+    return opts.selection && maySay() ? parseSelection(opts.selection.get()) : null;
+  }
+
+  /**
+   * The selection changed. Only this ever takes a selection up, so one made outside the room's reader stays unsaid when the
+   * reader comes in (AC-007). A new one waits until it is still; none, or one the room would refuse, goes at once.
+   */
+  function onSelection(): void {
+    if (ended) return;
+    cancelSelectionTimer();
+    const now = currentSelection();
+    if (now === null) settledSelection = null;
+    else if (JSON.stringify(now) !== JSON.stringify(settledSelection))
+      selectionTimer = setTimeout(() => {
+        selectionTimer = null;
+        settledSelection = currentSelection();
+        syncPresence();
+      }, SELECTION_QUIET_MS);
+    syncPresence();
+  }
+
+  /**
+   * The room says back what it holds, to the sender too. Over its rate limit it loses a new selection, and says nothing if it held
+   * none: when its last word is not what was sent, the whole status goes again, a few times (an old relay never answers).
+   */
+  function expectEcho(resends: number): void {
+    if (echoTimer) clearTimeout(echoTimer);
+    echoTimer = null;
+    if (settledSelection === null || resends === 0) return;
+    echoTimer = setTimeout(() => {
+      if (roomSelection === sentSelection) return;
+      syncPresence(true);
+      expectEcho(resends - 1);
+    }, SELECTION_ECHO_MS);
+  }
+
+  // ── The others' selections (spec 112) ─────────────────────────────────────────────────────────────────────
+
+  function onSelected(id: ParticipantId, sel: Selection | null): void {
+    if (!opts.selection) return;
+    if (id === self.id) {
+      roomSelection = JSON.stringify(sel);
+      return;
+    }
+    // Someone not in the list has no name to show it under. The room sends the list first, so this loses none.
+    if (sel && !participants.some((p) => p.id === id)) return;
+    if (JSON.stringify(sel) === JSON.stringify(selections.get(id) ?? null)) return;
+    const next = new Map(selections);
+    if (sel) next.set(id, sel);
+    else next.delete(id);
+    selections = next;
+    update();
+  }
+
+  /** Keep the selections of these members only; the same map when that is all of them. */
+  function keepSelections(keep: (id: ParticipantId) => boolean): void {
+    const kept = [...selections].filter(([id]) => keep(id));
+    if (kept.length < selections.size) selections = new Map(kept);
   }
 
   // ── Own place (spec 067) ──────────────────────────────────────────────────────────────────────────────────
 
   /** Where this reader is now, if it may say: none on a private page or while social keeps it out of the room's reader. */
   function currentPlace(): Place | null {
-    if (!opts.place) return null;
-    if (opts.canPublish && !opts.canPublish()) return null;
-    if (isPrivateUrl(api.getSnapshot().url)) return null;
+    if (!opts.place || !maySay()) return null;
     let ref: string | null = null;
     try {
       ref = opts.place(outgoing.getSnapshot());
@@ -455,15 +579,20 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
       update();
       return;
     }
+    if (body.type === "selected") return onSelected(body.id, body.sel);
     if (body.type !== "participants") return;
     participants = body.participants;
     participantsKnown = true;
+    keepSelections((id) => participants.some((p) => p.id === id));
     update();
   }
 
   function onMessage(raw: AnyEnvelope): void {
     if (ended) return;
-    const env = parseRoomEnvelope(raw, () => reportOnce("room_message_invalid"));
+    const env = parseRoomEnvelope(raw, (type) => {
+      // Spec 112 AC-009: without a source, selections are ignored, good or bad.
+      if (type !== "selected" || opts.selection) reportOnce("room_message_invalid");
+    });
     if (!env) return;
     if (env.ch === "state") onStateMessage(env);
     else if (env.ch === "control") onControl(env.body);
@@ -472,11 +601,16 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
 
   function onStatus(status: TransportStatus): void {
     if (ended) return;
+    // Spec 112: a selection lasts no longer than the connection it came on, the others' and this reader's own.
+    keepSelections(() => false);
+    sentSelection = roomSelection = "null";
+    expectEcho(0);
     if (status === "open") {
       const reopening = wasOpen;
       wasOpen = true;
       roomKnown = false;
       lastPresence = null;
+      if (selectionTimer) settledSelection = null; // being replaced: the next one is sent when it is still
       settledPlace = currentPlace(); // a (re)join says where this reader is at once
       join();
       // On reopen, the reader may have missed messages: ask for a fresh keyframe of whoever we follow.
@@ -576,7 +710,8 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
   // reporting its first position after a join, a column restoring its anchor — and must not pause a follower (it did, 1 join in 15).
   // With `drifted` (spec 048), input only starts the comparison; the place decides.
   offs.push(api.onLocalInput(onInput));
-  if (opts.place) offs.push(api.subscribe(onOwnChange, { scope: "moment" }));
+  if (opts.place || opts.selection) offs.push(api.subscribe(onOwnChange, { scope: "moment" }));
+  if (opts.selection) offs.push(opts.selection.subscribe(onSelection));
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", onVisibility);
     offs.push(() => document.removeEventListener("visibilitychange", onVisibility));
@@ -590,6 +725,9 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
     cancelSettle();
     if (placeTimer) clearTimeout(placeTimer);
     placeTimer = null;
+    cancelSelectionTimer();
+    expectEcho(0);
+    keepSelections(() => false);
     if (passOnTimer) clearTimeout(passOnTimer);
     passOnTimer = null;
     writer?.stop();
