@@ -452,6 +452,18 @@ export function createRoom({ now, graceMs = 30_000, endAfterMs = 120_000, limits
     return out;
   }
 
+  /**
+   * Spec 112 AC-006: a status over the rate limit is dropped, but when it says the selection held is not the member's any more,
+   * that one ends; a new one is the client's to send again. No flood: each time needs a selection accepted within the limit.
+   */
+  function endStaleSelection(conn: Conn, body: PresenceMessage): Outgoing[] {
+    if (ended || conn.participant === null || body.type !== "status" || body.sel === undefined) return [];
+    const member = members.get(conn.participant)!;
+    if (member.sel === null || JSON.stringify(body.sel) === JSON.stringify(member.sel)) return [];
+    member.sel = null;
+    return [selected(member.participant.id, null)];
+  }
+
   // ── The room ────────────────────────────────────────────────────────────────────────────────────────────────
 
   return {
@@ -472,7 +484,7 @@ export function createRoom({ now, graceMs = 30_000, endAfterMs = 120_000, limits
       if (!envelope) return [];
       // Whatever the client put in from/seq/t/term is ignored: parseEnvelope keeps only ch and body.
       if (envelope.ch !== "state" && !(envelope.ch === "control" && envelope.body.type === "leave") && overRate(conn, "control"))
-        return [];
+        return envelope.ch === "presence" ? endStaleSelection(conn, envelope.body) : [];
       switch (envelope.ch) {
         case "control":
           return handleControl(connId, conn, envelope.body);

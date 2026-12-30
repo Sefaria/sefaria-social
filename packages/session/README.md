@@ -17,5 +17,8 @@ records the reader commit, the sha256 of every copied file, and each local chang
   lost the connection, came back on another or as someone else, or the session ended). The list never carries `sel`: who joins
   gets the list, then one `selected`, alone, for each other member who has a selection. A client keeps the selections it holds
   when a list arrives, drops those of members no longer in it, and drops all when its own connection is lost or it joins again.
-  The largest valid selection fits the 16 KB frame. Presence only: never in a stream, so never
+  The largest valid selection fits the 16 KB frame. A status over the rate limit is dropped, but one whose `sel` differs from
+  the selection held still ends that one; a new selection dropped this way is the client's to send again. A message over 16 KB
+  is dropped whole, before it is read, so it clears nothing. The relay takes `sel` out of a status in a broadcast's room, so
+  that room holds none. Presence only: never in a stream, so never
   in a recording. An older client ignores it.
