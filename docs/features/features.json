@@ -3991,6 +3991,35 @@
       "changed": []
     },
     {
+      "id": "SESS-086",
+      "area": "sess",
+      "name": "The faces stay in view over an enlarged shared screen, and can be tucked away",
+      "description": "While a shared screen is enlarged, in full screen too, the call's faces float over it in a panel at the top inline-end corner: at most four and +N, in the call window's order, with names, muted marks and speaking rings. Hide faces leaves a pill of avatars with Show faces and stops their video. The panel's handle drags it to any corner of the share, or offers the four corners in a menu. The choice and the corner last for the call and are stored nowhere; the call window comes back as it was.",
+      "status": "built",
+      "spec": "110",
+      "acs": [
+        "110/AC-001",
+        "110/AC-002",
+        "110/AC-003",
+        "110/AC-004",
+        "110/AC-005",
+        "110/AC-006",
+        "110/AC-007",
+        "110/AC-008"
+      ],
+      "surfaces": [
+        "call"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/features/av/Tiles.test.tsx",
+        "app/src/surface/faces-panel.test.tsx",
+        "e2e/screen-share.spec.ts"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "SHIUR-001",
       "area": "shiur",
       "name": "Shiur page at /social/s/$shiurId",

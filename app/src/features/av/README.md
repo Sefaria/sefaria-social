@@ -17,3 +17,11 @@ have moved off one that went away when it emits the event. What happened to a de
 (`unplugged`; `lost`: no other device of the kind could be used; `denied`: the browser blocks it; `unavailable`: busy or gone),
 shown by `DeviceMenu.tsx` in a live region above the controls. A failed switch is reported as `{ kind: "device_<kind>_<reason>" }`
 only: no device name or id, in reports or logs.
+
+The enlarged screen (spec 101) and the faces over it (spec 110): `screen-stage.tsx` draws a modal dialog beside the call window.
+`FacesPanel.tsx` lies over the share's row of that dialog, inside the element that goes full screen, and draws the window's own
+tiles (`<Tiles faces>`: at most four, no shared screens, none of the window's controls) or, hidden, the pill's avatars
+(`PillFaces`). Whether the faces are hidden and in which corner they sit (`faces-panel.ts`) is React state in `useScreenStage`:
+it lasts for the call, through a reconnect, and is not stored. The panel's handle moves it: dragged (`use-faces-drag.ts`,
+snapped by `window-geometry.ts` over the share's row) or from a menu of the four corners. `video-visibility.ts` is the one owner
+of whose video the call receives: the union of the window's tiles, the enlarged screen's participant and the faces.

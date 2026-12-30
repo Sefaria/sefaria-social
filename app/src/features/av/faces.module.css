@@ -1,0 +1,196 @@
+/* Spec 110: the faces over an enlarged screen. The panel shares the share's row of the stage's grid (av.module.css), so it is over
+   the share and never over the bar above it or the controls below it. */
+.panel {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  grid-row: 2;
+  grid-column: 1;
+  box-sizing: border-box;
+  inline-size: 264px;
+  max-inline-size: 45%;
+  max-block-size: calc(100% - 2 * var(--sefaria-space-2));
+  margin: var(--sefaria-space-2);
+  padding: var(--sefaria-space-1);
+  border: 1px solid var(--sefaria-color-border-strong);
+  border-radius: var(--sefaria-radius-lg);
+  background: var(--sefaria-color-surface);
+  color: var(--sefaria-color-text);
+  font-size: 0.8125rem;
+}
+
+.panel[data-corner="top-start"] {
+  place-self: start start;
+}
+
+.panel[data-corner="top-end"] {
+  place-self: start end;
+}
+
+.panel[data-corner="bottom-start"] {
+  place-self: end start;
+}
+
+.panel[data-corner="bottom-end"] {
+  place-self: end end;
+}
+
+/* The pill: avatars and Show faces in one row, as wide as they are. */
+.collapsed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sefaria-space-1);
+  inline-size: auto;
+  max-inline-size: calc(100% - 2 * var(--sefaria-space-2));
+}
+
+.collapsed .button {
+  margin-inline-start: var(--sefaria-space-1);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sefaria-space-1);
+  margin-block-end: var(--sefaria-space-1);
+}
+
+/* The handle fills the bar up to Hide faces. Touch drags it, instead of scrolling what is under it. */
+.handle {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  min-inline-size: 24px;
+  min-block-size: 28px;
+  padding-inline: var(--sefaria-space-1);
+  border: 0;
+  border-radius: var(--sefaria-radius-pill);
+  background: transparent;
+  color: var(--sefaria-color-text-muted);
+  font: inherit;
+  text-align: start;
+  cursor: grab;
+  touch-action: none;
+}
+
+.dragging,
+.dragging .handle {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: grabbing;
+}
+
+/* When the dialog is short the faces scroll, and the bar stays. */
+.tiles {
+  grid-row: 2;
+  grid-column: 1;
+  min-block-size: 0;
+  overflow: auto;
+}
+
+/* The four corners lie over the faces, under the bar. In the same row of the panel's grid, the panel is never shorter than the
+   menu, so the whole menu is over the share in every corner. */
+.menu {
+  z-index: 1;
+  display: grid;
+  grid-row: 2;
+  grid-column: 1;
+  align-self: start;
+  box-sizing: border-box;
+  max-block-size: 100%;
+  overflow: auto;
+  border: 1px solid var(--sefaria-color-border-strong);
+  border-radius: var(--sefaria-radius-lg);
+  background: var(--sefaria-color-surface);
+}
+
+.menu button {
+  min-block-size: 24px;
+  padding-inline: var(--sefaria-space-2);
+  border: 0;
+  border-radius: var(--sefaria-radius-lg);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.menu button:hover {
+  background: var(--sefaria-color-highlight);
+}
+
+/* For screen readers only: where the panel went. */
+.status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.button {
+  min-inline-size: 24px;
+  min-block-size: 28px;
+  padding-inline: var(--sefaria-space-2);
+  border: 1px solid var(--sefaria-color-border-strong);
+  border-radius: var(--sefaria-radius-pill);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:focus-visible,
+.handle:focus-visible {
+  outline: 2px solid var(--sefaria-color-focus);
+  outline-offset: 1px;
+}
+
+/* Both lie where the panel's edge or a scrolling menu would crowd or clip a ring outside them. */
+.tiles:focus-visible,
+.menu button:focus-visible {
+  outline: 2px solid var(--sefaria-color-focus);
+  outline-offset: -2px;
+}
+
+/* The call's tiles, two across and shaped like a camera picture, instead of filling the call window's height. */
+.panel ul {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: auto;
+  gap: var(--sefaria-space-1);
+  min-block-size: 0;
+}
+
+.panel li {
+  aspect-ratio: 4 / 3;
+}
+
+.panel li[data-more-participants] {
+  grid-column: 1 / -1;
+  aspect-ratio: auto;
+  padding-block: var(--sefaria-space-1);
+}
+
+/* The name label is smaller than the window's, so a usual name fits its tile; a longer one ends in an ellipsis. */
+.panel li > span:last-child {
+  inset-block-end: var(--sefaria-space-1);
+  inset-inline-start: var(--sefaria-space-1);
+  box-sizing: border-box;
+  max-inline-size: calc(100% - 2 * var(--sefaria-space-1));
+  padding: 2px 6px;
+  font-size: 0.6875rem;
+}
+
+.panel li bdi {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

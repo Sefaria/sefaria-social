@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { useStrings } from "~/features/shell/use-strings";
 import type { CallController } from "./call-controller";
-import { setTilesVisible } from "./video-visibility";
+import { setFacesVisible, setTilesVisible } from "./video-visibility";
 import type { CallParticipant, TrackSource } from "./media";
 import { useCallWindowSize } from "./CallWindow";
 import { EnlargeIcon, MicIcon, initialsOf } from "./icons";
@@ -94,6 +94,9 @@ export function Video({
 /** How many tiles each window size holds (spec 035 AC-003); the rest show as "+N". */
 export const TILE_LIMIT: Record<SizeName | "strip", number> = { pill: 0, small: 4, medium: 4, large: 9, custom: 4, strip: 1 };
 
+/** How many faces show over an enlarged screen (spec 110 AC-003), whatever the call window's size. */
+const FACES_LIMIT = 4;
+
 /** The phone strip's one tile: whoever is speaking, else the first other person, else the viewer (spec 037). */
 export function speakerFirst(participants: CallParticipant[]): CallParticipant[] {
   const rank = (p: CallParticipant) => (!p.local && p.speaking ? 0 : !p.local ? 1 : 2);
@@ -115,22 +118,28 @@ export function tileOrder(participants: CallParticipant[]): CallParticipant[] {
  * The call's tiles (spec 034 AC-006): one per participant, with their camera when it is on, their name, a muted mark and a
  * speaking ring; screen shares get their own tile. Audio plays through the engine's hidden elements, not here. The window's
  * size decides how many tiles show (spec 035); only participants with a tile receive video (AC-011), and audio is untouched.
+ *
+ * With `faces` they are the faces shown over an enlarged screen (spec 110): the same tiles, at most four, without the shared
+ * screens and without what the call window's tiles offer (Enlarge, follow, the owner's menu).
  */
 export function Tiles({
   controller,
   participants,
   onPick,
+  faces = false,
 }: {
   controller: CallController;
   participants: CallParticipant[];
   /** Spec 048 AC-007: the viewer clicked another person's tile (to follow them in the room). */
   onPick?: (participantId: string) => void;
+  /** Spec 110: draw the faces over the enlarged screen, which ask for their own video beside the window's tiles. */
+  faces?: boolean;
 }) {
   const t = useStrings();
   const stage = useContext(ScreenStageContext);
   const size = useCallWindowSize();
-  const ordered = size === "strip" ? speakerFirst(participants) : tileOrder(participants);
-  const shown = ordered.slice(0, TILE_LIMIT[size]);
+  const ordered = size === "strip" && !faces ? speakerFirst(participants) : tileOrder(participants);
+  const shown = ordered.slice(0, faces ? FACES_LIMIT : TILE_LIMIT[size]);
   const more = ordered.length - shown.length;
   const visibleKey = shown
     .filter((p) => !p.local)
@@ -139,10 +148,11 @@ export function Tiles({
   useEffect(() => {
     const media = controller.media();
     if (!media) return;
-    setTilesVisible(media, visibleKey ? visibleKey.split(",") : []);
-    return () => setTilesVisible(media, []);
-  }, [controller, visibleKey]);
-  const screens = shown.filter((p) => p.screen);
+    const setVisible = faces ? setFacesVisible : setTilesVisible;
+    setVisible(media, visibleKey ? visibleKey.split(",") : []);
+    return () => setVisible(media, []);
+  }, [controller, visibleKey, faces]);
+  const screens = faces ? [] : shown.filter((p) => p.screen);
   return (
     <ul className={styles.tiles}>
       {screens.map((p) => (
@@ -178,7 +188,7 @@ export function Tiles({
               <ParticipantPhoto picture={p.picture} className={styles.initialsPhoto} />
             </span>
           )}
-          {onPick && !p.local && (
+          {onPick && !faces && !p.local && (
             <button
               type="button"
               className={styles.tilePick}
@@ -198,7 +208,7 @@ export function Tiles({
             {p.local && <> ({t.you})</>}
             {!p.mic && <span className={styles.muted}> · {t.muted}</span>}
           </span>
-          <TileMenu controller={controller} participant={p} />
+          {!faces && <TileMenu controller={controller} participant={p} />}
         </li>
       ))}
       {more > 0 && (
