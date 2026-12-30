@@ -1,6 +1,6 @@
 // The broadcast filters and tickets (spec 043, T-002), pure: no workerd. The relay's own behaviour is in relay.test.ts.
 import { describe, expect, it } from "vitest";
-import { admitFromViewer, forViewer, isBroadcastRoom, withRole } from "./broadcast";
+import { admitFromViewer, forViewer, isBroadcastRoom, withRole, withoutSelection } from "./broadcast";
 import type { Outgoing } from "./room";
 import { signTicket, ticketFromProtocols, verifyTicket, type Ticket } from "./ticket";
 
@@ -68,6 +68,22 @@ describe("broadcast filters", () => {
       body: { type: "room", spotlight: "9", term: 1, mode: "presenter", hands: [], ended: false },
     };
     expect(forViewer(room)).toBe(room);
+  });
+
+  // @feature SESS-066 Broadcast a session and watch it as a view-only viewer
+  it("takes the selection out of a status and leaves everything else as it was", () => {
+    const status = { type: "status", following: null, away: true, at: { ref: "Genesis 12:3" } };
+    const sel = [{ ref: "Genesis 12:3", lang: "he", versionKey: "k", start: 1, end: 2 }];
+    expect(JSON.parse(withoutSelection(msg("presence", { ...status, sel })))).toEqual({ ch: "presence", body: status });
+    expect(JSON.parse(withoutSelection(msg("presence", { ...status, sel: null })))).toEqual({ ch: "presence", body: status });
+    const others = [
+      msg("presence", status),
+      msg("state", { type: "resync", of: "1", sel }),
+      "not json",
+      "null",
+      '{"ch":"presence"}',
+    ];
+    expect(others.map(withoutSelection)).toEqual(others);
   });
 
   // @feature SESS-066 Broadcast a session and watch it as a view-only viewer

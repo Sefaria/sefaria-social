@@ -113,7 +113,7 @@ describe("the Recording badge and notices (spec 041)", () => {
 
   // @feature SESS-064 Record a room's session (state and call media) in the owner's browser
   // @ac 041/AC-008
-  it("tells the owner when a recording stopped because the upload failed", async () => {
+  it("tells the owner when a recording stopped because its uploads failed", async () => {
     const { RecordButton } = await load(mods.button, "./RecordButton.tsx");
     const controllerMod = await load(mods.controller, "./recording-controller.ts");
     const { HostContext } = await load(mods.host, "../host/host-context.tsx");
@@ -133,7 +133,7 @@ describe("the Recording badge and notices (spec 041)", () => {
       createMixer: () => ({ stream, setTracks: () => undefined, dispose: () => undefined }),
       createCompositor: () => ({ stream, start: () => undefined, stop: () => undefined, draw: () => undefined }),
       createRecorder: (o) => {
-        fail = () => o.onChange?.("failed");
+        fail = () => o.onChange?.("failed", { reason: "connection-lost", savedUntil: null });
         return {
           start: () => undefined,
           stop: async () => undefined,
@@ -153,7 +153,9 @@ describe("the Recording badge and notices (spec 041)", () => {
     await vi.waitFor(() => expect(button()?.textContent).toBe("Stop recording"));
     expect(el.querySelector("[data-recording-elapsed]")?.textContent).toBe("Recording 00:00");
     await act(async () => fail!());
-    expect(el.querySelector("[role=alert]")?.textContent).toBe("Recording stopped: the upload failed");
+    expect(el.querySelector("[role=alert]")?.textContent).toBe(
+      "Recording stopped: the connection to Sefaria was lost for too long. Nothing was saved.",
+    );
     expect(button()?.textContent).toBe("Record");
   });
 });

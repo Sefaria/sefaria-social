@@ -31,7 +31,8 @@ function initials(name: string): string {
   return (first + last).toUpperCase();
 }
 
-function toneOf(id: string): string {
+/** A person's colour, from their id: also of the words they select in a room (spec 112). */
+export function toneOf(id: string): string {
   let h = 0;
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return TONES[h % TONES.length]!;

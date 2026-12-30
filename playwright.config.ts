@@ -37,12 +37,20 @@ export default defineConfig({
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     // Several browser contexts and shared server state: the rooms and feed journeys, the live-card journey (its viewer's
-    // timeline would show the other project's card), the feed's visual baselines and the release rehearsal (its own target
-    // and port) run once, on desktop.
+    // timeline would show the other project's card), the feed's visual baselines, the release rehearsal (its own target
+    // and port) and the recording through an outage (its own API process and port) run once, on desktop.
     {
       name: "phone",
       use: { ...devices["Pixel 7"] },
-      testIgnore: ["reader/**", "rooms.spec.ts", "feed.spec.ts", "feed-visual.spec.ts", "live-cards.spec.ts", "release.spec.ts"],
+      testIgnore: [
+        "reader/**",
+        "rooms.spec.ts",
+        "feed.spec.ts",
+        "feed-visual.spec.ts",
+        "live-cards.spec.ts",
+        "release.spec.ts",
+        "recording-outage.spec.ts",
+      ],
     },
   ],
 });

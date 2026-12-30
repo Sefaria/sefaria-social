@@ -1,5 +1,5 @@
 // React hooks over the recording controller and the room's recording state (spec 041 AC-006).
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { z } from "zod";
 import { useHost } from "~/features/host/host-context";
 import { useRoomsApi } from "~/features/api/rooms-api";
@@ -21,6 +21,72 @@ export function useRecordingView(controller: RecordingController | null): Record
     () => controller?.view() ?? IDLE,
     () => IDLE,
   );
+}
+
+/** True inside an open modal dialog (the enlarged shared screen): everything outside it is inert, so not read out. */
+export const InModal = createContext(false);
+
+/** The controls and notices on the page that say what the recording has to say, in the order they came. */
+interface NoticePlaces {
+  mounted: { modal: boolean }[];
+  listeners: Set<() => void>;
+}
+const noticePlaces = new WeakMap<RecordingController, NoticePlaces>();
+function placesOf(controller: RecordingController): NoticePlaces {
+  let places = noticePlaces.get(controller);
+  if (!places) noticePlaces.set(controller, (places = { mounted: [], listeners: new Set() }));
+  return places;
+}
+const subscribeTo = (places: NoticePlaces) => (cb: () => void) => {
+  places.listeners.add(cb);
+  return () => void places.listeners.delete(cb);
+};
+
+/**
+ * Registers the calling component as a place that shows the recording's notices, and answers whether it is the one that announces
+ * them. The call window's and the room window's Record controls are often on the page together, and a screen reader should hear a
+ * notice once (spec 108 AC-002): the one that was there first says it, the next takes over when it goes. One in an open modal
+ * dialog goes before them all while it is there.
+ */
+export function useNoticePlace(controller: RecordingController): boolean {
+  const places = placesOf(controller);
+  const modal = useContext(InModal);
+  const self = useMemo(() => ({ modal }), [modal]);
+  // Before the browser paints: the card that stands in (RecordingCard.tsx) is never seen beside a place that has just come.
+  useLayoutEffect(() => {
+    const changed = () => [...places.listeners].forEach((cb) => cb());
+    places.mounted.push(self);
+    changed();
+    return () => {
+      places.mounted.splice(places.mounted.indexOf(self), 1);
+      changed();
+    };
+  }, [places, self]);
+  return useSyncExternalStore(
+    useMemo(() => subscribeTo(places), [places]),
+    () => (places.mounted.find((p) => p.modal) ?? places.mounted[0]) === self,
+    () => false,
+  );
+}
+
+/** Whether any such place is on the page. */
+export function useHasNoticePlace(controller: RecordingController): boolean {
+  const places = placesOf(controller);
+  return useSyncExternalStore(
+    useMemo(() => subscribeTo(places), [places]),
+    () => places.mounted.length > 0,
+    () => false,
+  );
+}
+
+/** Renders again every second while `on`, for a time that goes on. */
+export function useSeconds(on: boolean) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const timer = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, [on]);
 }
 
 /** This browser is recording (or finishing) a room: the given one, or any when none is given. */

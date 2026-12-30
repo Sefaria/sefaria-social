@@ -166,7 +166,12 @@
         "app/src/api.recordings.int.test.ts"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "108",
+          "date": "2026-12-30"
+        }
+      ]
     },
     {
       "id": "API-050",
@@ -1320,6 +1325,31 @@
         "app/src/features/feed/FeedPage.test.tsx"
       ],
       "since": "2026-12-22",
+      "changed": []
+    },
+    {
+      "id": "HOST-013",
+      "area": "host",
+      "name": "SurfaceHost 1.4: the viewer's selection, and marks on words inside segments",
+      "description": "The pinned contract is SurfaceHost 1.4: reader.selection reports what the viewer selected in segment text as positions, never words, and reader.segments.ranges marks words, or the whole segment lightly where the reader shows another language or version. Every value is checked with a schema. The fake host offers both as the reader does, with select(), markedRanges(), show() and highlightsSupported: false for a 1.3 reader, and the harness shows Genesis 11 and 12 in Hebrew and English.",
+      "status": "built",
+      "spec": "112",
+      "acs": [
+        "112/AC-001",
+        "112/AC-010"
+      ],
+      "surfaces": [
+        "presence",
+        "host-integration",
+        "session"
+      ],
+      "depends_on": {},
+      "tests": [
+        "packages/host-contract/src/schemas.test.ts",
+        "packages/host-contract/src/pin.test.ts",
+        "packages/host-contract/src/fake-host.test.ts"
+      ],
+      "since": "2026-12-30",
       "changed": []
     },
     {
@@ -3912,7 +3942,7 @@
       "id": "SESS-078",
       "area": "sess",
       "name": "A circle beside the verse each person in the room is reading",
-      "description": "In a room's reader, a 16px circle per member beside the segment they are reading (followers folded into whom they follow as +N, never one's own, three per verse then +N), named for the person, place and followers, hollow when away, ringed for the leader; a click opens a popover with Follow. Nothing on a reader older than 1.3.",
+      "description": "In a room's reader, a 16px circle per member beside the segment they are reading (followers folded into whom they follow as +N, never one's own, three per verse then +N), named for the person, place and followers, hollow when away, ringed for the leader (a member who highlights there comes first, looks different and counts on their own: SESS-090); a click opens a popover with Follow. Nothing on a reader older than 1.3.",
       "status": "built",
       "spec": "068",
       "acs": [
@@ -3934,7 +3964,12 @@
         "e2e/segment-presence.spec.ts"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "112",
+          "date": "2026-12-30"
+        }
+      ]
     },
     {
       "id": "SESS-079",
@@ -4178,6 +4213,50 @@
       "changed": []
     },
     {
+      "id": "SESS-090",
+      "area": "sess",
+      "name": "In a room, the words one learner selects are highlighted for everyone, with that learner's circle beside the verse",
+      "description": "In a room's reader, the words a member selects are marked on every other member's page, in that member's colour, once the selection has been still for 300 ms, and unmarked as soon as they clear it, select elsewhere, leave the room's reader or the room, or their connection closes (one that dies without closing goes when the relay notices). A page that shows another language or version marks the whole verse lightly, never other words. Beside each verse they selected is their circle, with a bar under it, named as highlighting there. Only positions are sent, never the words, at most 10 verses at a time, and nothing is kept or recorded. A reader takes at most 400 marks, and circles beside at most 500 verses: past that, the highlights of those who joined last are not drawn, and some marked words have no circle. Followers see and share highlights like anyone. The page does not move, and the viewer's selection and copies stay as they are. Nothing on a reader older than 1.4, or in a broadcast.",
+      "status": "built",
+      "spec": "112",
+      "acs": [
+        "112/AC-002",
+        "112/AC-003",
+        "112/AC-004",
+        "112/AC-005",
+        "112/AC-006",
+        "112/AC-007",
+        "112/AC-008",
+        "112/AC-009",
+        "112/AC-011"
+      ],
+      "surfaces": [
+        "presence",
+        "host-integration",
+        "session"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/features/presence/circles-chunk.test.tsx",
+        "app/src/features/presence/highlights.test.ts",
+        "app/src/features/presence/places.test.ts",
+        "app/src/features/presence/SegmentPresence.test.tsx",
+        "app/src/ui/brand.test.ts",
+        "app/src/features/presence/SegmentHighlights.test.tsx",
+        "app/src/surface/build.contract.test.ts",
+        "packages/session/src/room.test.ts",
+        "packages/session/src/client.test.ts",
+        "packages/session/src/client.room.test.ts",
+        "packages/relay/src/relay.test.ts",
+        "app/src/features/session/selection.test.ts",
+        "app/src/features/session/sessions.test.ts",
+        "test/architecture/segments.test.ts",
+        "e2e/shared-highlights.spec.ts"
+      ],
+      "since": "2026-12-30",
+      "changed": []
+    },
+    {
       "id": "SHIUR-001",
       "area": "shiur",
       "name": "Shiur page at /social/s/$shiurId",
@@ -4291,7 +4370,12 @@
         "e2e/recording.spec.ts"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "108",
+          "date": "2026-12-30"
+        }
+      ]
     },
     {
       "id": "SHIUR-006",
@@ -4523,6 +4607,46 @@
         "app/src/features/shiur/shiur-page.test.tsx",
         "app/src/features/replay/RecordingPage.test.tsx",
         "e2e/recording.spec.ts"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SHIUR-015",
+      "area": "shiur",
+      "name": "A recording keeps going through a short loss of the server, and says exactly why when it has to stop",
+      "description": "While uploads fail for a reason that may pass, the recorder goes on, holds up to 60 MB of chunks in order and retries them for up to ten minutes, and the leader alone sees Recording: reconnecting…; when the server is back the held chunks go up and the recording is one asset that plays through the interruption. When it cannot go on, or reaches a limit (it warns at 90%), it stops, keeps what was stored as a shiur and says exactly why until that is dismissed. The server logs each refused upload by ids and codes only.",
+      "status": "built",
+      "spec": "108",
+      "acs": [
+        "108/AC-001",
+        "108/AC-002",
+        "108/AC-003",
+        "108/AC-004",
+        "108/AC-005",
+        "108/AC-006",
+        "108/AC-007",
+        "108/AC-008",
+        "108/AC-009",
+        "108/AC-010"
+      ],
+      "surfaces": [
+        "recording",
+        "call",
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/api.recording-shiur.int.test.ts",
+        "app/src/features/recording/RecordButton.test.tsx",
+        "app/src/features/recording/RecordingSlot.test.tsx",
+        "app/src/features/recording/card-place.test.ts",
+        "app/src/features/recording/recorder.test.ts",
+        "app/src/features/recording/uploader.test.ts",
+        "app/src/features/room/close.test.ts",
+        "app/src/surface/record-session.test.tsx",
+        "app/src/surface/recording-notices.test.tsx",
+        "e2e/recording-outage.spec.ts"
       ],
       "since": null,
       "changed": []

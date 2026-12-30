@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { CURSOR_TONES } from "./Avatar";
 
 const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const css = (rel: string) => (existsSync(path.join(src, rel)) ? readFileSync(path.join(src, rel), "utf8") : "");
@@ -153,5 +154,52 @@ describe("social in the Sefaria Labs brand (spec 066)", () => {
     expect(rule(post, ".reaction[data-pop] svg")).toContain("animation: ");
     expect(rule(post, '.reaction[aria-pressed="true"] svg')).not.toContain("animation");
     expect(post).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.reaction\[data-pop\] svg\s*\{\s*animation: none;/);
+  });
+});
+
+describe("the circle of a member who highlights (spec 112)", () => {
+  // @feature SESS-090 In a room, the words one learner selects are highlighted for everyone, with that learner's circle beside the verse
+  // @ac 112/AC-005
+  it("has a bar that forced colours keep, and a ring at 3:1 or more in each colour on light, sepia and dark pages", () => {
+    const sheet = css("features/presence/segment-presence.module.css");
+    // Forced colours paint a background over; a border stays.
+    const bar = rule(sheet, ".circle[data-highlighting]::after");
+    expect(bar).toContain("border-block-end: 2px solid var(--sefaria-color-text)");
+    expect(bar).not.toContain("background");
+    const circle = rule(sheet, ".circle[data-highlighting]");
+    expect(circle).toContain("opacity: 1");
+    const lifted = circle.match(
+      /light-dark\(\s*var\(--circle-tone\),\s*color-mix\(in srgb, var\(--circle-tone\) (\d+)%, var\(--sefaria-color-text\)\)\s*\)/,
+    );
+    const share = Number(lifted?.[1] ?? 100) / 100;
+    const channel = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
+    const mixed = (tone: string, ink: string) =>
+      `#${[1, 3, 5]
+        .map((i) =>
+          Math.round(channel(tone, i) * share + channel(ink, i) * (1 - share))
+            .toString(16)
+            .padStart(2, "0"),
+        )
+        .join("")}`;
+    // The reader's surface and page, and in the dark its text (harness/src/reader-tokens.css).
+    const low = Object.values(CURSOR_TONES).flatMap((tone) =>
+      [
+        ...["#ffffff", "#f7f7f7", "#fbfbfa"].map((page) => [tone, page] as const),
+        ...["#1c1c1b", "#121211"].map((page) => [mixed(tone, "#ededec"), page] as const),
+      ].filter(([ring, page]) => contrast(ring, page) < 3),
+    );
+    expect(low).toEqual([]);
+  });
+
+  // Not tagged as a criterion's proof: it holds what was there before the test.
+  it("is dashed when away and has a second ring when leading, since it is light inside where other circles are filled", () => {
+    const sheet = css("features/presence/segment-presence.module.css");
+    const surface = "background: var(--sefaria-color-surface)";
+    expect(rule(sheet, ".circle[data-highlighting]")).toContain(surface);
+    expect(rule(sheet, ".circle[data-highlighting][data-away]")).toContain("border-style: dashed");
+    // a gap in the colour of the inside, then the second ring in that of the first
+    expect(rule(sheet, ".circle[data-highlighting][data-leads]").replace(/\s+/g, " ")).toContain(
+      "box-shadow: inset 0 0 0 1px var(--sefaria-color-surface), inset 0 0 0 2px var(--circle-ring)",
+    );
   });
 });

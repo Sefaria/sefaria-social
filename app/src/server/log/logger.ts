@@ -29,6 +29,7 @@ export const LOG_EVENTS = [
   "asset.refs_unavailable",
   "asset.import_refused",
   "asset.source_unavailable",
+  "recording.upload_refused",
 ] as const;
 export type LogEvent = (typeof LOG_EVENTS)[number];
 export type LogLevel = "debug" | "info" | "warn" | "error";

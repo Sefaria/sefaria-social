@@ -36,9 +36,9 @@ const STRINGS = {
     someone: "Someone",
     follow: "Follow",
     goThere: "Go there (without following)",
-    circleLabel: (name: string, ref: string, followers: number, away: boolean) =>
-      `${name}${away ? ", away" : ""}, reading ${ref}${followers ? `, ${followers} following` : ""}`,
-    moreReading: (n: number) => (n === 1 ? "1 more reading here" : `${n} more reading here`),
+    circleLabel: (name: string, ref: string, followers: number, away: boolean, highlighting: boolean) =>
+      `${name}${away ? ", away" : ""}, ${highlighting ? "highlighting in" : "reading"} ${ref}${followers ? `, ${followers} following` : ""}`,
+    moreHere: (n: number, highlighting: boolean) => `${n} more ${highlighting ? "here" : "reading here"}`,
     enter: "Enter the room",
     enlarge: "Enlarge",
     minimise: "Minimise",
@@ -342,8 +342,23 @@ const STRINGS = {
     recording: "Recording",
     recordingElapsed: (time: string) => `Recording ${time}`,
     beingRecorded: "This call is being recorded",
-    recordingUploadFailed: "Recording stopped: the upload failed",
+    recordingReconnecting: "Recording: reconnecting…",
+    recordingLimitWarning: {
+      length: (n: number) => `Recording: about ${n} ${n === 1 ? "minute" : "minutes"} left before it reaches its length limit`,
+      size: (n: number) => `Recording: about ${n} ${n === 1 ? "minute" : "minutes"} left before it reaches its size limit`,
+    },
+    recordingConnectionLost: (savedUntil: string | null) =>
+      `Recording stopped: the connection to Sefaria was lost for too long. ${savedUntil === null ? "Nothing was saved." : `Everything up to ${savedUntil} was saved.`}`,
+    recordingStopped: {
+      "length-limit": "Recording stopped: it reached its length limit.",
+      "size-limit": "Recording stopped: it reached its size limit.",
+      "ended-elsewhere": "Recording stopped: it was ended elsewhere.",
+      "not-allowed": "Recording stopped: you are no longer allowed to record this room.",
+      refused: "Recording stopped: the recording could not continue.",
+      recorder: "Recording stopped: the browser could not go on recording.",
+    },
     recordingUnavailable: "Recording is not available right now",
+    recordingAlreadyRunning: "A recording of this room is already running.",
     noCall: "No call",
     // Replay (spec 042)
     recordings: "Recordings",
@@ -538,9 +553,10 @@ const STRINGS = {
     someone: "מישהו",
     follow: "מעקב",
     goThere: "מעבר לשם (בלי מעקב)",
-    circleLabel: (name: string, ref: string, followers: number, away: boolean) =>
-      `${name}${away ? ", לא ליד המסך" : ""}, קורא/ת ${ref}${followers ? `, ${followers} במעקב` : ""}`,
-    moreReading: (n: number) => (n === 1 ? "עוד אחד/ת קורא/ת כאן" : `עוד ${n} קוראים כאן`),
+    circleLabel: (name: string, ref: string, followers: number, away: boolean, highlighting: boolean) =>
+      `${name}${away ? ", לא ליד המסך" : ""}, ${highlighting ? "מסמן/ת ב־" : "קורא/ת "}${ref}${followers ? `, ${followers} במעקב` : ""}`,
+    moreHere: (n: number, highlighting: boolean) =>
+      n === 1 ? `עוד אחד/ת ${highlighting ? "" : "קורא/ת "}כאן` : `עוד ${n} ${highlighting ? "" : "קוראים "}כאן`,
     enter: "כניסה לחדר",
     enlarge: "הגדלה",
     minimise: "מזעור",
@@ -831,8 +847,24 @@ const STRINGS = {
     recording: "מקליטים",
     recordingElapsed: (time: string) => `מקליטים ${time}`,
     beingRecorded: "השיחה הזאת מוקלטת",
-    recordingUploadFailed: "ההקלטה נעצרה: ההעלאה נכשלה",
+    recordingReconnecting: "מקליטים: מתחברים מחדש…",
+    recordingLimitWarning: {
+      length: (n: number) => `מקליטים: ${n === 1 ? "נשארה בערך דקה אחת" : `נשארו בערך ${n} דקות`} עד מגבלת האורך`,
+      size: (n: number) => `מקליטים: ${n === 1 ? "נשארה בערך דקה אחת" : `נשארו בערך ${n} דקות`} עד מגבלת הגודל`,
+    },
+    // The time is isolated (U+2068, U+2069): one such as 06:40 PM would come out reversed in a Hebrew sentence.
+    recordingConnectionLost: (savedUntil: string | null) =>
+      `ההקלטה נעצרה: החיבור לספריא אבד ליותר מדי זמן. ${savedUntil === null ? "שום דבר לא נשמר." : `הכול עד \u2068${savedUntil}\u2069 נשמר.`}`,
+    recordingStopped: {
+      "length-limit": "ההקלטה נעצרה: היא הגיעה למגבלת האורך.",
+      "size-limit": "ההקלטה נעצרה: היא הגיעה למגבלת הגודל.",
+      "ended-elsewhere": "ההקלטה נעצרה: היא הסתיימה במקום אחר.",
+      "not-allowed": "ההקלטה נעצרה: אין לך עוד הרשאה להקליט בחדר הזה.",
+      refused: "ההקלטה נעצרה: אי אפשר היה להמשיך בה.",
+      recorder: "ההקלטה נעצרה: הדפדפן לא יכול היה להמשיך להקליט.",
+    },
     recordingUnavailable: "אי אפשר להקליט כרגע",
+    recordingAlreadyRunning: "כבר מתבצעת הקלטה של החדר הזה.",
     noCall: "אין שיחה",
     recordings: "הקלטות",
     recordingOf: (date: string) => `הקלטה מ־${date}`,

@@ -7,8 +7,9 @@ import { readdir, readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getRouter } from "~/router";
+import { setLogSink } from "~/server/log/logger";
 
 const ROOM_RECORDINGS = "/api/v1/rooms/$roomId/recordings";
 const RECORDING = "/api/v1/recordings/$recordingId";
@@ -223,6 +224,118 @@ describe("spec 041: session recordings on the server", () => {
   });
 
   // @feature API-049 Recordings API: start, upload, list, read and delete a session recording
+  // @ac 108/AC-003
+  it("accepts a state batch it already holds, and still refuses any other batch out of order", async () => {
+    const { h, start, postState } = await setup();
+    const rec = (await start()).json as Recording;
+    expect((await postState(rec.id, [keyframe(0, 0), change(1, 1500, "/Genesis.1.2")])).status).toBe(200);
+    expect((await postState(rec.id, [change(2, 2000, "/Genesis.1.3")])).status).toBe(200);
+    const again = await postState(rec.id, [keyframe(0, 0), change(1, 1500, "/Genesis.1.2")]);
+    expect(code(again), "the batch in flight when the connection dropped, sent again").toBe("200");
+    expect(again.json).toEqual({ stored: 2 });
+    expect((await postState(rec.id, [change(2, 2000, "/Genesis.1.3")])).status, "the last batch sent again").toBe(200);
+    expect(code(await postState(rec.id, [change(2, 2000, "/Genesis.9.9")])), "the same seq with something else in it").toBe(
+      "409 recording.out_of_order",
+    );
+    expect(code(await postState(rec.id, [change(1, 1500, "/Genesis.1.2")])), "part of a stored batch").toBe(
+      "409 recording.out_of_order",
+    );
+    expect(code(await postState(rec.id, [change(2, 2000, "/a"), change(3, 2100, "/b")])), "overlapping a stored batch").toBe(
+      "409 recording.out_of_order",
+    );
+    expect(code(await postState(rec.id, [change(5, 2000, "/Genesis.1.3")])), "a gap").toBe("409 recording.out_of_order");
+    expect(await h.sql("select count(*)::int as n from recording_state_chunks")).toEqual([{ n: 2 }]);
+    expect(await h.sql("select state_messages from session_recordings")).toEqual([{ state_messages: 3 }]);
+  });
+
+  // @feature API-049 Recordings API: start, upload, list, read and delete a session recording
+  // @ac 108/AC-009
+  it("logs each refused upload once, with the recording, the sequence number, the status and the code, and nothing else", async () => {
+    const { h, putChunk, postState, start } = await setup();
+    const rec = (await start()).json as Recording;
+    await putChunk(rec.id, 0, new Uint8Array([1, 2, 3]));
+    await postState(rec.id, [keyframe(0, 0)]);
+    await h.sql("update session_recordings set media_bytes = $1 where id = $2", [700 * 1024 * 1024 - 1, rec.id]);
+    const lines: Record<string, unknown>[] = [];
+    setLogSink((l) => lines.push(JSON.parse(l) as Record<string, unknown>));
+    try {
+      expect(code(await putChunk(rec.id, 1, new Uint8Array([1, 2])))).toBe("413 recording.too_large");
+      expect(code(await putChunk(rec.id, 5, new Uint8Array([9])))).toBe("409 recording.out_of_order");
+      expect(code(await postState(rec.id, [change(7, 1, "/Genesis.1.3")]))).toBe("409 recording.out_of_order");
+      await h.sql("update session_recordings set media_bytes = 3 where id = $1", [rec.id]);
+      expect((await putChunk(rec.id, 1, new Uint8Array([4]))).status, "an accepted upload logs nothing").toBe(204);
+    } finally {
+      setLogSink(null);
+    }
+    const refused = lines.filter((l) => l.msg === "recording.upload_refused");
+    expect(refused).toHaveLength(3);
+    const fields = (l: Record<string, unknown>) => {
+      const { time: _t, level: _l, msg: _m, ...rest } = l;
+      return rest;
+    };
+    expect(refused.map(fields)).toEqual([
+      { recording_id: rec.id, seq: 1, status: 413, code: "recording.too_large" },
+      { recording_id: rec.id, seq: 5, status: 409, code: "recording.out_of_order" },
+      { recording_id: rec.id, seq: 7, status: 409, code: "recording.out_of_order" },
+    ]);
+  });
+
+  // @feature API-049 Recordings API: start, upload, list, read and delete a session recording
+  // @ac 108/AC-009
+  it("logs a chunk over the size cap once, with the same fields, though the body reader refuses it before the service", async () => {
+    const { putChunk, start } = await setup();
+    const rec = (await start()).json as Recording;
+    const lines: Record<string, unknown>[] = [];
+    setLogSink((l) => lines.push(JSON.parse(l) as Record<string, unknown>));
+    try {
+      expect(code(await putChunk(rec.id, 0, new Uint8Array(4 * 1024 * 1024 + 1)))).toBe("413 request.too_large");
+    } finally {
+      setLogSink(null);
+    }
+    const refused = lines.filter((l) => l.msg === "recording.upload_refused");
+    expect(refused).toHaveLength(1);
+    const { time: _t, level: _l, msg: _m, ...fields } = refused[0]!;
+    expect(fields).toEqual({ recording_id: rec.id, seq: 0, status: 413, code: "request.too_large" });
+  });
+
+  // @feature API-049 Recordings API: start, upload, list, read and delete a session recording
+  // @ac 108/AC-009
+  it("logs an upload that is refused or breaks before the service runs, whichever upload it is", async () => {
+    const { h, owner, putChunk, postState, start } = await setup();
+    const rec = (await start()).json as Recording;
+    const lines: Record<string, unknown>[] = [];
+    setLogSink((l) => lines.push(JSON.parse(l) as Record<string, unknown>));
+    const path = `/api/v1/recordings/${rec.id}/media/0`;
+    try {
+      const huge = [change(0, 0, `/${"x".repeat(256 * 1024)}`)];
+      expect(code(await postState(rec.id, huge)), "a state batch over its cap").toBe("413 request.too_large");
+      expect((await putChunk(rec.id, 0, new Uint8Array([1]), "not-a-token")).status).toBe(401);
+      expect(code(await h.call("POST", `/api/v1/recordings/${rec.id}/state`, { token: owner, rawBody: "{" }))).toBe(
+        "400 request.invalid",
+      );
+      // The connection drops while the chunk is being read.
+      const [, params, route] = getRouter().getMatchedRoutes(path);
+      const handlers = (route as unknown as { options: { server: { handlers: Record<string, unknown> } } }).options.server
+        .handlers;
+      const put = handlers.PUT as (ctx: { request: Request; params: unknown }) => Promise<Response>;
+      const body = new ReadableStream({ pull: (c) => c.error(new Error("secret detail")) });
+      const init = { method: "PUT", headers: { authorization: `Bearer ${owner}` }, body, duplex: "half" };
+      const broken = await put({ request: new Request(`http://social.test${path}`, init as RequestInit), params });
+      expect(broken.status).toBe(500);
+      expect((await h.call("GET", `/api/v1/recordings/${rec.id}/state`)).status, "reading is not an upload").toBe(401);
+    } finally {
+      setLogSink(null);
+    }
+    const refused = lines.filter((l) => l.msg === "recording.upload_refused");
+    expect(refused.map(({ time: _t, level: _l, msg: _m, ...fields }) => fields)).toEqual([
+      { recording_id: rec.id, seq: -1, status: 413, code: "request.too_large" },
+      { recording_id: rec.id, seq: 0, status: 401, code: "auth.invalid_token" },
+      { recording_id: rec.id, seq: -1, status: 400, code: "request.invalid" },
+      { recording_id: rec.id, seq: 0, status: 500, code: "internal" },
+    ]);
+  });
+
+  // @feature API-049 Recordings API: start, upload, list, read and delete a session recording
   // @ac 041/AC-003
   it("finishes a recording with the recorder's duration, and finalises or drops one left without uploads", async () => {
     expect(served("POST", FINISH), `POST ${FINISH} is served`).toBeTypeOf("function");
@@ -240,17 +353,109 @@ describe("spec 041: session recordings on the server", () => {
     // Abandoned after some state: ready on the next read, its duration the last state message's t.
     const stale = (await start()).json as Recording;
     await postState(stale.id, [keyframe(0, 0), change(1, 4321, "/Genesis.2.1")]);
-    await h.sql("update session_recordings set last_upload_at = now() - interval '3 minutes' where id = $1", [stale.id]);
+    await h.sql("update session_recordings set last_upload_at = now() - interval '11 minutes' where id = $1", [stale.id]);
+    const waiting = await h.call("GET", `/api/v1/recordings/${stale.id}`, { token: dana });
+    expect(waiting.json, "silent for 11 minutes is still running (spec 108 AC-004)").toMatchObject({ status: "recording" });
+    expect((await putChunk(stale.id, 0, new Uint8Array([1]))).status, "and still takes the next chunk").toBe(204);
+    await h.sql("update session_recordings set last_upload_at = now() - interval '13 minutes' where id = $1", [stale.id]);
     const read = await h.call("GET", `/api/v1/recordings/${stale.id}`, { token: dana });
     expect(read.status).toBe(200);
     expect(read.json).toMatchObject({ id: stale.id, status: "ready", durationMs: 4321 });
 
     // Abandoned with nothing stored: deleted on the next read, and a new one may start.
     const empty = (await start()).json as Recording;
-    await h.sql("update session_recordings set last_upload_at = now() - interval '3 minutes' where id = $1", [empty.id]);
+    await h.sql("update session_recordings set last_upload_at = now() - interval '13 minutes' where id = $1", [empty.id]);
     expect(code(await h.call("GET", `/api/v1/recordings/${empty.id}`, { token: owner }))).toBe("404 recording.not_found");
     expect(await h.sql("select count(*)::int as n from session_recordings where id = $1", [empty.id])).toEqual([{ n: 0 }]);
     expect((await start()).status).toBe(201);
+  });
+
+  // @feature API-049 Recordings API: start, upload, list, read and delete a session recording
+  // @ac 108/AC-004
+  it("lets the recorder start again once their old recording is silent for two minutes, and finishes the old one", async () => {
+    const { h, lk, owner, dana, room, start, putChunk, postState } = await setup();
+    const silent = (id: string, time: string) =>
+      h.sql("update session_recordings set last_upload_at = now() - $2::interval where id = $1", [id, time]);
+    const read = async (id: string) => (await h.call("GET", `/api/v1/recordings/${id}`, { token: owner })).json as Recording;
+    const old = (await start()).json as Recording;
+    await putChunk(old.id, 0, new Uint8Array([1]));
+    await postState(old.id, [keyframe(0, 0), change(1, 4321, "/Genesis.2.1")]);
+    await silent(old.id, "1 minute");
+    expect(code(await start()), "an upload a minute ago: still running").toBe("409 recording.already_running");
+    expect(await read(old.id)).toMatchObject({ status: "recording", durationMs: null });
+
+    await silent(old.id, "3 minutes");
+    expect(code(await start(room.id, dana)), "only the room's owner starts").toBe("403 room.forbidden");
+    expect((await read(old.id)).status, "and a refused start finishes nothing").toBe("recording");
+    lk.calls.length = 0;
+    const again = await start();
+    expect(code(again)).toBe("201");
+    const next = again.json as Recording;
+    expect(await read(old.id)).toMatchObject({ status: "ready", durationMs: 4321, mediaBytes: 1 });
+    expect(await read(next.id)).toMatchObject({ status: "recording", mediaBytes: 0 });
+    expect(code(await putChunk(old.id, 1, new Uint8Array([2]))), "the old one was ended elsewhere").toBe(
+      "409 recording.not_recording",
+    );
+    expect(
+      lk.calls.map((c) => c.body.metadata),
+      "the call is told last that it is being recorded",
+    ).toEqual([JSON.stringify({ recording: false }), JSON.stringify({ recording: true })]);
+    expect(
+      await h.sql(
+        "select s.title, s.teacher_user_id from shiurim s join session_recordings r on r.shiur_id = s.id where r.id = $1",
+        [old.id],
+      ),
+    ).toEqual([{ title: "Recorded shiur", teacher_user_id: String(OWNER) }]);
+
+    // Someone else's running recording in the room keeps the 12 minutes.
+    await h.sql("update session_recordings set owner_user_id = $2 where id = $1", [next.id, DANA]);
+    await silent(next.id, "3 minutes");
+    expect(code(await start()), "another recorder's, silent for 3 minutes").toBe("409 recording.already_running");
+    expect((await read(next.id)).status).toBe("recording");
+  });
+
+  // @feature API-049 Recordings API: start, upload, list, read and delete a session recording
+  // @ac 108/AC-004
+  it("deletes the recorder's silent recording that stored nothing when they start again", async () => {
+    const { h, start } = await setup();
+    const empty = (await start()).json as Recording;
+    await h.sql("update session_recordings set last_upload_at = now() - interval '3 minutes' where id = $1", [empty.id]);
+    const again = await start();
+    expect(code(again)).toBe("201");
+    expect(await h.sql("select id, status from session_recordings")).toEqual([
+      { id: (again.json as Recording).id, status: "recording" },
+    ]);
+    expect(await h.sql("select count(*)::int as n from shiurim")).toEqual([{ n: 0 }]);
+  });
+
+  // @feature API-049 Recordings API: start, upload, list, read and delete a session recording
+  // @ac 108/AC-004
+  it("does not finish a silent recording whose next upload lands while the recorder starts again", async () => {
+    const { h, start, putChunk } = await setup();
+    const old = (await start()).json as Recording;
+    await putChunk(old.id, 0, new Uint8Array([1]));
+    await h.sql("update session_recordings set last_upload_at = now() - interval '3 minutes' where id = $1", [old.id]);
+    const { getDb } = await import("~/server/db/client");
+    const { sql } = await import("drizzle-orm");
+    // An upload holds the row, as putMedia does, until the start is waiting for it.
+    const starting = await getDb().transaction(async (tx) => {
+      await tx.execute(sql`update session_recordings set last_upload_at = now() where id = ${old.id}`);
+      const answer = start();
+      await vi.waitFor(
+        async () =>
+          expect(
+            await h.sql(
+              "select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+            ),
+            "the start waits for the upload",
+          ).toEqual([{ n: 1 }]),
+        { timeout: 5000, interval: 20 },
+      );
+      return { answer };
+    });
+    expect(code(await starting.answer)).toBe("409 recording.already_running");
+    expect(await h.sql("select id, status from session_recordings")).toEqual([{ id: old.id, status: "recording" }]);
+    expect((await putChunk(old.id, 1, new Uint8Array([2]))).status, "it goes on").toBe(204);
   });
 
   // @feature API-049 Recordings API: start, upload, list, read and delete a session recording
