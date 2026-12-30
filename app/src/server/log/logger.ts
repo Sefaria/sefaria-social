@@ -28,6 +28,7 @@ export const LOG_EVENTS = [
   "invite.delivery_failed",
   "asset.refs_unavailable",
   "asset.import_refused",
+  "asset.source_unavailable",
 ] as const;
 export type LogEvent = (typeof LOG_EVENTS)[number];
 export type LogLevel = "debug" | "info" | "warn" | "error";

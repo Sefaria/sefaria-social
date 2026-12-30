@@ -326,7 +326,7 @@
         "api"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": ["app/src/server/config.test.ts", "app/src/server/services/sefaria-assets.test.ts"],
       "since": null,
       "changed": []
     },

@@ -42,6 +42,10 @@ services:
       ASSET_CONTENT_SECRET: "${ASSET_CONTENT_SECRET}"
       ASSET_TRUSTED_CDNS: "${ASSET_TRUSTED_CDNS}"
       ASSET_TRUSTED_CDNS_ENABLED: "${ASSET_TRUSTED_CDNS_ENABLED}"
+      # Where assets are stored (spec 114): unset means Social. Leave all three unset until the switch to Sefaria.
+      ASSETS_SOURCE: "${ASSETS_SOURCE}"
+      SEFARIA_ASSETS_GRANT_SECRET: "${SEFARIA_ASSETS_GRANT_SECRET}"
+      VOICES_ORIGIN: "${VOICES_ORIGIN}"
     # Spec 051: recordings' media until a cloud bucket replaces the filesystem store; one app container per deployment.
     volumes:
       - social-assets:/srv/.data
