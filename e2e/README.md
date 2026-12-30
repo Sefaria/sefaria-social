@@ -19,6 +19,9 @@ microphone. The stack (`e2e/stack/start.ts`) starts LiveKit in development mode:
 PATH (macOS: `brew install livekit`), otherwise the `livekit/livekit-server` container. LiveKit advertises the machine's own
 network address, because Chromium gathers no loopback ICE candidates.
 
+`e2e/room-call.spec.ts` (spec 115) opens a room's reader address and is in its call without a press, runs the call from the room's
+side window, leaves it there and reloads; and has the same person come in from a second browser, which ends the first one's call.
+
 - On macOS, Chromium launched from a sandboxed tool cannot capture its fake microphone (`getUserMedia({ audio })` never
   resolves), so the journey joins with the microphone off there and records that audio and mute were not checked. Linux (CI)
   checks them; `E2E_CALL_AUDIO=1` forces them on.

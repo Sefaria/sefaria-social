@@ -14,6 +14,9 @@ import { useCallController, useCallView, useParticipants } from "./use-call";
 import { useRoomController } from "~/features/session/use-room-session";
 import styles from "./av.module.css";
 
+// The room's side window loads these from this chunk (./CallSlot.tsx).
+export { RoomCallControls } from "./RoomCallControls";
+
 /** What the panel says when a call ended by something other than Leave. */
 const ENDED: Record<EndReason, (t: Strings) => string> = {
   removed: (t) => t.callRemoved,

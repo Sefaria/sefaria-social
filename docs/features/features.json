@@ -3578,7 +3578,7 @@
       "id": "SESS-068",
       "area": "sess",
       "name": "The room window in the reader: a card with the room, its status and who is here",
-      "description": "The follow bar and mini view as one card at the bottom inline-start corner: title and live dot, status, Follow again or Lead, Join call, who is here with Follow, the room's page, Minimise; folds into a pill for the session.",
+      "description": "The follow bar and mini view as one card at the bottom inline-start corner: title and live dot, status, Follow again or Lead, Join call (in the room's call: Microphone, Camera and Leave call), who is here with Follow, the room's page, Minimise; folds into a pill for the session.",
       "status": "built",
       "spec": "045",
       "acs": [
@@ -3595,7 +3595,7 @@
         "e2e/room-window.spec.ts"
       ],
       "since": null,
-      "changed": []
+      "changed": [{ "spec": "115", "date": "2026-12-30" }]
     },
     {
       "id": "SESS-069",
@@ -4018,7 +4018,8 @@
       "tests": [
         "app/src/features/av/call-controller.test.ts",
         "app/src/features/av/livekit-engine.test.ts",
-        "app/src/surface/call-moderation.test.tsx"
+        "app/src/surface/call-moderation.test.tsx",
+        "e2e/room-call.spec.ts"
       ],
       "since": null,
       "changed": []
@@ -4044,7 +4045,8 @@
       ],
       "depends_on": {},
       "tests": [
-        "app/src/surface/room-call.test.tsx"
+        "app/src/surface/room-call.test.tsx",
+        "e2e/room-call.spec.ts"
       ],
       "since": null,
       "changed": []
@@ -4053,8 +4055,8 @@
       "id": "SESS-089",
       "area": "sess",
       "name": "The room's side window runs the call",
-      "description": "Microphone, Camera and Leave call in the room's side window while the person is in its call.",
-      "status": "planned",
+      "description": "Microphone, Camera and Leave call in the room's side window while the person is in its call, in the place of Join call; only Leave call while it reconnects.",
+      "status": "built",
       "spec": "115",
       "acs": [
         "115/AC-008",
@@ -4065,7 +4067,10 @@
         "call"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/surface/room-call-controls.test.tsx",
+        "e2e/room-call.spec.ts"
+      ],
       "since": null,
       "changed": []
     },

@@ -175,6 +175,17 @@ describe("the call's controls in the room's side window", () => {
 
   // @feature SESS-089 The room's side window runs the call
   // @ac 115/AC-008
+  it("are not on the side window's pill, and are back when it unfolds", async () => {
+    const p = await inTheRoomsCall();
+    await p.shown(GROUP);
+    await p.press('[data-action="hide-room-window"]');
+    expect(p.offered()).toBeNull();
+    await p.press('[data-action="show-room-window"]');
+    expect(p.offered()).toEqual(["mic", "camera", "leave-call"]);
+  });
+
+  // @feature SESS-089 The room's side window runs the call
+  // @ac 115/AC-008
   it("are gone in another room's call, in a broadcast and with no call, where Join call is", async () => {
     const p = await inTheRoomsCall();
     await p.shown(GROUP);

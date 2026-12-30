@@ -101,6 +101,18 @@
   min-block-size: 40px;
 }
 
+/* Spec 115: Microphone, Camera and Leave call in the room's side window, on its row of actions. */
+.roomControls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.roomControls button:focus-visible {
+  outline: 2px solid var(--sefaria-color-focus, #1976d2);
+  outline-offset: 2px;
+}
+
 /* Spec 075: the Devices panel opens on its own line above the control bar's buttons, in the flow, so the window never clips
    it; the tiles give it the room. */
 .deviceMenu {

@@ -91,8 +91,9 @@ export function joinCallsOnArrival(deps: ArrivalDeps): () => void {
     const viewer = host.viewer.get()?.id;
     await Promise.resolve(); // the others who hear of the new address go first: a broadcast they watched ends its call
     await join(roomId, by, () => mine === latest && inRoom(roomId) && host.viewer.get()?.id === viewer);
-    if (mine !== latest) return; // another arrival, or the next start of this mount, still has the reload's choice to use
+    if (mine !== latest) return; // another arrival, or the next start of this mount, still needs what they came with
     resumes.set(host, null);
+    rooms.arrived();
     tidy(here);
   }
 
