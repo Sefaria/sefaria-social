@@ -1,8 +1,8 @@
 # 0017. Where the browser cannot mark words, the reader marks the whole segment
 
-- Status: accepted
+- Status: proposed (written by the build of spec 112; no person has confirmed the removal date)
 - Date: 2026-12-30
-- Deciders: spec 112's plan (task T-002), from the reader's merged SurfaceHost 1.4
+- Deciders: none yet; proposed from spec 112's plan (task T-002) and the reader's merged SurfaceHost 1.4
 
 ## Context
 
