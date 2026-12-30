@@ -229,3 +229,10 @@ Nothing reads the files below any more; an agent does not delete them (decision
 - [ ] **An identity for the agent** (spec 092): a machine account or a GitHub App for the orchestrating session that can
       push branches, open pull requests and merge into `dev` and `b/*` build branches, and cannot merge or push to `main`
       (not in `main`'s bypass list, no admin role). Sign the session's `gh` in as it, not as a person who may merge to `main`.
+- [ ] **CORS on Sefaria's profile photo bucket** (spec 111): Rooms will request profile photos without credentials
+      (`crossorigin="anonymous"`), and a browser then shows a photo only if its host answers with
+      `Access-Control-Allow-Origin`. Before spec 111 is built, check a real profile photo address:
+      `curl -sI -H "Origin: https://www.sefaria.org" <photo address> | grep -i -E "access-control-allow-origin|vary"`.
+      It must print an `access-control-allow-origin` line (the origin or `*`) and `Vary: Origin`. If it does not, add a CORS
+      rule for `GET` from the reader's origins to the bucket named by `PROFILES_BUCKET`, or photos will fall back to
+      initials for everyone.
