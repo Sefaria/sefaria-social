@@ -5,7 +5,7 @@ import { mkdtempSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getRouter } from "~/router";
 import type { EndpointSpec } from "~/server/http/endpoint";
 import { assetHtml, fakeAsset, startFakeSefaria, type FakeSefaria } from "../../test/integration/fake-sefaria";
@@ -24,10 +24,10 @@ const OWN = "https://voices.example/profile?tab=assets";
 const code = (r: Answer) => `${r.status} ${(r.json as { error?: { code: string } } | null)?.error?.code ?? ""}`.trim();
 
 let sefaria: FakeSefaria;
-beforeAll(async () => {
+beforeEach(async () => {
   sefaria = await startFakeSefaria();
 });
-afterAll(async () => {
+afterEach(async () => {
   await sefaria.close();
   for (const k of ENV) delete process.env[k];
 });
@@ -47,8 +47,6 @@ async function load() {
   const { resetConfig } = await import("~/server/config");
   const { resetSefariaAssets } = await import("~/server/services/sefaria-assets");
   resetSefariaAssets();
-  sefaria.failUsers(null);
-  sefaria.failAssets(null);
   const u = await h.token(U, { name: "Rav U" });
   const v = await h.token(V, { name: "Rav V" });
   const me = async (token: string) => ((await h.call("GET", "/api/v1/profiles/me", { token })).json as { id: string }).id;
@@ -66,7 +64,7 @@ async function load() {
     resetConfig();
   };
   source("sefaria");
-  for (const list of [sefaria.requests, sefaria.assetRequests, sefaria.userRequests]) list.length = 0;
+  sefaria.requests.length = 0;
   h.logs.length = 0;
   /** Every row of every table, and every stored file. */
   const everything = async () => {
@@ -220,25 +218,38 @@ describe("spec 114: a profile points to the person's assets on Voices", () => {
   // @ac 114/AC-006
   it("answers no list but the address of the person's assets on Voices, and never their Sefaria id", async () => {
     const { h, uProfile, vProfile, profileAssets } = await load();
+    expect((await profileAssets(vProfile)).json, "nothing public").toEqual({
+      assets: [],
+      voices: { profileUrl: null, ownProfileUrl: OWN },
+    });
     sefaria.setAsset(fakeAsset(A, [A1], { visibility: "public" }));
     sefaria.setUserAssets(U, [A]);
-    sefaria.setUserAssets(V, []);
     expect(await profileAssets(uProfile)).toEqual({
       status: 200,
       json: { assets: [], voices: { profileUrl: "https://voices.example/profile/test-author?tab=assets", ownProfileUrl: OWN } },
     });
-    expect(sefaria.userRequests.map((r) => [r.id, r.headers.authorization])).toEqual([[String(U), undefined]]);
-    expect((await profileAssets(vProfile)).json).toEqual({ assets: [], voices: { profileUrl: null, ownProfileUrl: OWN } });
+    expect(sefaria.userRequests.map((r) => [r.id, r.headers.authorization])).toEqual([
+      [String(V), undefined],
+      [String(U), undefined],
+    ]);
     expect(h.logs.join("\n")).not.toMatch(new RegExp(`${U}|${V}|test-author`));
   });
 
   // @ac 114/AC-006
   it("answers without an address when Sefaria fails", async () => {
-    const { h, uProfile, profileAssets } = await load();
+    const { h, uProfile, vProfile, profileAssets } = await load();
+    const noAddress = { status: 200, json: { assets: [], voices: { profileUrl: null, ownProfileUrl: OWN } } };
+    // Sefaria cannot be reached at all; then it answers with an error.
+    await sefaria.close();
+    expect(await profileAssets(vProfile)).toEqual(noAddress);
+    sefaria = await startFakeSefaria();
+    process.env.SEFARIA_API_ORIGIN = sefaria.origin;
+    (await import("~/server/config")).resetConfig();
+    sefaria.setAsset(fakeAsset(A, [A1], { visibility: "public" }));
     sefaria.setUserAssets(U, [A]);
     sefaria.failUsers({ kind: "reply", status: 500, body: "boom" });
-    const r = await profileAssets(uProfile);
-    expect(r).toEqual({ status: 200, json: { assets: [], voices: { profileUrl: null, ownProfileUrl: OWN } } });
+    expect(await profileAssets(uProfile)).toEqual(noAddress);
+    expect(sefaria.userRequests).toHaveLength(1);
     expect(h.logs.join("\n")).not.toContain(String(U));
   });
 
