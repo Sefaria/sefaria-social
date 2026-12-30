@@ -6,7 +6,7 @@ import { act, createElement, StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeHost } from "@sefaria-social/host-contract/fake-host";
 import { callControllerFor } from "~/features/av/call-controller";
-import { createCallTabs } from "~/features/av/call-tabs";
+import type * as CallTabsModule from "~/features/av/call-tabs";
 import { createFakeEngine } from "~/features/av/test-media";
 import { RoomsApiContext } from "~/features/api/rooms-api";
 import { FeedCard, type CardItem } from "~/features/feed/FeedCard";
@@ -16,6 +16,9 @@ import { roomControllerFor } from "~/features/session/controller";
 import { installTestRelay } from "~/features/session/test-relay";
 import { render } from "~/features/session/test-surface";
 import { PersistentView } from "./persistent";
+
+// Loaded this way because the module is new: on a base without it these tests still run, and fail on what they assert.
+const callTabs = import.meta.glob<typeof CallTabsModule>("../features/av/call-tabs.ts");
 
 const ID = "6f1c2d3e-4b5a-4c6d-8e7f-001122334455";
 const OTHER = "7a2b3c4d-5e6f-4a7b-8c9d-001122334466";
@@ -653,6 +656,7 @@ describe("an arrival overtaken before the room answered", () => {
     await vi.waitFor(() => expect(heard()).toEqual(["ask"]));
     await act(async () => p.fake.back());
     // Somebody else's question, asked later, is over only after this person's is.
+    const { createCallTabs } = await callTabs["../features/av/call-tabs.ts"]!();
     const later = createCallTabs(
       () => "7777",
       () => false,
