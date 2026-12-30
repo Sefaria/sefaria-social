@@ -187,6 +187,47 @@ describe("spec 114: a profile page while Sefaria stores the assets", () => {
     expect(asked.filter((a) => a === PUBLIC_READ)).toHaveLength(2);
   });
 
+  it("leaves the focus where the person has moved it while the server was asked again", async () => {
+    const publicRead: Reply = { body: { assets: [] } };
+    const publish = `POST /api/v1/claude-assets/${saved.id}/publish`;
+    const { box, link, answered } = await open({
+      isOwn: true,
+      answers: { [PUBLIC_READ]: publicRead, [publish]: { status: 410, body: { error: { code: "asset.moved", message: "" } } } },
+    });
+    await answered(MINE);
+    publicRead.body = VOICES;
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    cleanup.push(() => elsewhere.remove());
+    await act(async () => {
+      box.querySelector<HTMLButtonElement>("[data-action=publish-asset]")!.click();
+      elsewhere.focus();
+    });
+    await vi.waitFor(() => expect(link()?.[1]).toBe(OWN_URL));
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  // @ac 114/AC-006
+  it("closes the controls after an upload, too, that finds the assets moved", async () => {
+    const publicRead: Reply = { body: { assets: [] } };
+    const { box, link, answered } = await open({
+      isOwn: true,
+      answers: {
+        [PUBLIC_READ]: publicRead,
+        "POST /api/v1/claude-assets": { status: 410, body: { error: { code: "asset.moved", message: "" } } },
+      },
+    });
+    await answered(MINE);
+    publicRead.body = VOICES;
+    const input = box.querySelector<HTMLInputElement>("[data-action=upload-asset]")!;
+    expect(input.disabled).toBe(false);
+    const file = new File(["<html></html>"], "days.html", { type: "text/html" });
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+    await vi.waitFor(() => expect(link()?.[1]).toBe(OWN_URL));
+    expect(box.querySelector(CLOSED)).toBeNull();
+  });
+
   // @ac 114/AC-006
   it("keeps the message and closes the controls when the assets moved and asking again fails", async () => {
     const publicRead: Reply = { body: { assets: [] } };

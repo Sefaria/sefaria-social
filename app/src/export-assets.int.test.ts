@@ -267,6 +267,20 @@ describe("spec 114: npm run export-assets", () => {
   }, 40_000);
 
   // @ac 114/AC-008
+  it("refuses to guess the database, and names a wrong setting, before it makes the folder", async () => {
+    expect(existsSync(EXPORT), "app/scripts/export-assets.ts").toBe(true);
+    await load();
+    const folder = newFolder();
+    // Without DATABASE_URL the server's default is a local database: an export of that one would look whole.
+    const unset = await run([folder], { DATABASE_URL: "" });
+    expect([unset.status, unset.stdout, unset.stderr.includes("DATABASE_URL is not set")]).toEqual([2, "", true]);
+    const wrong = await run([folder], { ASSETS_SOURCE: "elsewhere" });
+    expect([wrong.status, wrong.stdout, wrong.stderr.includes("configuration: ASSETS_SOURCE")]).toEqual([2, "", true]);
+    expect(wrong.stderr).not.toContain("elsewhere");
+    expect(existsSync(folder)).toBe(false);
+  });
+
+  // @ac 114/AC-008
   it("prints no title, name, address, user id or place, whether it works or fails", async () => {
     expect(existsSync(EXPORT), "app/scripts/export-assets.ts").toBe(true);
     const { h, store, plain, stored } = await load();
