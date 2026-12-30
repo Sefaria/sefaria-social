@@ -18,6 +18,13 @@ Feature: Being in a room and being in its call are one step, run from the room's
     When they open a reader address that carries the room
     Then the room's call is connected
 
+  @AC-002
+  Scenario: A broadcast has its own call
+    Given an owner who started a room as a broadcast, or is broadcasting from it
+    When they come into the room, or reload the page there
+    Then they are not joined to the room's call
+    And the broadcast's own call starts without a question about another call
+
   @AC-003
   Scenario: Microphone and camera on coming into a room
     Given the owner's last choice is the microphone and the camera on

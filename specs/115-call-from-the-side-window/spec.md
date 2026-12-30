@@ -23,7 +23,8 @@ separate steps, and the side window should be enough to run the call.
   way into a room that leaves the person outside its call, with a test that shows it on the code as it was
 - AC-002 WHEN a person comes into a room where its side window shows, by any way in (a live card, Enlarge, the room's reader
   address, Back or Forward, signing in there) and the server offers calls THE SYSTEM SHALL join them to the room's call without
-  another press
+  another press; the owner of a room they started as a broadcast, or are broadcasting from, is not joined to the room's call,
+  since a broadcast has its own (spec 043)
 - AC-003 WHEN a person is joined to a call by coming into its room THE SYSTEM SHALL start the room's owner with their last
   microphone and camera choice and everyone else with both off, and SHALL never turn on a microphone or camera by surprise: a
   person who came by an address alone, with no press and no call to go back to, starts with both off, the owner too
@@ -61,6 +62,8 @@ Chosen without asking:
 
 - The owner who arrives by an address alone starts with both off. The story says "the owner starts with their last choice" and
   Akiva says "never by surprise"; anyone can send an address, so an address alone never opens a microphone.
+- Enter in the room's lobby is a press of its own, like Join call: it takes someone who had left the call back into it, as
+  today.
 - "Leaves the room" means out of its reader context with no mini view left, or Leave.
 - Someone the owner removed from the call, or whose call moved to another tab or device, counts as having left it.
 - Coming into a room never ends another room's call, a broadcast or a replay by itself; Join call, which asks first, stays.
