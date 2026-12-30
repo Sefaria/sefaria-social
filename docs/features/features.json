@@ -4365,7 +4365,10 @@
         "api"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/features/recording/recorder.test.ts",
+        "app/src/features/recording/uploader.test.ts"
+      ],
       "since": null,
       "changed": []
     }
