@@ -82,19 +82,25 @@ export type SefariaAssetAnswer = { kind: "found"; asset: SefariaAsset } | { kind
 const GONE: SefariaAssetAnswer = { kind: "gone" };
 const UNAVAILABLE: SefariaAssetAnswer = { kind: "unavailable" };
 
-const kept = new Map<string, { answer: SefariaAssetAnswer; until: number }>();
+const kept = new Map<string, { answer: SefariaAssetAnswer; until: number; turn: number }>();
+let turns = 0;
 
 function recall(id: string): SefariaAssetAnswer | undefined {
   const entry = kept.get(id);
   return entry && Date.now() < entry.until ? entry.answer : undefined;
 }
 
-/** Keep an answer, the oldest leaving first. A failure says nothing about the asset, so it never replaces an answer still kept. */
-function keep(id: string, answer: SefariaAssetAnswer): void {
+/**
+ * Keep an answer, the oldest leaving first. An answer still kept gives way only to one asked for later (`turn`), and never to a
+ * failure, which says nothing about the asset. An answer's time counts from when it was asked for, so a change in Sefaria shows
+ * within it; a failure's from now, since it may itself have taken the whole time limit.
+ */
+function keep(id: string, answer: SefariaAssetAnswer, askedAt: number, turn: number): void {
   const failed = answer.kind === "unavailable";
-  if (failed && recall(id)) return;
+  const current = recall(id);
+  if (current && (failed || (current.kind !== "unavailable" && kept.get(id)!.turn > turn))) return;
   kept.delete(id);
-  kept.set(id, { answer, until: Date.now() + (failed ? KEEP_FAILURE_MS : KEEP_ANSWER_MS) });
+  kept.set(id, { answer, until: failed ? Date.now() + KEEP_FAILURE_MS : askedAt + KEEP_ANSWER_MS, turn });
   for (const oldest of kept.keys()) {
     if (kept.size <= SEFARIA_ASSETS_CACHE_MAX) break;
     kept.delete(oldest);
@@ -161,9 +167,10 @@ async function ask(id: string, signal: AbortSignal): Promise<SefariaAssetAnswer>
 }
 
 async function askAndKeep(id: string, signal: AbortSignal): Promise<SefariaAssetAnswer> {
+  const [askedAt, turn] = [Date.now(), ++turns];
   // Past the time limit nothing more is asked, and what was not asked counts as failed, so the next answer does not wait again.
   const answer = signal.aborted ? UNAVAILABLE : await ask(id, signal);
-  keep(id, answer);
+  keep(id, answer, askedAt, turn);
   return answer;
 }
 

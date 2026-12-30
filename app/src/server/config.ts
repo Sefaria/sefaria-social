@@ -80,7 +80,7 @@ const Env = z.object({
     z.string().default("cdnjs.cloudflare.com,cdn.jsdelivr.net,unpkg.com,fonts.googleapis.com,fonts.gstatic.com"),
   ),
   ASSET_TRUSTED_CDNS_ENABLED: z.preprocess(emptyIsUnset, z.string().optional()),
-  /** Spec 114: who stores Claude assets: "social" (this server, the default) or "sefaria". Any other value stops the server. */
+  /** Spec 114: who stores Claude assets: "social" (this server, the default) or "sefaria". Any other value is an invalid configuration. */
   ASSETS_SOURCE: z.preprocess(emptyIsUnset, z.enum(["social", "sefaria"]).default("social")),
   /**
    * Spec 114: HMAC key shared with Sefaria's asset content host, for a shiur's open-network grants. Not ASSET_CONTENT_SECRET,
