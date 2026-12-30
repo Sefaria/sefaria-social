@@ -527,7 +527,8 @@ describe("one connection per person", () => {
       await new Promise<void>((resolve) => (listed = resolve));
       return list();
     };
-    await act(async () => enterRoom({ roomId: ID, owner: false, calls: true, rooms: first.rooms, call: first.calls }));
+    // Before they are in the room, so the first tab has no question of its own that could answer for it.
+    await act(async () => void first.calls.enter(ID, OFF));
     const heard = listenToTabs();
     const second = await page(IN_ROOM);
     await vi.waitFor(() => expect(heard(), "the first tab answered").toContain("here"));
