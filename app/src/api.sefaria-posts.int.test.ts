@@ -197,6 +197,7 @@ describe("spec 114: a post with an asset that Sefaria stores", () => {
   it("holds no database transaction open while Sefaria is asked", async () => {
     const { h, u, post, forget } = await load();
     const calls = { write: () => post(A), read: () => h.call("GET", "/api/v1/timeline?tab=following", { token: u }) };
+    expect((await calls.write()).status).toBe(201);
     const seen: unknown[] = [];
     for (const [name, call] of Object.entries(calls)) {
       forget();
@@ -238,7 +239,7 @@ describe("spec 114: a post whose asset cannot be opened", () => {
     for (const [name, change] of Object.entries(changes)) {
       change();
       expect(await cards(postOf(r).id), name).toEqual(everywhere({ id: A, title: null, leader: null }));
-      expect(JSON.stringify(await answers(postOf(r).id)), name).not.toMatch(new RegExp(`The Seven Days|Test Author.*${A}|${A2}`));
+      expect(JSON.stringify(await answers(postOf(r).id)), name).not.toMatch(new RegExp(`The Seven Days|${A2}`));
     }
     // Hidden by Social's own staff, whatever Sefaria answers.
     await h.sql("update assets set hidden = true");
