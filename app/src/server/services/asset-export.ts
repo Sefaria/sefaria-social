@@ -93,6 +93,8 @@ export async function readAssets(db: Db) {
 export type AssetsRead = Awaited<ReturnType<typeof readAssets>>;
 
 const errorCode = (e: unknown) => (e as NodeJS.ErrnoException).code;
+/** Whether the error says that nothing is there. Any other (no permission, a loop of links) says nothing, and stops the export. */
+const isAbsent = (e: unknown) => errorCode(e) === "ENOENT" || errorCode(e) === "ENOTDIR";
 const inside = (folder: string, parent: string) => folder === parent || folder.startsWith(parent + path.sep);
 
 /** Make the folder, or take an empty one, readable by its owner only. Throws ExportRefused, before anything is written. */
@@ -102,24 +104,24 @@ export async function prepareFolder(folder: string, storeDir: string): Promise<s
   try {
     parent = await realpath(path.dirname(path.resolve(folder)));
   } catch (e) {
-    if (errorCode(e) === "ENOENT" || errorCode(e) === "ENOTDIR")
-      throw new ExportRefused("the folder that should hold it does not exist.");
+    if (isAbsent(e)) throw new ExportRefused("the folder that should hold it does not exist.");
     throw e;
   }
   let target = path.join(parent, path.basename(path.resolve(folder)));
-  const there = await stat(target).catch((e: unknown) => {
-    if (errorCode(e) === "ENOENT") return null;
+  const nullIfAbsent = (e: unknown) => {
+    if (isAbsent(e)) return null;
     throw e;
-  });
+  };
+  const there = await stat(target).catch(nullIfAbsent);
   if (there) {
     if (!there.isDirectory()) throw new ExportRefused("it is not a folder.");
     target = await realpath(target);
     if ((await readdir(target)).length) throw new ExportRefused("the folder is not empty. Give a new one.");
   }
-  const store = await realpath(storeDir).catch(() => path.resolve(storeDir));
+  const store = (await realpath(storeDir).catch(nullIfAbsent)) ?? path.resolve(storeDir);
   if (inside(target, store)) throw new ExportRefused("the folder is inside ASSET_STORE_DIR, which the export must not change.");
   for (let dir = target; ; dir = path.dirname(dir)) {
-    const git = await stat(path.join(dir, ".git")).catch(() => null);
+    const git = await stat(path.join(dir, ".git")).catch(nullIfAbsent);
     if (git) throw new ExportRefused("the folder is inside a git repository. Other people's private pages must not be there.");
     if (dir === path.dirname(dir)) break;
   }
@@ -147,7 +149,7 @@ async function copyFile(file: StoredFile, folder: string, store: ObjectStore): P
   if (!bytes) return { versionId, problem: "missing" };
   if (bytes.byteLength !== file.bytes || createHash("sha256").update(bytes).digest("hex") !== file.sha256)
     return { versionId, problem: "differs from its row" };
-  await writeFile(path.join(folder, "files", `${versionId}.html`), bytes, { mode: 0o600, flag: "wx" });
+  await writeFile(path.join(folder, "files", `${versionId}.html`), bytes, { mode: 0o600, flag: "wx", flush: true });
   return null;
 }
 
