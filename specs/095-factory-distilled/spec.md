@@ -26,7 +26,7 @@ this repository changed.
 - AC-003 WHEN CI runs on a pull request THE SYSTEM SHALL make `result` depend on `static`, `unit`, `integration`, `build`,
   `container`, `contract` and `e2e-harness` only (the last two test this product and have no counterpart in the wiki), and
   `ci.yml` SHALL have no `spec-gate`, `prove-red` or `metrics` job and write nothing to the `factory-data` branch
-- AC-004 WHEN the repository's workflows are listed THE SYSTEM SHALL have `ci.yml`, and for the product `release.yml` and
+- AC-004 WHEN the repository's workflows are listed THE SYSTEM SHALL have `ci.yml`, and for the product `release.yml`, `deploy.yml` (spec 102) and
   `e2e-reader.yml`, and no other: no approval recorder, no agent review, agent QA or security review lane, no nightly and no
   retro workflow
 - AC-005 WHEN `npm run factory -- help` is run THE SYSTEM SHALL list `check`, `risk-files`, `prove-red`, `atlas`,

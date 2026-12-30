@@ -229,3 +229,42 @@ Nothing reads the files below any more; an agent does not delete them (decision
 - [ ] **An identity for the agent** (spec 092): a machine account or a GitHub App for the orchestrating session that can
       push branches, open pull requests and merge into `dev` and `b/*` build branches, and cannot merge or push to `main`
       (not in `main`'s bypass list, no admin role). Sign the session's `gh` in as it, not as a person who may merge to `main`.
+
+## Added by spec 102 (Kubernetes)
+
+What `deploy/k8s` and `deploy.yml` need from outside this repository. `npm run release -- check-k8s` fails when they name
+something that is not here. How a deploy works: [deploy.md](deploy.md), "Kubernetes".
+
+- [ ] **The registry and the build account** (Sefaria/gcp-iac, `envs/production-deployment`): the Artifact Registry repository
+      `us-east1-docker.pkg.dev/production-deployment/sefaria-social`; a service account that may write to it and that only
+      `deploy.yml` on `dev` and `main` can use; read access for the dev cluster's nodes.
+- [ ] **The backup bucket and account** (Sefaria/gcp-iac): the bucket `sefaria-social-backup`, and the service account
+      `sefaria-social-backup`, which may only create objects in it, for the Kubernetes account `sefaria-social/backup`.
+- [ ] **This repository's variables**: `SOCIAL_IMAGE_REGISTRY` (the registry above), `SOCIAL_BUILD_IDENTITY_PROVIDER`,
+      `SOCIAL_BUILD_SERVICE_ACCOUNT`, and `SOCIAL_DEPLOY_ENVIRONMENTS`, the environments that exist in the clusters (`prod`, or
+      `dev prod`).
+- [ ] **This repository's secret** `INFRASTRUCTURE_DISPATCH_TOKEN`: a fine-grained token for Sefaria/infrastructure only, with
+      Actions read and write. Deploys stop when it expires.
+- [ ] **The manifests** (Sefaria/infrastructure): copy `deploy/k8s/<env>/` to `<env>/cluster-1/spec/sefaria-social/`, add the
+      Flux Kustomization, and copy `deploy/k8s/sefaria-social-deploy.yaml` to `.github/workflows/`.
+- [ ] **The Secret** `sefaria-social`, as `secret.yaml` beside them, encrypted with that cluster's own SOPS key:
+      `POSTGRES_USER` and `POSTGRES_DB` (both `postgres`), `POSTGRES_PASSWORD` (the superuser's; people only),
+      `SOCIAL_DB_PASSWORD`, `DATABASE_URL` (`postgres://social:<SOCIAL_DB_PASSWORD>@postgres:5432/social`),
+      `RELAY_INTERNAL_SECRET`, `USER_DELETED_WEBHOOK_SECRET`. Optional,
+      each turning something on: `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `SOFER_API_KEY`, `RESEND_API_KEY`,
+      `SEFARIA_LOOKUP_SECRET`, `ASSET_CONTENT_SECRET`.
+- [ ] **DNS** (Cloudflare, proxied): `social.sefaria.org` and `rooms.sefaria.org` to the production gateway;
+      `social-dev.sefaria.org` and `rooms-dev.sefaria.org` to the dev gateway, with an origin certificate for those two as
+      `secret-tls.yaml` (Secret `sefaria-social-tls`). Production uses the existing `*.sefaria.org` origin certificate.
+- [ ] **Keep the database's disk**: after the first apply, set its volume to `Retain` (the command is in
+      `deploy/k8s/prod/postgres.yaml`), and the assets' volume the same way.
+- [ ] **Django in production**: publish the key set (`SOCIAL_TOKEN_PRIVATE_KEYS`, `SOCIAL_TOKEN_ISSUER`) and set
+      `USER_DELETED_WEBHOOK_URLS` and `USER_DELETED_WEBHOOK_SECRET` to match the Secret. Until then
+      `https://www.sefaria.org/.well-known/sefaria-social-jwks.json` answers 404 and every signed-in call is refused.
+- [ ] **The reader in production**: `PUBLIC_SOCIAL_MANIFEST_URL=https://social.sefaria.org/surface/manifest.json`,
+      `PUBLIC_SOCIAL_ORIGINS` and `PUBLIC_SOCIAL_API_ORIGIN` `https://social.sefaria.org`, `PUBLIC_SOCIAL_RELAY_ORIGIN`
+      `wss://rooms.sefaria.org`.
+- [ ] **Who may ship to production**: a required approval on `main`, and `INFRASTRUCTURE_DISPATCH_TOKEN` in a GitHub environment
+      limited to `dev` and `main`. As a repository secret, every branch's workflows can read it, and it can start any workflow of
+      the infrastructure repository.
+- [ ] **Restore a real dump once** into a scratch database, and note the date here.

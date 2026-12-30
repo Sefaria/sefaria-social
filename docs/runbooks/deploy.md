@@ -46,6 +46,49 @@ Runs share the concurrency group `release` and never cancel each other.
 - `npm run release -- status` shows the current, known-good and rolled-back versions. Rehearsed locally:
   [rollback-rehearsal-local.md](rollback-rehearsal-local.md).
 
+## Kubernetes (spec 102)
+
+`deploy/k8s/dev` and `deploy/k8s/prod` hold everything compose runs, in the namespace `sefaria-social`: the server, the
+surface, the relay and Postgres. They are authored and checked here (`npm run release -- check-k8s`) and applied by Flux from
+Sefaria/infrastructure, `<env>/cluster-1/spec/sefaria-social/`. What must exist first: [setup-checklist.md](setup-checklist.md),
+"Added by spec 102".
+
+| Address (production; dev has `-dev`) | What answers                                         |
+| ------------------------------------ | ---------------------------------------------------- |
+| `https://social.sefaria.org`         | the server; the surface under `/surface/`            |
+| `wss://rooms.sefaria.org/r/<roomId>` | the relay; its `/internal/` routes are not reachable |
+
+**A deploy.** A push to `dev` or `main` runs `deploy.yml`: three images under one version, then the infrastructure repository's
+`sefaria-social-deploy` workflow commits that version for that environment, and Flux applies it within about five minutes.
+The server's pod applies the migrations before the server starts. The server and the relay are replaced, not rolled: the API is
+away for some seconds, and live rooms empty and people rejoin.
+
+**Changing the manifests.** Change them here, then copy the folder to the infrastructure repository, keeping its `newTag`s.
+
+**Rolling back.** Run `sefaria-social-deploy` in Sefaria/infrastructure by hand with an earlier version (the versions are in the
+runs of `deploy.yml` and in that repository's history). Migrations are not undone, so a release that migrates must keep the
+previous version working.
+
+### The database's backups
+
+Production's database is dumped every night at 02:20 UTC to `gs://sefaria-social-backup/prod/`. A failed night is a failed
+Job: `kubectl -n sefaria-social get jobs`. To restore one, into an empty database beside the live one. What was written after
+the dump is not in it, so stop the server first:
+
+```
+kubectl -n flux-system patch kustomization sefaria-social --type merge -p '{"spec":{"suspend":true}}'
+kubectl -n sefaria-social scale deploy/server --replicas=0
+gcloud storage cp gs://sefaria-social-backup/prod/<name>.dump .
+kubectl -n sefaria-social cp <name>.dump postgres-0:/var/lib/postgresql/data/restore.dump
+kubectl -n sefaria-social cp deploy/k8s/restore.sh postgres-0:/var/lib/postgresql/data/restore.sh
+kubectl -n sefaria-social exec postgres-0 -- sh -c 'createdb -U postgres -O social restored && \
+  DATABASE_URL="postgres://social:$SOCIAL_DB_PASSWORD@127.0.0.1/restored" \
+  sh /var/lib/postgresql/data/restore.sh /var/lib/postgresql/data/restore.dump'
+```
+
+Check it. Then change `DATABASE_URL` in the Secret to end in `/restored`, merge that, and set `suspend` back to `false`: Flux
+applies the Secret and starts the server again, on the restored database. Delete the two copied files.
+
 ## Before the first real release (human tasks)
 
 Plan 9 says who does the infrastructure work and when is still open. In order:

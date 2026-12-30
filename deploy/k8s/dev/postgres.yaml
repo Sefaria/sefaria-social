@@ -1,0 +1,134 @@
+# Social's own Postgres on a persistent disk. After the first apply, set the volume to Retain so that deleting the claim cannot
+# delete the data (setup checklist):
+#   kubectl patch pv $(kubectl -n sefaria-social get pvc data-postgres-0 -o jsonpath='{.spec.volumeName}') \
+#     -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+# Runs once, when the disk is empty: the role and the database the app uses. `postgres` is the superuser and only people use it;
+# the server, the migrations and the backup connect as `social`, which owns its database and nothing else.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: sefaria-social
+data:
+  10-social.sh: |
+    psql -v ON_ERROR_STOP=1 -v password="$SOCIAL_DB_PASSWORD" --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
+    CREATE ROLE social LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'password';
+    CREATE DATABASE social OWNER social;
+    REVOKE CONNECT ON DATABASE social FROM PUBLIC;
+    SQL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: sefaria-social
+spec:
+  selector:
+    app: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: sefaria-social
+  labels:
+    app: postgres
+spec:
+  replicas: 1
+  serviceName: postgres
+  selector:
+    matchLabels:
+      app: postgres
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        storageClassName: premium-rwo
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 20Gi
+  template:
+    metadata:
+      labels:
+        app: postgres
+      annotations:
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 120
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - { key: preemptible, operator: NotIn, values: ["true"] }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:17.7-bookworm@sha256:86e0b703649d7a792bd9243ee28afc9d8f7c6b2b5638077c9d6882d4d472bbfd
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              valueFrom: { secretKeyRef: { name: sefaria-social, key: POSTGRES_USER } }
+            - name: POSTGRES_DB
+              valueFrom: { secretKeyRef: { name: sefaria-social, key: POSTGRES_DB } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: sefaria-social, key: POSTGRES_PASSWORD } }
+            - name: SOCIAL_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: sefaria-social, key: SOCIAL_DB_PASSWORD } }
+            # A folder inside the disk: its root holds lost+found, and initdb wants an empty directory.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", 'pg_ctl -D "$PGDATA" -m fast -w -t 100 stop']
+          # Readiness only: a liveness probe would restart a slow recovery for ever.
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          # Requests equal limits, so it is the last to be evicted when a node runs out of memory.
+          resources:
+            requests: { cpu: 250m, memory: 1Gi }
+            limits: { cpu: "1", memory: 1Gi }
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: shm
+              mountPath: /dev/shm
+      volumes:
+        - name: init
+          configMap:
+            name: postgres-init
+        - name: run
+          emptyDir: {}
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi

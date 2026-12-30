@@ -28,7 +28,7 @@ COPY --from=build /src/node_modules ./node_modules
 COPY --from=build /src/packages ./packages
 COPY --from=build /src/app/package.json ./app/
 COPY --from=build /src/app/dist ./app/dist
-COPY --from=build /src/app/scripts/start.mjs /src/app/scripts/migrate.mjs ./app/scripts/
+COPY --from=build /src/app/scripts/start.mjs /src/app/scripts/migrate.mjs /src/app/scripts/backup-upload.mjs ./app/scripts/
 COPY --from=build /src/app/src/server/db/migrations ./app/src/server/db/migrations
 # Spec 051: the filesystem object store for recordings, writable by the server; mount a volume here to keep it.
 RUN mkdir -p /srv/.data/assets && chown -R node:node /srv/.data

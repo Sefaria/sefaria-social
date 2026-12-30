@@ -1,0 +1,120 @@
+# Deploy (spec 102). A push to dev deploys the dev cluster, a push to main the production cluster: build the server, the surface
+# and the relay from that commit, push them under one version, and ask Sefaria/infrastructure to move that environment to it
+# (its sefaria-social-deploy.yaml commits the tag; Flux applies it). Then wait until the environment answers with the version.
+#
+# Each real step runs only when its configuration is present and otherwise skips with a notice naming what is missing
+# (docs/runbooks/setup-checklist.md, "Added by spec 102"). Rolling back: docs/runbooks/deploy.md.
+name: deploy
+
+on:
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+# One deploy of a branch at a time, and never cancel one halfway.
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "22"
+  ENVIRONMENT: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+
+jobs:
+  images:
+    name: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # the build account's short-lived token; only this job can push
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      dispatch: ${{ steps.ready.outputs.dispatch }}
+    env:
+      REGISTRY: ${{ vars.SOCIAL_IMAGE_REGISTRY }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --ignore-scripts # nothing a dependency ships runs beside the build identity or the token
+      - name: Version
+        id: version
+        run: echo "version=$(npm run -s release -- version)" >> "$GITHUB_OUTPUT"
+      - name: What is configured
+        id: ready
+        env:
+          PROVIDER: ${{ vars.SOCIAL_BUILD_IDENTITY_PROVIDER }}
+          SERVICE_ACCOUNT: ${{ vars.SOCIAL_BUILD_SERVICE_ACCOUNT }}
+          ENVIRONMENTS: ${{ vars.SOCIAL_DEPLOY_ENVIRONMENTS }}
+          HAS_TOKEN: ${{ secrets.INFRASTRUCTURE_DISPATCH_TOKEN != '' }}
+        run: |
+          push=true
+          dispatch=true
+          missing() { echo "::notice title=$1 skipped::$2 is not set (docs/runbooks/setup-checklist.md, 'Added by spec 102')."; }
+          if [ -z "${REGISTRY:-}" ]; then missing Push "The variable SOCIAL_IMAGE_REGISTRY"; push=false; fi
+          if [ -z "${PROVIDER:-}" ]; then missing Push "The variable SOCIAL_BUILD_IDENTITY_PROVIDER"; push=false; fi
+          if [ -z "${SERVICE_ACCOUNT:-}" ]; then missing Push "The variable SOCIAL_BUILD_SERVICE_ACCOUNT"; push=false; fi
+          if [ "${HAS_TOKEN:-}" != "true" ]; then missing Deploy "The secret INFRASTRUCTURE_DISPATCH_TOKEN"; dispatch=false; fi
+          case " ${ENVIRONMENTS:-} " in
+            *" $ENVIRONMENT "*) ;;
+            *) missing Deploy "'$ENVIRONMENT' in the variable SOCIAL_DEPLOY_ENVIRONMENTS (the environments that exist, separated by spaces)"; dispatch=false ;;
+          esac
+          if [ "$push" != "true" ]; then dispatch=false; fi
+          { echo "push=$push"; echo "dispatch=$dispatch"; } >> "$GITHUB_OUTPUT"
+      - name: The manifests match what is built
+        run: npm run -s release -- check-k8s
+      - name: Build the server, the surface and the relay
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          REGISTRY="${REGISTRY:-local}"
+          docker build -t "$REGISTRY/server:$VERSION" .
+          docker build -f deploy/coolify/surface.Dockerfile --build-arg "SURFACE_VERSION=$VERSION" -t "$REGISTRY/surface:$VERSION" .
+          docker build -f deploy/coolify/relay.Dockerfile -t "$REGISTRY/relay:$VERSION" .
+      - name: Authenticate to Google Cloud
+        id: auth
+        if: steps.ready.outputs.push == 'true'
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          token_format: access_token
+          workload_identity_provider: ${{ vars.SOCIAL_BUILD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.SOCIAL_BUILD_SERVICE_ACCOUNT }}
+      - name: Push
+        if: steps.ready.outputs.push == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          printf '%s' "$ACCESS_TOKEN" | docker login -u oauth2accesstoken --password-stdin "https://${REGISTRY%%/*}"
+          # A version is never overwritten: a rerun pushes only what the first run did not.
+          for image in server surface relay; do
+            docker manifest inspect "$REGISTRY/$image:$VERSION" > /dev/null 2>&1 || docker push "$REGISTRY/$image:$VERSION"
+          done
+          echo "Pushed version $VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+  dispatch:
+    name: dispatch
+    needs: images
+    if: needs.images.outputs.dispatch == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.images.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --ignore-scripts # nothing a dependency ships runs beside the build identity or the token
+      - name: Ask the infrastructure repository to deploy
+        env:
+          GH_TOKEN: ${{ secrets.INFRASTRUCTURE_DISPATCH_TOKEN }}
+        run: gh workflow run sefaria-social-deploy.yaml --repo Sefaria/infrastructure --ref main -f appVersion="$VERSION" -f environment="$ENVIRONMENT"
+      - name: Wait until the environment runs this version
+        run: npm run -s release -- smoke --environment "$ENVIRONMENT" --version "$VERSION"

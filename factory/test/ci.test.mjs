@@ -54,7 +54,12 @@ describe("spec 095: CI is the tests and nothing else", () => {
 
   // @ac 095/AC-004
   // @feature OPS-111 A spec is built to completion by skills, two hooks and CI, with no approval step
-  it("ci.yml is the only workflow, beside the product's release and reader workflows", () => {
-    expect(readdirSync(path.join(REPO, ".github/workflows")).sort()).toEqual(["ci.yml", "e2e-reader.yml", "release.yml"]);
+  it("ci.yml is the only workflow, beside the product's release, deploy and reader workflows", () => {
+    expect(readdirSync(path.join(REPO, ".github/workflows")).sort()).toEqual([
+      "ci.yml",
+      "deploy.yml",
+      "e2e-reader.yml",
+      "release.yml",
+    ]);
   });
 });
