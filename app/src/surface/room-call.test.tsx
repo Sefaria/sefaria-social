@@ -140,9 +140,14 @@ async function page(
   await before?.(rooms);
   const wrap = (node: ReactNode) =>
     createElement(HostContext.Provider, { value: fake.host }, createElement(RoomsApiContext.Provider, { value: api }, node));
-  const mount = await render(
-    createElement(strict ? StrictMode : "div", null, wrap(createElement(PersistentView, { host: fake.host }))),
-  );
+  const mounted = () =>
+    render(createElement(strict ? StrictMode : "div", null, wrap(createElement(PersistentView, { host: fake.host }))));
+  let mount = await mounted();
+  /** The reader takes the persistent mount down and puts it up again, on the same page. */
+  const remount = async () => {
+    mount.unmount();
+    mount = await mounted();
+  };
   let open = true;
   /** The page goes away, as on a reload or when its tab closes. */
   const close = () => {
@@ -205,6 +210,7 @@ async function page(
     broadcasts,
     start,
     close,
+    remount,
     $,
     press,
     flush,
@@ -343,6 +349,29 @@ describe("the microphone and camera on coming in", () => {
     const p = await page("/Exodus.2", { role: "owner", before: enlarged });
     await p.inCall();
     expect(p.joined()).toEqual([{ mic: true, camera: true }]);
+  });
+
+  // Guards the test below: the first of a doubled start must not use the press up. It holds before this change too.
+  it("the owner's press still counts when effects run twice", async () => {
+    localStorage.setItem("social.callDevices", JSON.stringify({ mic: true, camera: true }));
+    const enlarged = (rooms: RoomController) => rooms.enlarge(ID).then(() => rooms.whenEntered(ID, 1000));
+    const p = await page("/Exodus.2", { role: "owner", before: enlarged, strict: true });
+    await p.inCall();
+    expect(p.joined()).toEqual([{ mic: true, camera: true }]);
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-003
+  it("the owner's press counts once: with its call over and dismissed, the surface starting again turns nothing on", async () => {
+    localStorage.setItem("social.callDevices", JSON.stringify({ mic: true, camera: true }));
+    const p = await page("/Exodus.2", { role: "owner" });
+    await p.liveCard();
+    await p.inCall();
+    await act(async () => p.engine.last().drop("disconnected", "room-closed"));
+    await p.press('[data-action="dismiss-call"]');
+    await p.remount();
+    await p.inCall();
+    expect(p.joined()).toEqual([{ mic: true, camera: true }, OFF]);
   });
 
   // @feature SESS-088 Coming into a room joins its call
