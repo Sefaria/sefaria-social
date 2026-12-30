@@ -13,6 +13,9 @@ records the reader commit, the sha256 of every copied file, and each local chang
 - Selections (spec 112, social only): `status` may carry `sel`, a list of `{ ref, lang, versionKey, start, end }` (positions,
   never words) or null. The room rebuilds it from those fields, at most 10 segments and 20 parts, one part per ref and language
   (`parseSelection`), and keeps one per member and connection: left out keeps it, null clears it, and a bad one clears it too,
-  unlike a place. It sends `{ type: "selected", id, sel }` when a selection changed. The list carries `sel` while the frame
-  stays within 16 KB, and each selection that does not fit follows the list as a `selected`; a list replaces all that came
-  before it. Presence only: never in a stream, so never in a recording. An older client ignores both.
+  unlike a place. Every change is a `{ type: "selected", id, sel }` to all, null when the selection ended (the member left,
+  lost the connection, came back on another or as someone else, or the session ended). The list never carries `sel`: who joins
+  gets the list, then one `selected`, alone, for each other member who has a selection. A client keeps the selections it holds
+  when a list arrives, drops those of members no longer in it, and drops all when its own connection is lost or it joins again.
+  The largest valid selection fits the 16 KB frame. Presence only: never in a stream, so never
+  in a recording. An older client ignores it.

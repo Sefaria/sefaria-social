@@ -67,15 +67,8 @@ export const MAX_SELECTION_PARTS = 20;
 export const MAX_SELECTION_POSITION = 100_000;
 
 export type PresenceMessage =
-  /**
-   * Room → clients: who is here; replaces the list before. `at` is present only while the member has a place, and `sel` (spec
-   * 112) only while they have a selection. A selection that would make the frame too large is left out here and follows as a
-   * `selected` of its own.
-   */
-  | {
-      type: "participants";
-      participants: (Participant & { following: ParticipantId | null; away: boolean; at?: Place; sel?: Selection })[];
-    }
+  /** Room → clients: who is here. `at` is present only while the member has a place. Never a selection: see `selected`. */
+  | { type: "participants"; participants: (Participant & { following: ParticipantId | null; away: boolean; at?: Place })[] }
   /**
    * Client → room: whom I follow (null: nobody / wandered off) and whether my tab is hidden. `at` (spec 067): my place, null for
    * none; left out, the room keeps the place it holds. `sel` (spec 112): my selection, null for none; left out, the room keeps
@@ -84,7 +77,12 @@ export type PresenceMessage =
   | { type: "status"; following: ParticipantId | null; away: boolean; at?: Place | null; sel?: Selection | null }
   /** Room → clients (spec 067): only a member's place changed. */
   | { type: "moved"; id: ParticipantId; at: Place | null }
-  /** Room → clients (spec 112): a member's selection; null when they have none now. */
+  /**
+   * Room → clients (spec 112): a member's selection; null when it ended, also because they left, lost their connection or came
+   * back on another, or the session ended. To everyone at each change; to a joiner alone, after the list, one for each other
+   * member who has a selection. The list says nothing of selections, so a client keeps those it holds when a list arrives,
+   * drops those of members no longer in it, and drops all of them when its own connection is lost or it joins again.
+   */
   | { type: "selected"; id: ParticipantId; sel: Selection | null };
 
 /**
@@ -107,6 +105,8 @@ export function isPlace(x: unknown): x is Place {
 
 const SELECTION_LANG = /^[A-Za-z0-9-]{1,16}$/;
 const SELECTION_VERSION_KEY = /^[A-Za-z0-9._-]{1,64}$/;
+/** Half of a surrogate pair: no character, and six bytes in JSON, which could take a selection past the frame a client accepts. */
+const LONE_SURROGATE = /\p{Surrogate}/u;
 const isPosition = (x: unknown): x is number =>
   Number.isInteger(x) && (x as number) >= 0 && (x as number) <= MAX_SELECTION_POSITION;
 
@@ -122,6 +122,7 @@ export function parseSelection(x: unknown): Selection | null {
   for (const part of x as unknown[]) {
     if (!isPlace(part)) return null; // a ref by the rules of a place: it becomes part of a circle's name in every reader
     const { ref, lang, versionKey, start, end } = part as Place & Record<string, unknown>;
+    if (LONE_SURROGATE.test(ref)) return null;
     if (typeof lang !== "string" || !SELECTION_LANG.test(lang)) return null;
     if (typeof versionKey !== "string" || !SELECTION_VERSION_KEY.test(versionKey)) return null;
     if (!isPosition(start) || !isPosition(end) || start >= end) return null;
