@@ -136,6 +136,7 @@ describe("spec 114: a profile page while Sefaria stores the assets", () => {
       for (const body of [VOICES, unknown]) {
         const { box, asked, link } = await open({ isOwn: true, lang, answers: { [PUBLIC_READ]: { body } } });
         expect(link(), lang).toEqual([text[lang], OWN_URL, "_blank", "noopener noreferrer"]);
+        expect(document.activeElement, "opening the page moves no focus").toBe(document.body);
         expect([box.querySelector(CLOSED), box.querySelector("[data-own-assets]"), asked.includes(MINE)]).toEqual([
           null,
           null,
@@ -181,6 +182,8 @@ describe("spec 114: a profile page while Sefaria stores the assets", () => {
     publicRead.body = VOICES; // the switch to Sefaria
     await act(async () => box.querySelector<HTMLButtonElement>("[data-action=publish-asset]")!.click());
     await vi.waitFor(() => expect(link()).toEqual(["Your assets are on Voices", OWN_URL, "_blank", "noopener noreferrer"]));
+    // The button that was pressed is gone: the focus is on the link that took its place.
+    expect(document.activeElement?.getAttribute("data-action")).toBe("open-voices");
     expect([box.querySelector(CLOSED), box.querySelector("[data-own-assets]")]).toEqual([null, null]);
     expect(asked.filter((a) => a === PUBLIC_READ)).toHaveLength(2);
   });
