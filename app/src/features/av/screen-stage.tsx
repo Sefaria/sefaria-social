@@ -4,6 +4,7 @@
 // own act and is never sent anywhere. The call's faces float over the share (spec 110, ./FacesPanel.tsx).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useInterfaceLang } from "~/features/host/host-context";
+import { InModal } from "~/features/recording/use-recording";
 import { useStrings } from "~/features/shell/use-strings";
 import type { CallController } from "./call-controller";
 import { Controls } from "./Controls";
@@ -188,7 +189,10 @@ export function ScreenStage({
           )}
         </div>
         <div className={styles.stageControls}>
-          <Controls controller={controller} mic={mic} camera={camera} screen={screen} />
+          {/* Spec 108: Record's notices are announced from here while the rest of the page is inert. */}
+          <InModal.Provider value>
+            <Controls controller={controller} mic={mic} camera={camera} screen={screen} />
+          </InModal.Provider>
         </div>
       </div>
     </dialog>

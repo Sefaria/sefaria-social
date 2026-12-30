@@ -69,8 +69,8 @@ function RoomNotices({
 /**
  * That uploads are being retried and that a limit is near are announced from a polite live region that is always there, each once:
  * the region keeps the minutes as they were first said, while the line on screen counts them down. `announce` says which of the two
- * this region says; null: another place has the region. Why the recording ended is an alert, and stays until it is dismissed or a
- * new recording starts.
+ * this region says; null: another place has the region. Why the recording ended is an alert in that same place only, and stays in
+ * every place until it is dismissed or a new recording starts.
  *
  * `record` is the control's button, if it has one: the focus goes there when a message is dismissed.
  */
@@ -86,6 +86,7 @@ export function RecordingNotices({
   record?: RefObject<HTMLButtonElement | null>;
 }) {
   const t = useStrings();
+  const cameFrom = useRef<HTMLElement | null>(null);
   const minutesNow = warning && Math.max(1, warning.minutesLeft - Math.floor((controller.elapsed() - warning.at) / 60_000));
   return (
     <>
@@ -108,15 +109,18 @@ export function RecordingNotices({
       )}
       {ended && (
         <>
-          <p role="alert" data-recording-error={ended.reason} className={styles.error}>
+          <p role={announce ? "alert" : undefined} data-recording-error={ended.reason} className={styles.error}>
             {endMessage(t, ended)}
           </p>
           <button
             type="button"
             className={`${kit.button} ${kit.ghost} ${kit.small}`}
             data-action="dismiss-recording-message"
+            onFocus={(e) => {
+              if (e.relatedTarget instanceof HTMLElement) cameFrom.current = e.relatedTarget;
+            }}
             onClick={(e) => {
-              focusAfterDismiss(e.currentTarget, record?.current);
+              focusAfterDismiss(e.currentTarget, record?.current, cameFrom.current);
               controller.dismiss();
             }}
           >
@@ -130,14 +134,16 @@ export function RecordingNotices({
 
 /**
  * The dismissed message takes its button with it: the focus goes to Record, or without one to the window the message was in; from the
- * card, which goes too, to a window beside it.
+ * card, which goes too, to a window beside it, else to "The room was closed.", else back to where it was before (`cameFrom`).
  */
-function focusAfterDismiss(dismiss: HTMLElement, record: HTMLButtonElement | null | undefined) {
+function focusAfterDismiss(dismiss: HTMLElement, record: HTMLButtonElement | null | undefined, cameFrom: HTMLElement | null) {
   if (record && !record.disabled) return record.focus();
+  const beside = dismiss.closest("[data-recording-card]")?.parentElement;
   const around =
     dismiss.closest<HTMLElement>("section") ??
-    dismiss.closest("[data-recording-card]")?.parentElement?.querySelector<HTMLElement>("section");
-  if (!around) return;
+    beside?.querySelector<HTMLElement>("section") ??
+    beside?.querySelector<HTMLElement>("[data-room-closed]");
+  if (!around) return cameFrom?.focus(); // nothing happens when it has left the page
   around.tabIndex = -1; // focusable from here only, not by Tab
   around.focus();
 }
