@@ -3,7 +3,7 @@
 // the page: in the room window, and in the call window. The persistent mount with the fake host, the test relay, the fake media
 // engine and a fake recorder that says what the real one says.
 import { act, createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeHost } from "@sefaria-social/host-contract/fake-host";
 import { RoomsApiContext, type RoomsApi } from "~/features/api/rooms-api";
 import { callControllerFor } from "~/features/av/call-controller";
@@ -25,6 +25,7 @@ const teardown: (() => void)[] = [];
 afterEach(() => {
   while (teardown.length) teardown.pop()!();
   sessionStorage.clear();
+  vi.useRealTimers();
 });
 
 const jwt = (metadata: object) => `e30.${btoa(JSON.stringify({ metadata: JSON.stringify(metadata) }))}.sig`;
@@ -111,7 +112,13 @@ async function leader() {
     card: () => $("[data-recording-card]"),
     /** The card, once it is there. */
     cardShown: () => vi.waitFor(() => expect($("[data-recording-card]")).not.toBeNull(), { timeout: 4_000 }),
-    pass: (ms: number) => act(async () => new Promise<void>((done) => setTimeout(done, ms))),
+    /** Time goes by, with fake timers. */
+    pass: (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms))),
+    /** Presses it as a mouse does: it takes the focus first. */
+    press: async (selector: string) => {
+      await act(async () => $(selector)?.focus());
+      await click($(selector));
+    },
     /** Folds the room window, until the end of the test: the page remembers it. */
     fold: async () => {
       teardown.push(() => act(() => $("[data-action=show-room-window]")?.click()));
@@ -201,10 +208,65 @@ describe("the leader's own network drops while they record (spec 108)", () => {
     await vi.waitFor(() => expect(p.$("[data-social-call=ended]")).not.toBeNull());
     expect(p.texts("[data-social-call=ended] [data-recording-reconnecting]")).toEqual([RECONNECTING]);
     await p.says((o) => o.onChange?.("failed", { reason: "connection-lost", savedUntil: null }));
-    expect(p.texts("[data-social-call=ended] [role=alert]")).toEqual([LOST]);
+    expect(p.texts("[data-social-call=ended] [data-recording-error]")).toEqual([LOST]);
+    expect(p.texts("[data-recording-error]"), "in both windows").toEqual([LOST, LOST]);
+    expect(p.texts("[role=alert]"), "read once").toEqual([LOST]);
     await click(p.$("[data-social-call=ended] [data-action=dismiss-recording-message]"));
     expect(p.texts("[role=alert]")).toEqual([]);
     expect(document.activeElement).toBe(p.$("[data-social-call=ended]"));
+  });
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-002, 108/AC-007, 108/AC-008
+  it("announces from the enlarged shared screen while it is open, as the rest is inert, and from the earlier place after", async () => {
+    // What a browser does for a modal dialog, enough for the call panel (jsdom has none).
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+    };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      this.removeAttribute("open");
+    };
+    const p = await leader();
+    await act(async () => p.calls.open(ID));
+    await act(async () => p.calls.join());
+    await vi.waitFor(() => expect(p.$("[data-social-call=in-call]")).not.toBeNull());
+    const sharer = { id: "u:6161", name: "Dana Sharer", mic: true, camera: false, screen: true, speaking: false };
+    await act(async () => p.engine.last().setRemote([sharer]));
+    await p.record();
+    const region = "[data-recording-announcement]";
+    const inStage = `[data-screen-stage] ${region}`;
+    /** What a screen reader says: words put into a region that is there. One that comes with its words is not read. */
+    const announced: (string | null)[] = [];
+    const observer = new MutationObserver((changes) =>
+      changes
+        .filter((c) => c.target.parentElement?.closest(region) || (c.target as Element).matches?.(region))
+        .forEach((c) => c.addedNodes.forEach((n) => announced.push(n.textContent))),
+    );
+    teardown.push(() => observer.disconnect());
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    await vi.waitFor(() => expect(p.$("[data-action=enlarge-screen]")).not.toBeNull());
+    expect([p.texts(region), p.texts(inStage)]).toEqual([[""], []]);
+    await click(p.$("[data-action=enlarge-screen]"));
+    expect(p.$("dialog[data-screen-stage] [data-action=stop-recording]")).not.toBeNull();
+    expect([p.texts(region), p.texts(inStage)]).toEqual([[""], [""]]);
+    await p.says((o) => o.onConnection?.("retrying"));
+    expect([p.texts(region), p.texts(inStage)]).toEqual([[RECONNECTING], [RECONNECTING]]);
+    expect(announced).toEqual([RECONNECTING]);
+
+    await click(p.$("[data-action=screen-back]"));
+    expect(p.$("[data-screen-stage]")).toBeNull();
+    expect(p.texts(`[data-room-window] ${region}`), "back where it was").toEqual([RECONNECTING]);
+    expect(p.texts(region)).toHaveLength(1);
+    const warning = "Recording: about 12 minutes left before it reaches its length limit";
+    await p.says((o) => o.onLimitWarning?.({ limit: "length", minutesLeft: 12 }));
+    expect(announced, "nothing is said twice").toEqual([RECONNECTING, warning]);
+
+    await click(p.$("[data-action=enlarge-screen]"));
+    await p.says((o) => o.onChange?.("failed", { reason: "connection-lost", savedUntil: null }));
+    expect(p.texts("[data-recording-error]"), "in the stage and both windows").toEqual([LOST, LOST, LOST]);
+    expect([p.texts("[role=alert]"), p.texts("[data-screen-stage] [role=alert]")]).toEqual([[LOST], [LOST]]);
+    expect(announced).toEqual([RECONNECTING, warning]);
   });
 });
 
@@ -234,6 +296,45 @@ describe("what a recording has to say where no Record control is (spec 108)", ()
 
   // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
   // @ac 108/AC-007
+  it("gives the focus, when the card's message is dismissed with no window beside it, to the closed room's card or back", async () => {
+    const p = await leader();
+    const host = p.relay.peer(ID, "6161", "Another host");
+    const lost = async () => {
+      await p.record();
+      await p.says((o) => o.onChange?.("failed", { reason: "connection-lost", savedUntil: null }));
+      await p.cardShown();
+    };
+    const dismiss = "[data-recording-card] [data-action=dismiss-recording-message]";
+    const before = document.createElement("button");
+    document.body.append(before);
+    teardown.push(() => before.remove());
+
+    await act(async () => host.send({ ch: "control", body: { type: "end" } }));
+    await vi.waitFor(() => expect(p.$("[data-room-closed]")).not.toBeNull());
+    expect(p.$("section"), "no window").toBeNull();
+    await lost();
+    before.focus();
+    await p.press(dismiss);
+    expect(p.card()).toBeNull();
+    expect(document.activeElement, "the closed room's card").toBe(p.$("[data-room-closed]"));
+
+    await click(p.$("[data-action=dismiss-closed]"));
+    await lost();
+    before.focus();
+    await p.press(dismiss);
+    expect(p.card()).toBeNull();
+    expect(document.activeElement, "where it was before").toBe(before);
+
+    await lost();
+    before.focus();
+    await act(async () => p.$(dismiss)?.focus());
+    before.remove();
+    await click(p.$(dismiss));
+    expect(p.card(), "that is gone too: the message still goes").toBeNull();
+  }, 20_000);
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-007
   it("keeps the reason in the room window of a leader who comes back to a room the relay ended meanwhile", async () => {
     const p = await leader();
     const host = p.relay.peer(ID, "6161", "Another host");
@@ -247,43 +348,6 @@ describe("what a recording has to say where no Record control is (spec 108)", ()
     await p.status("leading"); // the owner's return opens it again (spec 050 AC-004)
     expect(p.texts("[data-room-window] [role=alert]")).toEqual([LOST]);
     expect(p.card()).toBeNull();
-  }, 20_000);
-
-  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
-  // @ac 108/AC-002, 108/AC-007, 108/AC-008
-  it("shows a card while the room window is folded, only with something to say, and it goes as the window opens", async () => {
-    const p = await leader();
-    await p.record();
-    await p.fold();
-    expect(p.$("[data-room-window=collapsed] [data-action=record-toggle]"), "a folded window has no children").toBeNull();
-    await p.pass(1_500);
-    expect(p.card(), "nothing to say").toBeNull();
-
-    await p.says((o) => o.onConnection?.("retrying"));
-    expect(p.texts("[data-recording-card] [data-recording-reconnecting]")).toEqual([RECONNECTING]);
-    await vi.waitFor(() => expect(p.texts("[data-recording-announcement]")).toEqual([RECONNECTING]));
-    await click(p.$("[data-action=show-room-window]"));
-    expect(p.card(), "gone in the same moment").toBeNull();
-    expect(p.texts("[data-recording-reconnecting]")).toEqual([RECONNECTING]);
-    expect(p.texts("[data-recording-announcement]")).toEqual([RECONNECTING]);
-
-    await p.fold();
-    await p.pass(300);
-    expect(p.card(), "not at once: a control may be on its way").toBeNull();
-    await p.cardShown();
-    await p.pass(300);
-    expect(p.texts("[data-recording-announcement]"), "one region, and what was announced is not said again").toEqual([""]);
-    await p.says((o) => o.onConnection?.("recovered"));
-    expect(p.card()).toBeNull();
-    await p.says((o) => o.onLimitWarning?.({ limit: "length", minutesLeft: 12 }));
-    const warning = "Recording: about 12 minutes left before it reaches its length limit";
-    expect(p.texts("[data-recording-card] [data-recording-limit-warning]")).toEqual([warning]);
-    await vi.waitFor(() => expect(p.texts("[data-recording-announcement]")).toEqual([warning]));
-    await p.says((o) => o.onChange?.("stopped", { reason: "length-limit", savedUntil: null }));
-    expect(p.texts("[data-recording-card] [role=alert]")).toEqual(["Recording stopped: it reached its length limit."]);
-    await click(p.$("[data-action=dismiss-recording-message]"));
-    expect(p.card()).toBeNull();
-    expect(document.activeElement, "the window beside it").toBe(p.$("[data-room-window]"));
   }, 20_000);
 
   // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
@@ -326,5 +390,47 @@ describe("what a recording has to say where no Record control is (spec 108)", ()
     await p.record(OTHER_ROOM);
     expect(p.recording.view().kind).toBe("failed");
     expect(p.card()).toBeNull();
+  }, 20_000);
+});
+
+describe("when the card comes and goes (spec 108)", () => {
+  // Time goes by only when the test says so (pass), or while it waits for a condition.
+  beforeEach(() => void vi.useFakeTimers());
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-002, 108/AC-007, 108/AC-008
+  it("shows a card while the room window is folded, only with something to say, and it goes as the window opens", async () => {
+    const p = await leader();
+    await p.record();
+    await p.fold();
+    expect(p.$("[data-room-window=collapsed] [data-action=record-toggle]"), "a folded window has no children").toBeNull();
+    await p.pass(1_500);
+    expect(p.card(), "nothing to say").toBeNull();
+
+    await p.says((o) => o.onConnection?.("retrying"));
+    expect(p.texts("[data-recording-card] [data-recording-reconnecting]")).toEqual([RECONNECTING]);
+    await vi.waitFor(() => expect(p.texts("[data-recording-announcement]")).toEqual([RECONNECTING]));
+    await click(p.$("[data-action=show-room-window]"));
+    expect(p.card(), "gone in the same moment").toBeNull();
+    expect(p.texts("[data-recording-reconnecting]")).toEqual([RECONNECTING]);
+    expect(p.texts("[data-recording-announcement]")).toEqual([RECONNECTING]);
+
+    await p.fold();
+    await p.pass(300);
+    expect(p.card(), "not at once: a control may be on its way").toBeNull();
+    await p.cardShown();
+    await p.pass(300);
+    expect(p.texts("[data-recording-announcement]"), "one region, and what was announced is not said again").toEqual([""]);
+    await p.says((o) => o.onConnection?.("recovered"));
+    expect(p.card()).toBeNull();
+    await p.says((o) => o.onLimitWarning?.({ limit: "length", minutesLeft: 12 }));
+    const warning = "Recording: about 12 minutes left before it reaches its length limit";
+    expect(p.texts("[data-recording-card] [data-recording-limit-warning]")).toEqual([warning]);
+    await vi.waitFor(() => expect(p.texts("[data-recording-announcement]")).toEqual([warning]));
+    await p.says((o) => o.onChange?.("stopped", { reason: "length-limit", savedUntil: null }));
+    expect(p.texts("[data-recording-card] [role=alert]")).toEqual(["Recording stopped: it reached its length limit."]);
+    await click(p.$("[data-action=dismiss-recording-message]"));
+    expect(p.card()).toBeNull();
+    expect(document.activeElement, "the window beside it").toBe(p.$("[data-room-window]"));
   }, 20_000);
 });

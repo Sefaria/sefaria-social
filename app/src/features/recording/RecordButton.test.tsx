@@ -77,6 +77,7 @@ async function page(controls: (typeof RecordButton)[], interfaceLang: "english" 
     reconnecting: () => texts("[data-recording-reconnecting]"),
     warning: () => texts("[data-recording-limit-warning]"),
     alerts: () => texts("[role=alert]"),
+    messages: () => texts("[data-recording-error]"),
     dismiss: () => click(view.el.querySelector("[data-action=dismiss-recording-message]")),
     start: (roomId = ROOM) => act(async () => controller.start(roomId)),
     says: (speak: (o: SessionRecorderOptions) => void) => act(async () => speak(recorder.says!)),
@@ -202,19 +203,21 @@ describe("what the leader sees while a recording is in trouble (spec 108)", () =
       const p = await page(CONTROLS);
       await p.start();
       await p.says((o) => o.onChange?.(status, { reason: "size-limit", savedUntil: SAVED_UNTIL }));
-      expect(p.alerts()).toHaveLength(2);
+      const message = "Recording stopped: it reached its size limit.";
+      expect(p.messages(), "both controls show it").toEqual([message, message]);
+      expect(p.alerts(), "read once").toEqual([message]);
       expect(p.texts("[data-action=dismiss-recording-message]")).toEqual(["Dismiss", "Dismiss"]);
       await p.dismiss();
-      expect(p.alerts()).toEqual([]);
+      expect([p.messages(), p.alerts()]).toEqual([[], []]);
       expect(document.activeElement, "the focus goes to Record").toBe(p.el.querySelector("[data-action=record]"));
       expect(p.controller.view()).toEqual({ kind: "idle" });
 
       await p.start();
       await p.says((o) => o.onChange?.(status, { reason: "size-limit", savedUntil: SAVED_UNTIL }));
-      expect(p.alerts()).toHaveLength(2);
+      expect([p.messages(), p.alerts()]).toEqual([[message, message], [message]]);
       await click(p.el.querySelector("[data-action=record]"));
       expect(p.controller.view().kind).toBe("recording");
-      expect(p.alerts()).toEqual([]);
+      expect([p.messages(), p.alerts()]).toEqual([[], []]);
     }
   });
 

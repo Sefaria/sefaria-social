@@ -9,12 +9,12 @@ import { createServer } from "node:http";
 import { networkInterfaces } from "node:os";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { exportJWK, generateKeyPair } from "jose";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { runMigrations } from "../../app/src/server/db/migrate";
-import { nodeHandler } from "../../app/scripts/node-serve";
+import { serveApi } from "./api";
 import { STACK } from "./config";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -72,10 +72,25 @@ const jwks = createServer((_req, res) => {
   res.end(JSON.stringify({ keys: [jwk] }));
 });
 await new Promise<void>((resolve) => jwks.listen(STACK.jwksPort, "127.0.0.1", resolve));
+/** What the API runs with; a test that starts an API of its own (e2e/stack/api.ts) reads it from the same file as the key. */
+const serverEnv = {
+  SOCIAL_JWKS_URL: STACK.jwksUrl,
+  SOCIAL_TOKEN_ISSUER: STACK.issuer,
+  SOCIAL_TOKEN_AUDIENCE: "sefaria-social",
+  SOCIAL_ALLOWED_ORIGINS: STACK.pageOrigins.join(","),
+  RELAY_INTERNAL_URL: `http://127.0.0.1:${STACK.relayPort}`,
+  RELAY_INTERNAL_SECRET: STACK.relaySecret,
+  USER_DELETED_WEBHOOK_SECRET: "e2e-webhook-secret",
+  LIVEKIT_URL: `ws://127.0.0.1:${STACK.livekitPort}`,
+  LIVEKIT_API_KEY: STACK.livekitKey,
+  LIVEKIT_API_SECRET: STACK.livekitSecret,
+  CALLS_ENABLED: "true",
+  LOG_LEVEL: "warn",
+};
 mkdirSync(path.join(root, "test-results"), { recursive: true });
 writeFileSync(
   path.join(root, "test-results", "e2e-stack.json"),
-  JSON.stringify({ privateJwk: await exportJWK(privateKey), kid: STACK.kid, issuer: STACK.issuer }),
+  JSON.stringify({ privateJwk: await exportJWK(privateKey), kid: STACK.kid, issuer: STACK.issuer, serverEnv }),
 );
 
 const relay = spawn(
@@ -158,22 +173,5 @@ livekit.on("exit", (code) => {
 });
 await waitFor(`http://127.0.0.1:${STACK.livekitPort}`, 120_000);
 
-Object.assign(process.env, {
-  DATABASE_URL: STACK.databaseUrl,
-  SOCIAL_JWKS_URL: STACK.jwksUrl,
-  SOCIAL_TOKEN_ISSUER: STACK.issuer,
-  SOCIAL_TOKEN_AUDIENCE: "sefaria-social",
-  SOCIAL_ALLOWED_ORIGINS: STACK.pageOrigins.join(","),
-  RELAY_INTERNAL_URL: `http://127.0.0.1:${STACK.relayPort}`,
-  RELAY_INTERNAL_SECRET: STACK.relaySecret,
-  USER_DELETED_WEBHOOK_SECRET: "e2e-webhook-secret",
-  LIVEKIT_URL: `ws://127.0.0.1:${STACK.livekitPort}`,
-  LIVEKIT_API_KEY: STACK.livekitKey,
-  LIVEKIT_API_SECRET: STACK.livekitSecret,
-  CALLS_ENABLED: "true",
-  LOG_LEVEL: "warn",
-});
-const server = (await import(pathToFileURL(path.join(root, "app", "dist", "server", "server.js")).href)).default;
-createServer(nodeHandler((req) => server.fetch(req))).listen(STACK.apiPort, "127.0.0.1", () =>
-  console.log(`e2e stack: API http://127.0.0.1:${STACK.apiPort}, relay ws://127.0.0.1:${STACK.relayPort}`),
-);
+await serveApi(serverEnv, STACK.apiPort);
+console.log(`e2e stack: API http://127.0.0.1:${STACK.apiPort}, relay ws://127.0.0.1:${STACK.relayPort}`);
