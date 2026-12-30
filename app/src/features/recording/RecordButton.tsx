@@ -3,7 +3,7 @@ import type { Strings } from "~/features/shell/strings";
 import { useStrings } from "~/features/shell/use-strings";
 import kit from "~/ui/kit.module.css";
 import type { RecordingController, RecordingView } from "./recording-controller";
-import { useAnnouncer, useRecordingController, useRecordingView } from "./use-recording";
+import { useNoticePlace, useRecordingController, useRecordingView, useSeconds } from "./use-recording";
 import { rememberLanguage, rememberedLanguage, TRANSCRIPT_LANGUAGES, type TranscriptLanguage } from "./recording-api";
 import styles from "./recording.module.css";
 
@@ -27,18 +27,30 @@ const elsewhere = (view: RecordingView, roomId: string) =>
 /** A time of day as this browser's locale writes it: 18:40, or 06:40 PM. */
 const timeOfDay = (ms: number) => new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(ms);
 
+/** What a recording has to say (spec 108 AC-002, AC-005 – AC-008). */
+export interface Saying {
+  /** Uploads are being retried. */
+  reconnecting: boolean;
+  /** About how long is left before a limit. */
+  warning: (RecordingView & { kind: "recording" })["warning"];
+  /** Why the recording stopped, or did not start. */
+  ended: (RecordingView & { kind: "stopped" | "failed" }) | null;
+}
+
 /**
- * What the leader is told by the Record control (spec 108 AC-002, AC-005 – AC-008): that uploads are being retried, about how
- * long is left before a limit, and why the recording stopped or did not start.
- *
- * The first two are announced from a polite live region that is always there, each once: the region keeps the minutes as they
- * were first said, while the line on screen counts them down. Why it stopped is an alert, and stays until it is dismissed or a new
- * recording starts. A recording that ended by itself says so in whichever room its leader is by now, as starting another there
- * clears it; one that did not start says so in its own room.
- *
- * `record` is the control's button, if it has one: the focus goes there when a message is dismissed.
+ * What the recording has to say in this room's control, or outside every room (`roomId` null). One that ended by itself says so in
+ * whichever room its leader is by now, as starting another there clears it; one that did not start says so in its own room only.
  */
-function RecordingNotices({
+export function saying(view: RecordingView, roomId: string | null): Saying {
+  return {
+    reconnecting: (view.kind === "recording" || view.kind === "stopping") && !!view.reconnecting,
+    warning: view.kind === "recording" ? view.warning : undefined,
+    ended: view.kind === "stopped" || (view.kind === "failed" && ("savedUntil" in view || view.roomId === roomId)) ? view : null,
+  };
+}
+
+/** The notices in a room's Record control, or where that control would be: a place where the recording says what it has to say. */
+function RoomNotices({
   controller,
   view,
   roomId,
@@ -49,20 +61,39 @@ function RecordingNotices({
   roomId: string;
   record?: RefObject<HTMLButtonElement | null>;
 }) {
+  const announces = useNoticePlace(controller);
+  const announce = announces ? { reconnecting: true, warning: true } : null;
+  return <RecordingNotices controller={controller} says={saying(view, roomId)} announce={announce} record={record} />;
+}
+
+/**
+ * That uploads are being retried and that a limit is near are announced from a polite live region that is always there, each once:
+ * the region keeps the minutes as they were first said, while the line on screen counts them down. `announce` says which of the two
+ * this region says; null: another place has the region. Why the recording ended is an alert, and stays until it is dismissed or a
+ * new recording starts.
+ *
+ * `record` is the control's button, if it has one: the focus goes there when a message is dismissed.
+ */
+export function RecordingNotices({
+  controller,
+  says: { reconnecting, warning, ended },
+  announce,
+  record,
+}: {
+  controller: RecordingController;
+  says: Saying;
+  announce: { reconnecting: boolean; warning: boolean } | null;
+  record?: RefObject<HTMLButtonElement | null>;
+}) {
   const t = useStrings();
-  const announces = useAnnouncer(controller);
-  const reconnecting = (view.kind === "recording" || view.kind === "stopping") && view.reconnecting;
-  const warning = view.kind === "recording" ? view.warning : undefined;
   const minutesNow = warning && Math.max(1, warning.minutesLeft - Math.floor((controller.elapsed() - warning.at) / 60_000));
-  const ended =
-    view.kind === "stopped" || (view.kind === "failed" && ("savedUntil" in view || view.roomId === roomId)) ? view : null;
   return (
     <>
-      {announces && (
+      {announce && (
         // Not atomic: what stays is not said again when the other notice comes or goes.
         <span role="status" aria-live="polite" aria-atomic="false" data-recording-announcement="" className={kit.visuallyHidden}>
-          {reconnecting && <span key="reconnecting">{t.recordingReconnecting}</span>}
-          {warning && <span key="limit">{t.recordingLimitWarning[warning.limit](warning.minutesLeft)}</span>}
+          {announce.reconnecting && reconnecting && <span key="reconnecting">{t.recordingReconnecting}</span>}
+          {announce.warning && warning && <span key="limit">{t.recordingLimitWarning[warning.limit](warning.minutesLeft)}</span>}
         </span>
       )}
       {reconnecting && (
@@ -97,10 +128,15 @@ function RecordingNotices({
   );
 }
 
-/** The dismissed message takes its button with it: the focus goes to Record, or without one to the window the message was in. */
+/**
+ * The dismissed message takes its button with it: the focus goes to Record, or without one to the window the message was in; from the
+ * card, which goes too, to a window beside it.
+ */
 function focusAfterDismiss(dismiss: HTMLElement, record: HTMLButtonElement | null | undefined) {
   if (record && !record.disabled) return record.focus();
-  const around = dismiss.closest<HTMLElement>("section");
+  const around =
+    dismiss.closest<HTMLElement>("section") ??
+    dismiss.closest("[data-recording-card]")?.parentElement?.querySelector<HTMLElement>("section");
   if (!around) return;
   around.tabIndex = -1; // focusable from here only, not by Tab
   around.focus();
@@ -159,19 +195,9 @@ export function RecordButton({ roomId }: { roomId: string }) {
           {t.record}
         </button>
       )}
-      <RecordingNotices controller={controller} view={view} roomId={roomId} record={record} />
+      <RoomNotices controller={controller} view={view} roomId={roomId} record={record} />
     </div>
   );
-}
-
-/** Renders again every second while `on`, for a time that goes on. */
-function useSeconds(on: boolean) {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!on) return;
-    const timer = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, [on]);
 }
 
 /**
@@ -185,7 +211,7 @@ export function RecordingNotice({ roomId }: { roomId: string }) {
   if (!controller || view.kind === "idle" || elsewhere(view, roomId)) return null;
   return (
     <div className={styles.record} data-recording-notices="">
-      <RecordingNotices controller={controller} view={view} roomId={roomId} />
+      <RoomNotices controller={controller} view={view} roomId={roomId} />
     </div>
   );
 }
@@ -263,7 +289,7 @@ export function RecordToggle({ roomId, leading = true }: { roomId: string; leadi
           </select>
         </label>
       )}
-      <RecordingNotices controller={controller} view={view} roomId={roomId} record={record} />
+      <RoomNotices controller={controller} view={view} roomId={roomId} record={record} />
     </div>
   );
 }

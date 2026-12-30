@@ -4368,6 +4368,7 @@
       "tests": [
         "app/src/api.recording-shiur.int.test.ts",
         "app/src/features/recording/RecordButton.test.tsx",
+        "app/src/features/recording/card-place.test.ts",
         "app/src/features/recording/recorder.test.ts",
         "app/src/features/recording/uploader.test.ts",
         "app/src/features/room/close.test.ts",
