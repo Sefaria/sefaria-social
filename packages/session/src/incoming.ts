@@ -12,6 +12,7 @@ import { parseStreamMessage } from "./core/schema";
 import {
   LIMITS,
   isPlace,
+  parseSelection,
   type AnyEnvelope,
   type ControlMessage,
   type Envelope,
@@ -34,10 +35,10 @@ const isCount = (x: unknown): x is number => typeof x === "number" && Number.isF
 const clamp = (x: string, n: number) => (x.length > n ? x.slice(0, n) : x);
 
 /**
- * A room-to-client envelope, or null when it is not one this client can act on. `onInvalid` (spec 067 AC-005) is called when a
- * presence message, or a place inside one, fails its checks.
+ * A room-to-client envelope, or null when it is not one this client can act on. `onInvalid` (spec 067 AC-005) is called with a
+ * presence message's type when the message, or a place or a selection inside it, fails its checks.
  */
-export function parseRoomEnvelope(raw: unknown, onInvalid?: () => void): AnyEnvelope | null {
+export function parseRoomEnvelope(raw: unknown, onInvalid?: (type: PresenceMessage["type"]) => void): AnyEnvelope | null {
   if (!isObj(raw) || !isObj(raw.body)) return null;
   switch (raw.ch) {
     case "control": {
@@ -47,7 +48,10 @@ export function parseRoomEnvelope(raw: unknown, onInvalid?: () => void): AnyEnve
     case "presence": {
       const body = parsePresence(raw.body);
       // Reported only for the messages this client knows: a type from a later room is ignored quietly (the protocol grows by adding).
-      if (!body && (raw.body.type === "participants" || raw.body.type === "moved")) onInvalid?.();
+      const { type } = raw.body;
+      if (!body && (type === "participants" || type === "moved" || type === "selected")) onInvalid?.(type);
+      // Spec 112 AC-008: a bad selection is that member's none; a room that sent null meant null.
+      if (body?.type === "selected" && !body.sel && raw.body.sel !== null) onInvalid?.(body.type);
       return body ? { ch: "presence", body } : null;
     }
     case "state": {
@@ -103,6 +107,7 @@ function parsePresence(b: Obj): PresenceMessage | null {
     if (!isId(b.id) || !(b.at === null || isPlace(b.at))) return null;
     return { type: "moved", id: b.id, at: b.at === null ? null : { ref: b.at.ref } };
   }
+  if (b.type === "selected") return isId(b.id) ? { type: "selected", id: b.id, sel: parseSelection(b.sel) } : null;
   if (b.type !== "participants" || !Array.isArray(b.participants)) return null;
   const seen = new Set<ParticipantId>();
   const participants: PresentParticipant[] = [];

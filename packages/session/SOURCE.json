@@ -11,6 +11,7 @@
     "src/core/transports/websocket.ts: protocols may be a function, called before every connection (a fresh token in Sec-WebSocket-Protocol).",
     "src/outgoing.ts: /social pages are private (never published as a reader place).",
     "src/protocol.ts, src/room.ts: a member's selection in presence (spec 112): status.sel and the selected message.",
+    "src/client.ts, src/incoming.ts: the selection option and SessionState.selections (spec 112).",
     "src/client.test.ts: runs in jsdom (it reads document.visibilityState)."
   ],
   "files": {

@@ -30,12 +30,12 @@ already exists, and the marks go there too.
 | The surface is at its size limit: 56 of 56 files, about 40 bytes of startup size left                                         | T-001 moves the circles out of the startup file into a chunk that already exists, before anything is added. No task adds a file to the bundle or raises a limit; `npm run surface:budget` is a verify command of every task that touches the surface                                                                         |
 | The CSS Custom Highlight API is only newly available                                                                          | The drawing is the reader's: where a browser lacks it, the reader marks the whole segment lightly. T-002 lists that fallback in `docs/decisions/`, as the browser-support rule asks                                                                                                                                          |
 | Two readers disagree on positions (vowels or cantillation off, footnote markers, an edited text) and the wrong words light up | SurfaceHost 1.4 counts positions over the version's plain text, independent of display settings, with a `versionKey` that changes when the text does. The reader, not social, decides matched or unmatched (AC-004). Social never computes or adjusts a position                                                             |
-| Social reads the page's selection or the highlight registry directly                                                          | T-005 extends architecture rule (e) with a negative test: `getSelection`, `selectionchange`, `createRange`, `CSS.highlights`, `new Highlight` under `app/src` fail the static job                                                                                                                                            |
+| Social reads the page's selection or the highlight registry directly                                                          | T-005 extends architecture rule (e) with a negative test: `getSelection`, `selectionchange`, `createRange`, `new Range`, `CSS.highlights`, `new Highlight` under `app/src` fail the static job                                                                                                                               |
 | A hostile member sends junk, a huge selection, or text smuggled in a field                                                    | Checked three times: before sending, in the room, on receipt. No free-text field exists: refs pass the place rules, `versionKey` is 64 characters of a closed alphabet, `lang` is at most 16 characters and the rest are integers. The words are never sent (AC-002). A bad selection clears the member's highlight (AC-008) |
 | A selection leaks from outside the room or outside the text                                                                   | The reader reports only selections inside segment text (its guarantee); the client sends only while `canPublish()` is true, the same gate the follow stream and the place use; a broadcast's room never gets the option                                                                                                      |
 | A storm of messages while someone drags                                                                                       | 300 ms of stillness before sending, change-only, one `selected` message per change instead of the whole list. At most about three a second per member                                                                                                                                                                        |
 | "Within 1 second" after a silent network loss (AC-006)                                                                        | A closed socket removes the member at once and the test covers that. A connection that dies without closing is removed when the relay notices, as places and the member list already are; this plan does not add a heartbeat. If the owner wants a hard second there, that is a relay change and a spec change               |
-| Recordings and broadcasts pick highlights up by accident (out of scope)                                                       | The recorder takes state-channel messages only (`recorder.ts`) and a selection travels on presence; no task touches the recorder or the broadcast code, and `sessions.ts` gives a broadcast's room no selection source (asserted in `sessions.test.ts`)                                                                      |
+| Recordings and broadcasts pick highlights up by accident (out of scope)                                                       | The recorder takes state-channel messages only (`recorder.ts`) and a selection travels on presence; no task touches the recorder. A broadcast's room is closed twice: the relay takes `sel` out of a status there (`broadcast.ts`, T-004), and `sessions.ts` gives it no selection source (asserted in `sessions.test.ts`)   |
 | The copy scenario (AC-003) is really the reader's behaviour                                                                   | Social adds nothing inside the text, and T-006 asserts that. The journey test checks copy against the fake host's drawing; the reader's own tests prove it for the real drawing                                                                                                                                              |
 | The fake host drifts from the reader                                                                                          | T-003 writes it from the reader's merged code, typed from the pinned contract, as spec 068 did; it is never widened to make a test pass                                                                                                                                                                                      |
 
@@ -97,7 +97,7 @@ and 12 with real words in Hebrew and English, and those handles on its window.
 
 - Criteria: AC-006, AC-008
 - Depends on: T-002
-- Verify: `npm test -- packages/session/src/room.test.ts`, `npm run test:contract`, `npm run typecheck`
+- Verify: `npm test -- packages/session/src/room.test.ts`, `npm run test:relay`, `npm run test:contract`, `npm run typecheck`
 
 `protocol.ts`: `Selection`, `MAX_SELECTION_SEGMENTS = 10` and `isSelection` (at most 10 refs and 20 parts, no two parts with the
 same ref and language, every ref a valid place, `lang`, `versionKey` and positions by the contract's rules, no other field kept).
@@ -123,12 +123,26 @@ broadcast's room the relay takes `sel` out of what a host sends, so that room ne
 - Depends on: T-003, T-004
 - Verify: `npm test -- packages/session app/src/features/session`, `npm run test:arch`, `npm run typecheck`, `npm run lint`, `npm run surface:budget`
 
-`app/src/features/session/selection.ts` gives a source over `host.reader.selection` only when the host offers both members; what
-fails the schema is null and one report; more than 10 segments is null. `client.ts` takes it as the option `selection`, beside
-`place`: sent only while `canPublish()` holds, after 300 ms of stillness; cleared, out of context and rejoined are sent at once; a
-follower sends theirs too; a selection that may have been dropped by the rate limit is sent again. `sessions.ts` passes it for rooms and never for a broadcast's room. `incoming.ts` checks what arrives:
-a bad one removes that member's selection and is reported once. The architecture rule on the reader's markup also forbids
-`getSelection`, `selectionchange`, `createRange`, `CSS.highlights` and `new Highlight` under `app/src`.
+`app/src/features/session/selection.ts` gives a source over `host.reader.selection` only when the host offers both members, else
+null; what fails the schema is null and one report. `sessions.ts` passes it for rooms and never for a broadcast's room. `client.ts`
+takes it as the option `selection`, beside `place`, and checks each selection with the room's own `parseSelection`: more than 10
+segments is null, so it is not sent and ends the one before. The rules for sending:
+
+- Only while `canPublish()` holds and the page is not private, after 300 ms of stillness. A clear, and leaving the room's reader, go
+  at once and drop what was waiting. A selection that changes back within the wait sends nothing. A follower sends theirs too.
+- Only a selection made there: one that was already there when the member came into the room's reader is not sent until it
+  changes (AC-007). After a lost connection the current one is sent again with the first status, if it is still allowed.
+- `sel` is in a status only when it changed. The room's `selected` comes back to the sender: when the last one is not what was sent,
+  1,200 ms after (longer than the room's one-second window), the whole status is sent again, at most 3 times, so a relay that never
+  answers is not asked for ever. A status without a new selection that the rate limit drops stays lost, as before this spec.
+
+Receiving: `incoming.ts` checks what arrives; a bad selection removes that member's and is reported once. The client's state gets
+`selections`, by member, never the viewer's own, and the same objects while nothing changed. A `selected` for someone not in the list is
+ignored: the room always sends the list first. Without a source (an older reader, a broadcast) the client ignores `selected`
+altogether, so nothing is kept, drawn or reported there (AC-009).
+
+The architecture rule on the reader's markup also forbids `getSelection`, `selectionchange`, `createRange`, `new Range`,
+`CSS.highlights` and `new Highlight` under `app/src`.
 
 ### T-006 The words are marked in the other member's colour
 
