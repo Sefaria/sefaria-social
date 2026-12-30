@@ -7,6 +7,19 @@ export type Corner = "top-start" | "top-end" | "bottom-start" | "bottom-end";
 export type SizeName = "pill" | "small" | "medium" | "large" | "custom";
 export type Dir = "ltr" | "rtl";
 
+/** The corners as the menus and announcements name them, in the menus' order. */
+export type Physical = "top-left" | "top-right" | "bottom-left" | "bottom-right";
+export const PHYSICAL: Physical[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
+
+export const toLogical = (p: Physical, dir: Dir): Corner => {
+  const [v, h] = p.split("-") as ["top" | "bottom", "left" | "right"];
+  return `${v}-${(h === "left") === (dir === "ltr") ? "start" : "end"}`;
+};
+export const toPhysical = (c: Corner, dir: Dir): Physical => {
+  const [v, s] = c.split("-") as ["top" | "bottom", "start" | "end"];
+  return `${v}-${(s === "start") === (dir === "ltr") ? "left" : "right"}`;
+};
+
 export interface Placement {
   v: 1;
   corner: Corner;

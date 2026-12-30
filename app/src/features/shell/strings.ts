@@ -305,6 +305,8 @@ const STRINGS = {
     faces: "Faces",
     hideFaces: "Hide faces",
     showFaces: "Show faces",
+    moveFaces: "Move the faces",
+    facesMoved: (where: string) => `Faces moved: ${where}`,
     // Call window (spec 035)
     callWindow: "Call window",
     moveCallWindow: "Move the call window. Arrow keys move it; Shift moves further.",
@@ -787,6 +789,8 @@ const STRINGS = {
     faces: "פנים",
     hideFaces: "הסתרת הפנים",
     showFaces: "הצגת הפנים",
+    moveFaces: "הזזת הפנים",
+    facesMoved: (where: string) => `הפנים הועברו: ${where}`,
     callWindow: "חלון השיחה",
     moveCallWindow: "הזזת חלון השיחה. מקשי החצים מזיזים אותו; עם Shift — יותר.",
     resizeCallWindow: "שינוי גודל חלון השיחה",

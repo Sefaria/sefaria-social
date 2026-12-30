@@ -100,6 +100,7 @@ export function ScreenStage({
   const dir = useInterfaceLang() === "hebrew" ? "rtl" : "ltr";
   const dialog = useRef<HTMLDialogElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  const share = useRef<HTMLDivElement>(null);
   const who = participants.find((p) => p.id === participantId);
   const name = who?.name || t.someone;
   // Fullscreen is the browser's: the label follows what it reports, so the browser's own Escape needs no handling of ours.
@@ -180,8 +181,8 @@ export function ScreenStage({
             <span>{t.backToCall}</span>
           </button>
         </header>
-        <FacesPanel controller={controller} participants={participants} state={faces} onChange={onFaces} />
-        <div className={styles.stageVideo}>
+        <FacesPanel controller={controller} participants={participants} state={faces} onChange={onFaces} area={share} />
+        <div className={styles.stageVideo} ref={share} data-screen-stage-share="">
           {who?.screen && (
             <Video controller={controller} participantId={participantId} source="screen" label={t.screenOf(name)} fit="contain" />
           )}

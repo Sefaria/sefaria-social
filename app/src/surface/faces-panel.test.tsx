@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-// Spec 110: the faces float over an enlarged shared screen and can be hidden to a pill. The persistent mount runs the real call
-// panel on the fake media engine, as in screen-stage.test.tsx. jsdom has no modal dialogs, fullscreen or layout: `showModal`,
-// `close` and the fullscreen element are stood in for, and where the panel really sits is a browser's to show.
+// Spec 110: the faces float over an enlarged shared screen, can be hidden to a pill and moved to any corner. The persistent
+// mount runs the real call panel on the fake media engine, as in screen-stage.test.tsx. jsdom has no modal dialogs, fullscreen
+// or layout: `showModal`, `close` and the fullscreen element are stood in for, the boxes a drag needs are stubbed, and where the
+// panel really sits is a browser's to show (e2e/screen-share.spec.ts).
 // @feature SESS-086 The faces stay in view over an enlarged shared screen, and can be tucked away
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -64,6 +65,9 @@ const DIALOG = "dialog[data-screen-stage]";
 const FACES = `${DIALOG} [data-faces-panel]`;
 const HIDE = `${FACES} button[data-action="hide-faces"]`;
 const SHOW = `${FACES} button[data-action="show-faces"]`;
+const HANDLE = `${FACES} button[data-action="move-faces"]`;
+const MENU = `${FACES} [role="menu"]`;
+const STATUS = `${DIALOG} [data-faces-status]`;
 const BACK = `${DIALOG} [data-action="screen-back"]`;
 const ENLARGE = '[data-participant-screen="u:5151"] button[data-action="enlarge-screen"]';
 
@@ -132,6 +136,52 @@ const fullscreen = (el: Element | null) =>
     Object.defineProperty(document, "fullscreenElement", { value: el, configurable: true });
     document.dispatchEvent(new Event("fullscreenchange"));
   });
+
+/** The share's row of a 1280x800 window, and a panel of 264x240 in its corner: what a browser would measure. */
+const ROW = { left: 12, top: 60, width: 1256, height: 660 };
+const PANEL = { width: 264, height: 240 };
+function layout() {
+  const boxOf = (el: Element) => {
+    if (el.matches("[data-screen-stage-share]")) return ROW;
+    if (!el.matches("[data-faces-panel]")) return { left: 0, top: 0, width: 0, height: 0 };
+    const [v, side] = el.getAttribute("data-corner")!.split("-");
+    const onLeft = (side === "start") === (el.closest("dialog")!.getAttribute("dir") === "ltr");
+    return {
+      left: onLeft ? ROW.left + 8 : ROW.left + ROW.width - 8 - PANEL.width,
+      top: v === "top" ? ROW.top + 8 : ROW.top + ROW.height - 8 - PANEL.height,
+      ...PANEL,
+    };
+  };
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const b = boxOf(this);
+    return new DOMRect(b.left, b.top, b.width, b.height);
+  });
+}
+
+const HANDLE_AT = { x: 1100, y: 80 };
+const pointer = (el: Element, type: string, x: number, y: number) =>
+  act(async () => {
+    el.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX: x, clientY: y }),
+    );
+  });
+/** What a browser sends after the button is let go, with the mouse's click count. */
+const mouseClick = (el: Element) =>
+  act(async () => void el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })));
+/** Press the handle at `from`, move by (dx, dy) in two steps, and let go; the browser's click follows. */
+async function drag(el: Element, dx: number, dy: number, from = HANDLE_AT) {
+  await pointer(el, "pointerdown", from.x, from.y);
+  await pointer(el, "pointermove", from.x + dx / 2, from.y + dy / 2);
+  await pointer(el, "pointermove", from.x + dx, from.y + dy);
+  await pointer(el, "pointerup", from.x + dx, from.y + dy);
+  await mouseClick(el);
+}
+/** A key on whatever has the focus; true when the panel kept it from the browser. */
+const key = async (name: string) => {
+  const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
+  await act(async () => void document.activeElement!.dispatchEvent(event));
+  return event.defaultPrevented;
+};
 
 describe("the faces over an enlarged screen (spec 110)", () => {
   // @ac 110/AC-001
@@ -281,6 +331,222 @@ describe("the faces over an enlarged screen (spec 110)", () => {
     expect([...t.call().visible].sort()).toEqual(["u:5151", "u:6161"]);
     await t.press(BACK);
     expect(t.call().visible).toEqual([]);
+  });
+
+  // @ac 110/AC-005
+  it("follows the handle while it is dragged and snaps to the nearest corner on release, without opening the menu", async () => {
+    const t = await inCall();
+    await t.enlarge(ruth());
+    expect(t.$(HANDLE)?.getAttribute("aria-label")).toBe("Move the faces");
+    layout();
+    const handle = t.$(HANDLE)!;
+    const panel = t.$(FACES)!;
+    await pointer(handle, "pointerdown", HANDLE_AT.x, HANDLE_AT.y);
+    await pointer(handle, "pointermove", HANDLE_AT.x - 300, HANDLE_AT.y + 100);
+    expect(panel.style.transform).toBe("translate(-300px, 100px)");
+    // the pointer leaves the share's row: the panel stops at its edge
+    await pointer(handle, "pointermove", HANDLE_AT.x - 5000, HANDLE_AT.y + 5000);
+    expect(panel.style.transform).toBe("translate(-984px, 412px)");
+    await pointer(handle, "pointermove", HANDLE_AT.x - 700, HANDLE_AT.y + 300);
+    await pointer(handle, "pointerup", HANDLE_AT.x - 700, HANDLE_AT.y + 300);
+    await mouseClick(handle);
+    expect(panel.getAttribute("data-corner")).toBe("bottom-start");
+    expect(panel.style.transform).toBe("");
+    expect(t.$(MENU)).toBeNull();
+    expect(t.$(STATUS)?.textContent).toBe("Faces moved: bottom left");
+    expect(t.$(STATUS)?.getAttribute("aria-live")).toBe("polite");
+  });
+
+  // @ac 110/AC-005
+  it("puts the panel back when the browser takes the drag away", async () => {
+    const t = await inCall();
+    await t.enlarge(ruth());
+    expect(t.$(HANDLE)?.tagName).toBe("BUTTON");
+    layout();
+    const handle = t.$(HANDLE)!;
+    await pointer(handle, "pointerdown", HANDLE_AT.x, HANDLE_AT.y);
+    await pointer(handle, "pointermove", HANDLE_AT.x - 700, HANDLE_AT.y + 300);
+    await pointer(handle, "pointercancel", HANDLE_AT.x - 700, HANDLE_AT.y + 300);
+    expect(t.$(FACES)?.style.transform).toBe("");
+    // the drag is over: a later move of the pointer moves nothing
+    await pointer(handle, "pointermove", HANDLE_AT.x - 800, HANDLE_AT.y + 300);
+    expect(t.$(FACES)?.style.transform).toBe("");
+    expect(t.$(FACES)?.getAttribute("data-corner")).toBe("top-end");
+    expect(t.$(STATUS)?.textContent).toBe("");
+  });
+
+  // @ac 110/AC-005
+  it("ends the drag when the faces are hidden during it, and can be dragged again once they show", async () => {
+    const t = await inCall();
+    await t.enlarge(ruth());
+    expect(t.$(HANDLE)?.tagName).toBe("BUTTON");
+    layout();
+    await pointer(t.$(HANDLE)!, "pointerdown", HANDLE_AT.x, HANDLE_AT.y);
+    await pointer(t.$(HANDLE)!, "pointermove", HANDLE_AT.x - 700, HANDLE_AT.y + 300);
+    // from the keyboard, or with a second finger
+    await t.press(HIDE);
+    expect(t.$(FACES)?.style.transform).toBe("");
+    await t.press(SHOW);
+    await drag(t.$(HANDLE)!, -700, 300);
+    expect(t.$(FACES)?.getAttribute("data-corner")).toBe("bottom-start");
+  });
+
+  // @ac 110/AC-005
+  it("a press without a drag opens a menu of the four corners; choosing one moves the panel and returns to the handle", async () => {
+    const t = await inCall();
+    await t.enlarge(ruth());
+    expect(t.$(HANDLE)?.getAttribute("aria-haspopup")).toBe("menu");
+    expect(t.$(HANDLE)?.getAttribute("aria-expanded")).toBe("false");
+    layout();
+    const handle = t.$(HANDLE)!;
+    // a hand that shakes by a pixel is still a press
+    await drag(handle, 1, 1);
+    expect(handle.getAttribute("aria-expanded")).toBe("true");
+    const items = [...document.querySelectorAll<HTMLElement>(`${MENU} [role="menuitem"]`)];
+    expect(items.map((el) => el.textContent)).toEqual([
+      "Move to top left",
+      "Move to top right",
+      "Move to bottom left",
+      "Move to bottom right",
+    ]);
+    expect(document.activeElement).toBe(items[0]);
+    await t.press(`${MENU} [data-move-to="bottom-right"]`);
+    expect(t.$(FACES)?.getAttribute("data-corner")).toBe("bottom-end");
+    expect(t.$(MENU)).toBeNull();
+    expect(document.activeElement).toBe(handle);
+    expect(t.$(STATUS)?.textContent).toBe("Faces moved: bottom right");
+    // pressing the handle again opens it, and once more closes it
+    await drag(handle, 0, 0);
+    expect(t.$(MENU)).not.toBeNull();
+    await drag(handle, 0, 0);
+    expect(t.$(MENU)).toBeNull();
+    // the focus was in the menu; not every browser gives it to a pressed button (Safari does not)
+    expect(document.activeElement).toBe(handle);
+    // a drag closes an open menu too
+    await drag(handle, 0, 0);
+    await drag(handle, -700, 0);
+    expect(t.$(MENU)).toBeNull();
+    expect(document.activeElement).toBe(handle);
+    expect(t.$(FACES)?.getAttribute("data-corner")).toBe("bottom-start");
+  });
+
+  // @ac 110/AC-005
+  it("the menu works from the keyboard: arrows move, Escape closes the menu alone, Tab and a press elsewhere close it", async () => {
+    const t = await inCall();
+    await t.enlarge(ruth());
+    expect(t.$(HANDLE)?.getAttribute("aria-expanded")).toBe("false");
+    const at = () => document.activeElement?.getAttribute("data-move-to");
+    // Enter and Space on a button are a click with no pointer
+    await t.press(HANDLE);
+    expect(at()).toBe("top-left");
+    const visited: (string | null | undefined)[] = [];
+    for (const k of ["ArrowDown", "ArrowDown", "ArrowUp", "End", "ArrowDown", "ArrowUp", "Home"]) {
+      expect(await key(k), `${k} does not scroll`).toBe(true);
+      visited.push(at());
+    }
+    expect(visited).toEqual(["top-right", "bottom-left", "top-right", "bottom-right", "top-left", "bottom-right", "top-left"]);
+    // the browser closes a dialog on an Escape nobody claimed
+    expect(await key("Escape")).toBe(true);
+    expect(t.$(MENU)).toBeNull();
+    expect(t.$(DIALOG)?.hasAttribute("open")).toBe(true);
+    expect(document.activeElement).toBe(t.$(HANDLE));
+    // with the menu closed, Escape is the dialog's again
+    expect(await key("Escape")).toBe(false);
+    await t.press(HANDLE);
+    // Tab goes on from the handle, as the browser moves the focus itself
+    expect(await key("Tab")).toBe(false);
+    expect(t.$(MENU)).toBeNull();
+    expect(document.activeElement).toBe(t.$(HANDLE));
+    await t.press(HANDLE);
+    await pointer(t.$(`${DIALOG} h2`)!, "pointerdown", 100, 20);
+    expect(t.$(MENU)).toBeNull();
+    expect(t.$(FACES)?.getAttribute("data-corner")).toBe("top-end");
+  });
+
+  // @ac 110/AC-005
+  it("in Hebrew the panel goes where it is dropped, and to the corner whose name was chosen", async () => {
+    const t = await inCall("hebrew");
+    await t.enlarge(ruth());
+    expect(t.$(HANDLE)?.getAttribute("aria-label")).toBe("הזזת הפנים");
+    layout();
+    // it starts at the top left; dropped at the bottom right, that is the inline start
+    await drag(t.$(HANDLE)!, 800, 380, { x: 200, y: 80 });
+    expect(t.$(FACES)?.getAttribute("data-corner")).toBe("bottom-start");
+    expect(t.$(STATUS)?.textContent).toBe("הפנים הועברו: למטה מימין");
+    await t.press(HANDLE);
+    const items = [...document.querySelectorAll(`${MENU} [role="menuitem"]`)].map((el) => el.textContent);
+    expect(items).toEqual(["העברה למעלה משמאל", "העברה למעלה מימין", "העברה למטה משמאל", "העברה למטה מימין"]);
+    await t.press(`${MENU} [data-move-to="bottom-left"]`);
+    expect(t.$(FACES)?.getAttribute("data-corner")).toBe("bottom-end");
+    expect(t.$(STATUS)?.textContent).toBe("הפנים הועברו: למטה משמאל");
+  });
+
+  // @ac 110/AC-005
+  it("keeps its corner as a pill, and when the screen is enlarged again", async () => {
+    const t = await inCall();
+    await t.enlarge(ruth());
+    await t.press(HANDLE);
+    await t.press(`${MENU} [data-move-to="top-left"]`);
+    await t.press(HIDE);
+    expect(t.$(HANDLE)).toBeNull();
+    expect(t.$(FACES)?.getAttribute("data-corner")).toBe("top-start");
+    await t.press(BACK);
+    await t.press(ENLARGE);
+    expect(t.$(FACES)?.getAttribute("data-corner")).toBe("top-start");
+    await t.press(SHOW);
+    expect(t.$(FACES)?.getAttribute("data-corner")).toBe("top-start");
+  });
+
+  // @ac 110/AC-007
+  it("leaves the call window at its size, corner and saved place, whatever is done to the panel", async () => {
+    const t = await inCall();
+    await t.press('[data-action="call-window-menu"]');
+    await t.press('[data-size-to="medium"]');
+    await t.press('[data-action="call-window-menu"]');
+    await t.press('[data-call-window] [data-move-to="bottom-right"]');
+    const callWindow = () => {
+      const el = t.$("[data-call-window]")!;
+      return {
+        size: el.getAttribute("data-size"),
+        corner: el.getAttribute("data-corner"),
+        style: el.getAttribute("style"),
+        stored: JSON.stringify({ ...localStorage }),
+      };
+    };
+    const before = callWindow();
+    expect(before).toMatchObject({ size: "medium", corner: "bottom-end" });
+    expect(before.stored).toContain("bottom-end");
+    await t.enlarge(ruth());
+    expect(t.$(HANDLE)?.getAttribute("data-action")).toBe("move-faces");
+    const write = vi.spyOn(Storage.prototype, "setItem");
+    layout();
+    await drag(t.$(HANDLE)!, -700, 0);
+    expect(t.$(FACES)?.getAttribute("data-corner")).toBe("top-start");
+    await t.press(HANDLE);
+    await key("Escape");
+    await t.press(HANDLE);
+    await t.press(`${MENU} [data-move-to="bottom-left"]`);
+    await t.press(HIDE);
+    expect(callWindow()).toEqual(before);
+    await t.press(BACK);
+    expect(callWindow()).toEqual(before);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  // @ac 110/AC-008
+  it("in Hebrew the handle and Hide faces follow Back in the dialog's focus order, named in Hebrew, the panel at the inline end", async () => {
+    const t = await inCall("hebrew");
+    await t.enlarge(ruth());
+    const stops = [...document.querySelectorAll<HTMLElement>(`${DIALOG} button`)].filter((el) => el.tabIndex === 0);
+    expect(stops.slice(0, 3).map((el) => el.dataset.action)).toEqual(["screen-back", "move-faces", "hide-faces"]);
+    expect(t.$(HANDLE)?.getAttribute("aria-label")).toBe("הזזת הפנים");
+    expect(t.$(HIDE)?.textContent).toBe("הסתרת הפנים");
+    expect(t.$(DIALOG)?.getAttribute("dir")).toBe("rtl");
+    expect(t.$(FACES)?.getAttribute("data-corner")).toBe("top-end");
+    await t.press(HANDLE);
+    expect(t.$(MENU)?.getAttribute("aria-label")).toBe("הזזת הפנים");
+    // in a short dialog the faces scroll, and browsers make what scrolls a stop of its own: it has a name too
+    expect(t.$(`${FACES} [data-faces-tiles]`)?.getAttribute("aria-label")).toBe("פנים");
   });
 
   it("names the panel and its buttons in Hebrew", async () => {

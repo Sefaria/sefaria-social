@@ -14,7 +14,9 @@ import {
   rect,
   savePlacement,
   snap,
-  type Corner,
+  toLogical,
+  toPhysical,
+  PHYSICAL,
   type Dir,
   type Placement,
   type SizeName,
@@ -22,18 +24,7 @@ import {
 import styles from "./window.module.css";
 import { setHeadPlace } from "./head-place";
 
-type Physical = "top-left" | "top-right" | "bottom-left" | "bottom-right";
-const PHYSICAL: Physical[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
 const SIZES: Exclude<SizeName, "custom">[] = ["pill", "small", "medium", "large"];
-
-const toLogical = (p: Physical, dir: Dir): Corner => {
-  const [v, h] = p.split("-") as ["top" | "bottom", "left" | "right"];
-  return `${v}-${(h === "left") === (dir === "ltr") ? "start" : "end"}`;
-};
-const toPhysical = (c: Corner, dir: Dir): Physical => {
-  const [v, s] = c.split("-") as ["top" | "bottom", "start" | "end"];
-  return `${v}-${(s === "start") === (dir === "ltr") ? "left" : "right"}`;
-};
 
 /** The frame's size, for what goes inside it (how many tiles, the pill): a window size, or the phone strip (spec 037). */
 export type FrameSize = SizeName | "strip";
