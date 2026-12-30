@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseStreamMessage, type StreamMessage } from "@sefaria-social/session";
 import { and, eq, sql } from "drizzle-orm";
+import { z } from "zod";
 import { getConfig } from "../config";
 import { getDb, type Db } from "../db/client";
 import { sessionRecordings, userDisplay } from "../db/schema";
@@ -55,6 +56,16 @@ export interface Manifest {
   transcript: { status: "none" };
   processedAt: string;
 }
+
+/** The media's measured length in a stored manifest; 0 (which changes nothing) when it holds none the row could keep. */
+const MeasuredLength = z.object({
+  durationMs: z
+    .number()
+    .int()
+    .min(0)
+    .max(2 ** 31 - 1)
+    .catch(0),
+});
 
 /** A failure another try cannot fix (nothing to process): the row is failed at once. */
 export class PermanentProcessingError extends Error {}
@@ -188,11 +199,15 @@ export async function processRecording(
   }
   // Already processed (a second run) or just now: the audio file is there exactly when the recording has sound.
   const hasAudio = (await objects.size(assetKey(id, "audio.m4a"))) !== null;
+  const written = await objects.get(assetKey(id, "manifest.json"));
+  const measuredMs = written ? MeasuredLength.parse(JSON.parse(new TextDecoder().decode(written))).durationMs : 0;
   const marked = await db
     .update(sessionRecordings)
     .set({
       processStatus: "done",
       processAfter: null,
+      // Spec 108 AC-007: a recording the server finished has the time of the last reader move; its media may be longer.
+      durationMs: sql`greatest(${sessionRecordings.durationMs}, ${measuredMs}::int)`,
       // Spec 054: its transcript is next (unavailable without a Sofer.ai key, decided when the job runs).
       // A recording with no sound has nothing to transcribe: no transcript is queued for it.
       transcriptStatus: hasAudio
