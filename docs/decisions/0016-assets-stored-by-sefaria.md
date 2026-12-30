@@ -61,6 +61,17 @@ holds unchanged.
 13. **Deleting an asset, or its author, in Social clears the title that posts keep of it** (this build), other people's posts too,
     together with its pins. The posts stay and say that the asset is no longer available.
 
+**Social's own writes and the profile**
+
+14. **Social's own save, import, publish, unpublish and delete answer 410 `asset.moved`** (this build). Who is calling is checked
+    first, as before (401, or 403 for a token that may not use the endpoint); then nothing of the call is read, so the answer is
+    the same for a bad body, an unknown asset or a used-up daily limit, and nothing is fetched, counted or stored. Social's copy
+    can still be read, taken down, swept, and deleted with its owner.
+15. **A profile links to the person's assets on Voices** (this build): `/profile/<slug>?tab=assets` on `VOICES_ORIGIN`. Social knows
+    only the person's Sefaria user id, so it asks Sefaria for their public assets and takes the profile's path from that list
+    (`profileUrl`, if Sefaria adds it) or from the author of the first asset. Without a path a visitor sees no link. One's own
+    page links to `/profile?tab=assets`, which Voices opens for whoever is signed in. The user id is never answered or logged.
+
 **The sidebar** starts with Sefaria's own list of verified authors (owner).
 
 ## Consequences
@@ -79,6 +90,7 @@ holds unchanged.
   deleted, Social clears the titles of the assets it has a copy of. For an asset saved only in Sefaria it cannot: Sefaria's answer
   names no user id. That title stays in `posts` and `shiur_assets`, with no user id beside it, and shows only while Sefaria gives no
   usable answer. The way to close it is the same.
+- A visitor sees no link on the profile of someone with no public asset, or while Sefaria does not answer.
 - Switching back to Social needs the steps in `docs/runbooks/setup-checklist.md` first.
 - Social may sign a grant from an answer up to 30 seconds old, so a valid grant can name an asset that has just been made private,
   taken down or deleted. Sefaria's content host must refuse it: a grant opens the network, not the asset.

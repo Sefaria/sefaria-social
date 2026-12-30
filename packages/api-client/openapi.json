@@ -9815,7 +9815,7 @@
       },
       "post": {
         "operationId": "saveClaudeAsset",
-        "summary": "Save an HTML file as a Claude asset or a new version (spec 060). The manifest in the file is the source of its title and refs; Sefaria checks every ref. dryRun checks without storing.",
+        "summary": "Save an HTML file as a Claude asset or a new version (spec 060). The manifest in the file is the source of its title and refs; Sefaria checks every ref. dryRun checks without storing. 410 asset.moved when Sefaria stores the assets (spec 114).",
         "tags": [
           "claude-assets"
         ],
@@ -10620,6 +10620,16 @@
               }
             }
           },
+          "410": {
+            "description": "Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "413": {
             "description": "The request body is larger than 12 MiB (request.too_large).",
             "content": {
@@ -10718,7 +10728,7 @@
     "/api/v1/claude-assets/import": {
       "post": {
         "operationId": "importClaudeAsset",
-        "summary": "Fetch a raw HTML file once from a public https URL and save it like an upload (spec 060 AC-007). Claude links are refused with the two working routes named.",
+        "summary": "Fetch a raw HTML file once from a public https URL and save it like an upload (spec 060 AC-007). Claude links are refused with the two working routes named. 410 asset.moved when Sefaria stores the assets (spec 114).",
         "tags": [
           "claude-assets"
         ],
@@ -11518,6 +11528,16 @@
               }
             }
           },
+          "410": {
+            "description": "Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "413": {
             "description": "The request body is larger than 64 KiB (request.too_large).",
             "content": {
@@ -11909,7 +11929,7 @@
       },
       "delete": {
         "operationId": "deleteClaudeAsset",
-        "summary": "Delete one of the caller's assets with its versions and files (spec 060).",
+        "summary": "Delete one of the caller's assets with its versions and files (spec 060). 410 asset.moved when Sefaria stores the assets (spec 114).",
         "tags": [
           "claude-assets"
         ],
@@ -11951,6 +11971,16 @@
           },
           "404": {
             "description": "Not found, or not visible to this caller (for example room.not_found).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12100,7 +12130,7 @@
     "/api/v1/claude-assets/{assetId}/publish": {
       "post": {
         "operationId": "publishClaudeAsset",
-        "summary": "Publish a version (the current one by default) to the segments it covers; needs a verified profile (spec 062).",
+        "summary": "Publish a version (the current one by default) to the segments it covers; needs a verified profile (spec 062). 410 asset.moved when Sefaria stores the assets (spec 114).",
         "tags": [
           "claude-assets"
         ],
@@ -12426,6 +12456,16 @@
               }
             }
           },
+          "410": {
+            "description": "Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "413": {
             "description": "The request body is larger than 64 KiB (request.too_large).",
             "content": {
@@ -12457,7 +12497,7 @@
     "/api/v1/claude-assets/{assetId}/unpublish": {
       "post": {
         "operationId": "unpublishClaudeAsset",
-        "summary": "Take an asset off the segments it covers (spec 062).",
+        "summary": "Take an asset off the segments it covers (spec 062). 410 asset.moved when Sefaria stores the assets (spec 114).",
         "tags": [
           "claude-assets"
         ],
@@ -12755,6 +12795,16 @@
               }
             }
           },
+          "410": {
+            "description": "Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "A dependency is unavailable (auth.unavailable, webhook.unavailable).",
             "content": {
@@ -12904,7 +12954,7 @@
     "/api/v1/profiles/{profileId}/claude-assets": {
       "get": {
         "operationId": "getProfileClaudeAssets",
-        "summary": "A person's published, not hidden Claude assets, newest first (spec 063). Public.",
+        "summary": "A person's published, not hidden Claude assets, newest first (spec 063); when Sefaria stores the assets, none, and where they are on Voices (spec 114). Public.",
         "tags": [
           "claude-assets",
           "profiles"
@@ -12977,6 +13027,31 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "voices": {
+                      "type": "object",
+                      "properties": {
+                        "profileUrl": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "ownProfileUrl": {
+                          "type": "string",
+                          "format": "uri"
+                        }
+                      },
+                      "required": [
+                        "profileUrl",
+                        "ownProfileUrl"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [

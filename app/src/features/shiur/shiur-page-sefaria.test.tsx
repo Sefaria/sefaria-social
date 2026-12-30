@@ -153,15 +153,41 @@ describe("spec 114: an asset of a shiur that cannot be opened", () => {
     expect(cards(box).map(lines)).toEqual([["The Seven Days", NOT_NOW.english], [GONE.english]]);
   });
 
-  it("does not render an answer whose new fields are not what the page expects", async () => {
+  // @ac 114/AC-004
+  it("shows one with a reason it does not know as one that cannot be opened right now, without its title", async () => {
+    for (const reason of ["under_review", 7, undefined]) {
+      const unknown = { ...unavailable(1, "gone", "Kept title"), reason } as unknown as Unavailable;
+      const box = await open({ assets: [asset(0, "First")], unavailableAssets: [unknown] });
+      expect(cards(box).map(lines), String(reason)).toEqual([["First · version 1"], [NOT_NOW.english]]);
+      expect(box.innerHTML).not.toContain("Kept title");
+    }
+  });
+
+  it("does not render an answer with a field of another type, whichever answer it came from", async () => {
     const wrong = [
       { unavailableAssets: [{ ...unavailable(0, "gone", null), position: "first" }] },
-      { unavailableAssets: [{ ...unavailable(0, "gone", null), reason: 7 }] },
+      { unavailableAssets: [{ ...unavailable(0, "gone", null), title: 7 }] },
       { assets: [{ ...asset(0, "First"), outsideContent: "https://outside.example" }] },
+      { assets: [{ ...asset(0, "First"), title: null }] },
+      { owner: null },
+      { recordings: "none" },
     ] as unknown as Partial<Shiur>[];
     for (const over of wrong) {
-      const box = await open(over);
-      expect([box.querySelector("[data-shiur]"), box.querySelector("h1")?.textContent]).toEqual([null, "Shiur"]);
+      const myShiurim = vi.fn(async () => [shiurWith(over)]);
+      const answered = await open(over);
+      const own = await mount({
+        shiur: async () => {
+          throw new SocialApiError(404, "shiur.not_found");
+        },
+        myShiurim,
+      });
+      await vi.waitFor(() => expect(myShiurim).toHaveBeenCalledTimes(1));
+      await act(async () => void (await myShiurim.mock.results[0]!.value));
+      for (const box of [answered, own])
+        expect([box.querySelector("[data-shiur]"), box.querySelector("h1")?.textContent], JSON.stringify(over)).toEqual([
+          null,
+          "Shiur",
+        ]);
     }
   });
 });

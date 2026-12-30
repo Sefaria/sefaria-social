@@ -1,10 +1,12 @@
 // Claude assets in the interface (spec 063 AC-007): a person's public assets on their profile, the viewer's own assets with
-// upload, Publish and Unpublish on their own profile, and the list a shiur page shows. Open is a plain link to the asset's
+// upload, Publish and Unpublish on their own profile, and the list a shiur page shows. While Sefaria stores the assets a profile
+// links to them on Voices instead (spec 114 AC-006). Open is a plain link to the asset's
 // sandboxed file on the content origin, in a new tab: the file never loads in this page (docs/runbooks/security.md).
 import { useEffect, useId, useState, type ChangeEvent, type MouseEvent } from "react";
 import {
   SocialApiError,
   useSocialApi,
+  type AssetsOnVoices,
   type ClaudeAssetProblem,
   type MyClaudeAsset,
   type PublicClaudeAsset,
@@ -117,23 +119,56 @@ const publicItem = (a: PublicClaudeAsset): AssetItemData => ({
   besideHref: besideTextHref(a.refs[0], a.id, a.versionId),
 });
 
-/** A person's published assets (spec 063 AC-005, AC-007); nothing while loading or when the read fails. */
-export function ProfileAssets({ profileId }: { profileId: string }) {
-  const t = useStrings();
+/**
+ * A person's assets on their profile: the published ones (spec 063 AC-005, AC-007), and on one's own page all of them with upload
+ * and Publish; or, while Sefaria stores them, a link to them on Voices (spec 114 AC-006). Nothing until the server has said which,
+ * so that no write that Sefaria has taken over is offered. When that read fails, one's own page still has its own list.
+ */
+export function ProfileAssets({ profileId, name = "", isOwn = false }: { profileId: string; name?: string; isOwn?: boolean }) {
   const api = useSocialApi();
-  const [assets, setAssets] = useState<PublicClaudeAsset[] | null>(null);
+  const [found, setFound] = useState<PublicClaudeAsset[] | AssetsOnVoices | "failed" | null>(null);
   useEffect(() => {
     if (!api) return;
     let live = true;
     api.profileAssets(profileId).then(
-      (list) => live && setAssets(list),
-      () => live && setAssets(null),
+      (answer) => live && setFound(answer),
+      () => live && setFound("failed"),
     );
     return () => {
       live = false;
     };
   }, [api, profileId]);
-  if (assets === null) return null;
+  if (found === null) return null;
+  if (found !== "failed" && "voices" in found) return <VoicesAssets voices={found.voices} name={name} isOwn={isOwn} />;
+  return (
+    <>
+      {found === "failed" ? null : <PublicAssets assets={found} />}
+      {isOwn ? <OwnAssets /> : null}
+    </>
+  );
+}
+
+/** The link to a person's assets on Voices, or to one's own; nothing when the address is not known. */
+function VoicesAssets({ voices, name, isOwn }: { voices: AssetsOnVoices["voices"]; name: string; isOwn: boolean }) {
+  const t = useStrings();
+  const href = isOwn ? voices.ownProfileUrl : voices.profileUrl;
+  if (!href) return null;
+  return (
+    <section aria-labelledby="profile-assets" className={styles.section} data-profile-assets="">
+      <h2 id="profile-assets" className={styles.heading}>
+        {t.assetsHeading}
+      </h2>
+      <p className={styles.voices}>
+        <a href={href} target="_blank" rel="noopener noreferrer" data-action="open-voices">
+          {isOwn ? t.myAssetsOnVoices : t.assetsOnVoices(name)}
+        </a>
+      </p>
+    </section>
+  );
+}
+
+function PublicAssets({ assets }: { assets: PublicClaudeAsset[] }) {
+  const t = useStrings();
   return (
     <section aria-labelledby="profile-assets" className={styles.section} data-profile-assets="">
       <h2 id="profile-assets" className={styles.heading}>
@@ -153,6 +188,9 @@ export function ProfileAssets({ profileId }: { profileId: string }) {
 }
 
 type Message = { kind: "status" | "alert"; text: string; problems?: ClaudeAssetProblem[] };
+
+/** Sefaria took the assets over while this page was open (spec 114). */
+const hasMoved = (e: unknown) => e instanceof SocialApiError && e.code === "asset.moved";
 
 /** A file's text, read with FileReader (as UTF-8). */
 const readText = (file: Blob) =>
@@ -197,8 +235,8 @@ export function OwnAssets() {
         setMessage({ kind: "status", text: t.assetSaved(r.asset.title) });
         await reload();
       } else setMessage({ kind: "alert", text: t.assetNotSaved, problems: r.problems });
-    } catch {
-      setMessage({ kind: "alert", text: t.assetSaveFailed });
+    } catch (e) {
+      setMessage({ kind: "alert", text: hasMoved(e) ? t.myAssetsOnVoices : t.assetSaveFailed });
     } finally {
       setBusy(false);
     }
@@ -213,7 +251,8 @@ export function OwnAssets() {
       await reload();
     } catch (e) {
       const notVerified = e instanceof SocialApiError && e.code === "asset.not_verified";
-      setMessage({ kind: "alert", text: notVerified ? t.assetNeedsVerified : t.assetPublishFailed });
+      const text = notVerified ? t.assetNeedsVerified : hasMoved(e) ? t.myAssetsOnVoices : t.assetPublishFailed;
+      setMessage({ kind: "alert", text });
     } finally {
       setBusy(false);
     }

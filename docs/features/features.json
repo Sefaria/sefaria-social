@@ -1001,7 +1001,7 @@
       "area": "feed",
       "name": "Posts and profiles use the assets Sefaria stores",
       "description": "With ASSETS_SOURCE=sefaria a post's asset card comes from Sefaria, Social's own asset writes answer 410 asset.moved, and a profile links to the person's assets on Voices.",
-      "status": "planned",
+      "status": "built",
       "spec": "114",
       "acs": [
         "114/AC-005",
@@ -1013,8 +1013,13 @@
         "profile"
       ],
       "depends_on": {},
-      "tests": ["app/src/api.sefaria-posts.int.test.ts"],
-      "since": null,
+      "tests": [
+        "app/src/api.assets-moved.int.test.ts",
+        "app/src/api.sefaria-posts.int.test.ts",
+        "app/src/features/profile/claude-assets-voices.test.tsx",
+        "app/src/server/services/sefaria-assets.test.ts"
+      ],
+      "since": "2026-12-30",
       "changed": []
     },
     {

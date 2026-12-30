@@ -16,6 +16,7 @@ import { fetchForImport } from "./asset-import";
 import { deleteAssetRows } from "./asset-rows";
 import { objectStore, type ObjectStore } from "./object-store";
 import { ensurePersonProfile, type Executor } from "./person-profile";
+import { assetsInSefaria, sefariaProfilePath } from "./sefaria-assets";
 import { expandRefs, RefsUnavailable, sectionOf } from "./sefaria-refs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -86,6 +87,14 @@ export const invalid = (problems: AssetProblem[]): { status: 422; body: InvalidB
     problems,
   },
 });
+
+/**
+ * While Sefaria stores the assets (spec 114 AC-006) every write here is 410. The routes ask this before they read anything of the
+ * call, so nothing is fetched, checked, counted or stored. Reads, takedowns, sweeps and a user's deletion go on with Social's copy.
+ */
+export function refuseWhenMoved(): void {
+  if (assetsInSefaria()) throw new ApiError(410, "asset.moved");
+}
 
 const iso = (d: Date | string | null) => (d === null ? null : new Date(d).toISOString());
 const mb = (n: number) => `${(n / 1_048_576).toFixed(1)} MB`;
@@ -543,10 +552,27 @@ export interface PublicAssetDto {
   publishedAt: string;
 }
 
-/** A person's published, not hidden assets, newest first (spec 063 AC-005). Unknown profile: 404. */
-export async function publicAssetsOf(profileId: string, db: Db = getDb()): Promise<{ assets: PublicAssetDto[] }> {
-  const [p] = await db.select({ userId: profiles.userId }).from(profiles).where(eq(profiles.id, profileId));
+/** Where a person's assets are on Voices (spec 114): their profile, if it is known, and the one of whoever is signed in there. */
+export interface VoicesDto {
+  profileUrl: string | null;
+  ownProfileUrl: string;
+}
+const onVoices = (path: string) => new URL(`${path}?tab=assets`, getConfig().VOICES_ORIGIN).href;
+
+/**
+ * A person's published, not hidden assets, newest first (spec 063 AC-005); while Sefaria stores the assets, none, and where they
+ * are on Voices (spec 114 AC-006). Unknown profile: 404.
+ */
+export async function publicAssetsOf(
+  profileId: string,
+  db: Db = getDb(),
+): Promise<{ assets: PublicAssetDto[]; voices?: VoicesDto }> {
+  const [p] = await db.select({ userId: profiles.userId, kind: profiles.kind }).from(profiles).where(eq(profiles.id, profileId));
   if (!p) throw new ApiError(404, "profile.not_found");
+  if (assetsInSefaria()) {
+    const path = p.kind === "person" && p.userId !== null ? await sefariaProfilePath(p.userId) : null;
+    return { assets: [], voices: { profileUrl: path && onVoices(path), ownProfileUrl: onVoices("/profile") } };
+  }
   if (p.userId === null) return { assets: [] };
   const rows = await db
     .select({ asset: assets, manifest: assetVersions.manifest })

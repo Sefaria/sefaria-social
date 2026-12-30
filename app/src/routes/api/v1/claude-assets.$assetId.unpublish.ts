@@ -7,8 +7,10 @@ import * as claudeAssets from "~/server/services/claude-assets";
 export const Route = createFileRoute("/api/v1/claude-assets/$assetId/unpublish")({
   server: {
     handlers: serve({
-      POST: bind(unpublishClaudeAsset, async ({ identity, params }) =>
-        reply(200, await claudeAssets.unpublish(identity, params.assetId)),
+      POST: bind(
+        unpublishClaudeAsset,
+        async ({ identity, params }) => reply(200, await claudeAssets.unpublish(identity, params.assetId)),
+        { refuse: claudeAssets.refuseWhenMoved },
       ),
     }),
   },

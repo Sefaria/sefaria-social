@@ -7,7 +7,9 @@ import * as claudeAssets from "~/server/services/claude-assets";
 export const Route = createFileRoute("/api/v1/claude-assets/import")({
   server: {
     handlers: serve({
-      POST: bind(importClaudeAsset, async ({ identity, body }) => claudeAssets.importAsset(identity, body)),
+      POST: bind(importClaudeAsset, async ({ identity, body }) => claudeAssets.importAsset(identity, body), {
+        refuse: claudeAssets.refuseWhenMoved,
+      }),
     }),
   },
 });

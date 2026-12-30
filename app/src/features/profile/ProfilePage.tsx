@@ -12,7 +12,7 @@ import { langAttrs } from "~/features/shell/strings";
 import { useStrings } from "~/features/shell/use-strings";
 import { Avatar } from "~/ui/Avatar";
 import kit from "~/ui/kit.module.css";
-import { OwnAssets, ProfileAssets } from "./ClaudeAssets";
+import { ProfileAssets } from "./ClaudeAssets";
 import { FollowButton } from "./FollowButton";
 import styles from "./profile.module.css";
 import { ProfileShiurim } from "./ProfileShiurim";
@@ -154,8 +154,7 @@ export function ProfilePage({ profileId }: { profileId: string }) {
         )}
       </section>
       {profile.kind === "person" ? <ProfileShiurim profileId={profile.id} isOwn={profile.isOwn} /> : null}
-      {profile.kind === "person" ? <ProfileAssets profileId={profile.id} /> : null}
-      {profile.isOwn ? <OwnAssets /> : null}
+      {profile.kind === "person" ? <ProfileAssets profileId={profile.id} name={profile.name} isOwn={profile.isOwn} /> : null}
     </main>
   );
 }

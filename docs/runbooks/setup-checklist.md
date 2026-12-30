@@ -204,12 +204,13 @@ Nothing reads the files below any more; an agent does not delete them (decision
       `ASSET_TRUSTED_CDNS_ENABLED=true`; it is off by default.
 - [ ] **Sefaria's ref expansion** (spec 060): deploy the Sefaria-Project change that adds `POST /api/refs/expand`, and set
       `SEFARIA_API_ORIGIN` if Social should call another host than `https://www.sefaria.org`. Until it is deployed every save
-      answers 503 `asset.refs_unavailable`.
+      answers 503 `asset.refs_unavailable`. After the switch to Sefaria (spec 114) Social saves nothing: 410 `asset.moved`.
 - [ ] **The object storage bucket adapter** (spec 060): Claude asset files use the same `ObjectStore` as recordings
       (`assets/<assetId>/<sha256>.html`); the bucket item above covers both.
 - [ ] **Verify the first authors** (spec 062): for each person who may publish to the sidebar, run
       `npm run verify-profile -- <profile id or @handle> --by <your name>` against the environment's database. Take an asset
-      down with `npm run asset-takedown -- <asset id>` (`--restore` undoes it).
+      down with `npm run asset-takedown -- <asset id>` (`--restore` undoes it). After the switch to Sefaria (spec 114) people
+      publish on their Voices profile, and Sefaria has its own list of verified authors.
 - [ ] **Have the Claude asset design reviewed for security** before it reaches real users (plan section 9): sandbox, content
       origin, CSP, the shiur grant's residual risk (decision 0015 point 6), import's address checks.
 - [ ] **Only a person merges to `main`** (spec 091): protect the default branch so that every change needs a pull request and
@@ -254,8 +255,13 @@ All of these, in every environment, before Social is switched to the assets Sefa
 - [ ] **Social's verified authors are copied once** to Sefaria's list (Django admin).
 - [ ] **Takedowns are done on both sides** for as long as Social still answers its own copy: `npm run asset-takedown -- <asset id>`
       here, and hide the asset in Sefaria. Undo both to restore it.
+- [ ] **Voices opens the Assets tab for `?tab=assets`** on `/profile/<slug>` and on `/profile` (one's own, after signing in). Social's
+      profile pages link there. Without it the page opens on Sheets.
+- [ ] **Optional: Sefaria names the profile in a person's list**: `profileUrl` (`/profile/<slug>`) beside `assets` in the answer of
+      `GET /api/assets/user/<id>`. Without it Social asks for the person's first asset too, to learn the address from its author.
 - [ ] **Social, the reader and the MCP switch together**: Social's `ASSETS_SOURCE=sefaria`, the reader's sidebar and the MCP's
-      `save_asset`.
+      `save_asset` (in ai-chatbot). From the switch on, Social answers every save, import, publish, unpublish and delete with 410
+      `asset.moved`, so an MCP that still saves to Social fails.
 
 ## Before switching back to `ASSETS_SOURCE=social` (spec 114)
 

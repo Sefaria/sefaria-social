@@ -5,6 +5,7 @@
 //      LiveKit-signed Authorization over the raw body (spec 038), `sefaria-webhook`
 //      a valid signature over the raw body, `relay-report` the relay's signature over the raw body with RELAY_INTERNAL_SECRET
 //      (spec 056), and `public` is allowed only for endpoints on PUBLIC_ENDPOINTS;
+//      an endpoint that is closed (`refuse`, spec 114) then answers so, before anything of the call is read;
 //   3. validates path parameters and the body with the contract's zod schemas (400 request.invalid); a binary body
 //      (`binaryBody`, spec 041) is read as bytes up to its cap (413 request.too_large), never parsed;
 //   4. validates the handler's response against the contract, so nothing undeclared leaves the server; a `binary` response
@@ -309,14 +310,19 @@ async function run(
   }
 }
 
-/** Bind a contract to its handler. The handler only ever sees validated input from an allowed caller. */
+/**
+ * Bind a contract to its handler. The handler only ever sees validated input from an allowed caller. `refuse` throws an ApiError
+ * while the endpoint is closed: it runs once the caller is allowed, before the parameters and the body are read.
+ */
 export function bind<const S extends EndpointSpec & { access: Access }>(
   spec: S,
   handler: (input: HandlerInput<S>) => Promise<HandlerResult<S>>,
+  { refuse }: { refuse?: () => void } = {},
 ): BoundHandler {
   const fn = (ctx: RouteCtx) =>
     run(spec.method, spec.path, ctx, async (correlationId) => {
       const { identity, raw } = await checkAccess(spec.access, ctx.request, spec.mcp === true);
+      refuse?.();
       const params = spec.params ? validate(spec.params, ctx.params ?? {}) : {};
       const query = spec.query ? validate(spec.query, Object.fromEntries(new URL(ctx.request.url).searchParams)) : {};
       let body: unknown;
