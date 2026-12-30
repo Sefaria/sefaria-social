@@ -529,8 +529,10 @@
   background: #0b0f16;
 }
 
+/* The rows are named, since the faces panel (spec 110, faces.module.css) lies over the share's row. */
 .stageBar {
   display: flex;
+  grid-row: 1;
   align-items: center;
   gap: 8px;
 }
@@ -566,6 +568,8 @@
 }
 
 .stageVideo {
+  grid-row: 2;
+  grid-column: 1;
   min-block-size: 0;
 }
 
@@ -575,6 +579,7 @@
 
 .stageControls {
   display: flex;
+  grid-row: 3;
   justify-content: center;
 }
 

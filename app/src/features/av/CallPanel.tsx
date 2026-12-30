@@ -27,7 +27,7 @@ export function CallPanel() {
   const { paused, resume } = usePaused(controller);
   // Spec 048: a tile click follows that person in the room (LiveKit identities are `u:<userId>`, room participants `<userId>`).
   const rooms = useRoomController().controller ?? NO_ROOMS;
-  const stage = useScreenStage(everyone, view.kind === "in-call");
+  const stage = useScreenStage(everyone, view.kind);
   if (!controller || view.kind === "off") return null;
   const media = controller.media();
   // A broadcast's viewer (spec 043) is hidden and publishes nothing: no tile of their own, no microphone.
@@ -137,6 +137,8 @@ export function CallPanel() {
           mic={view.mic}
           camera={view.camera}
           screen={view.screen}
+          faces={stage.faces}
+          onFaces={stage.setFaces}
           onClose={stage.close}
         />
       )}
