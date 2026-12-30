@@ -23,6 +23,29 @@ export function useRecordingView(controller: RecordingController | null): Record
   );
 }
 
+const announcers = new WeakMap<RecordingController, ((announces: boolean) => void)[]>();
+
+/**
+ * Whether the calling control is the one that announces the recording's notices. The call window's and the room window's Record
+ * controls are often on the page together, and a screen reader should hear a notice once (spec 108 AC-002): the one that was
+ * there first says it, the next takes over when it goes.
+ */
+export function useAnnouncer(controller: RecordingController): boolean {
+  const [announces, setAnnounces] = useState(false);
+  useEffect(() => {
+    const mounted = announcers.get(controller) ?? [];
+    announcers.set(controller, mounted);
+    mounted.push(setAnnounces);
+    mounted[0]?.(true);
+    return () => {
+      mounted.splice(mounted.indexOf(setAnnounces), 1);
+      setAnnounces(false);
+      mounted[0]?.(true);
+    };
+  }, [controller]);
+  return announces;
+}
+
 /** This browser is recording (or finishing) a room: the given one, or any when none is given. */
 export function recordingHere(view: RecordingView, roomId?: string): boolean {
   return (view.kind === "recording" || view.kind === "stopping") && (roomId === undefined || view.roomId === roomId);

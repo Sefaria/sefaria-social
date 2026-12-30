@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
+import type { Strings } from "~/features/shell/strings";
 import { useStrings } from "~/features/shell/use-strings";
-import { useRecordingController, useRecordingView } from "./use-recording";
+import kit from "~/ui/kit.module.css";
+import type { RecordingController, RecordingView } from "./recording-controller";
+import { useAnnouncer, useRecordingController, useRecordingView } from "./use-recording";
 import { rememberLanguage, rememberedLanguage, TRANSCRIPT_LANGUAGES, type TranscriptLanguage } from "./recording-api";
 import styles from "./recording.module.css";
 
@@ -11,9 +14,95 @@ const clock = (ms: number) => {
   return h > 0 ? `${h}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${two(Math.floor(s / 60))}:${two(s % 60)}`;
 };
 
+/** No recording runs: Record is offered. */
+const isFree = (view: RecordingView) => view.kind === "idle" || view.kind === "stopped" || view.kind === "failed";
+
+/** Another room is being recorded: one recording at a time, so there is nothing to offer here. */
+const elsewhere = (view: RecordingView, roomId: string) => view.kind !== "idle" && !isFree(view) && view.roomId !== roomId;
+
+/** A time of day as this browser's locale writes it: 18:40, or 06:40 PM. */
+const timeOfDay = (ms: number) => new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(ms);
+
+/**
+ * What the leader is told by the Record control (spec 108 AC-002, AC-005 – AC-008): that uploads are being retried, about how
+ * long is left before a limit, and why the recording stopped or did not start.
+ *
+ * The first two are announced from a polite live region that is always there, each once: the region keeps the minutes as they
+ * were first said, while the line on screen counts them down. Why it stopped is an alert, and stays until it is dismissed or a new
+ * recording starts.
+ */
+function RecordingNotices({
+  controller,
+  view,
+  roomId,
+}: {
+  controller: RecordingController;
+  view: RecordingView;
+  roomId: string;
+}) {
+  const t = useStrings();
+  const announces = useAnnouncer(controller);
+  const reconnecting = (view.kind === "recording" || view.kind === "stopping") && view.reconnecting;
+  const warning = view.kind === "recording" ? view.warning : undefined;
+  const minutesNow = warning && Math.max(1, warning.minutesLeft - Math.floor((controller.elapsed() - warning.at) / 60_000));
+  const ended = (view.kind === "stopped" || view.kind === "failed") && view.roomId === roomId ? view : null;
+  return (
+    <>
+      {announces && (
+        // Not atomic: what stays is not said again when the other notice comes or goes.
+        <span role="status" aria-live="polite" aria-atomic="false" className={kit.visuallyHidden}>
+          {reconnecting && <span key="reconnecting">{t.recordingReconnecting}</span>}
+          {warning && <span key="limit">{t.recordingLimitWarning[warning.limit](warning.minutesLeft)}</span>}
+        </span>
+      )}
+      {reconnecting && (
+        <p data-recording-reconnecting="" className={styles.notice}>
+          {t.recordingReconnecting}
+        </p>
+      )}
+      {warning && minutesNow && (
+        <p data-recording-limit-warning={warning.limit} className={styles.notice}>
+          {t.recordingLimitWarning[warning.limit](minutesNow)}
+        </p>
+      )}
+      {ended && (
+        <>
+          <p role="alert" data-recording-error={ended.reason} className={styles.error}>
+            {endMessage(t, ended)}
+          </p>
+          <button
+            type="button"
+            className={`${kit.button} ${kit.ghost} ${kit.small}`}
+            data-action="dismiss-recording-message"
+            onClick={() => controller.dismiss()}
+          >
+            {t.dismissNotice}
+          </button>
+        </>
+      )}
+    </>
+  );
+}
+
+function endMessage(t: Strings, view: RecordingView & { kind: "stopped" | "failed" }): string {
+  switch (view.reason) {
+    case "unavailable":
+    case "already-recording":
+    case "forbidden":
+    case "error":
+      return t.recordingUnavailable;
+    case "connection-lost": {
+      const savedUntil = view.kind === "failed" ? view.savedUntil : null;
+      return t.recordingConnectionLost(savedUntil === null ? null : timeOfDay(savedUntil));
+    }
+    default:
+      return t.recordingStopped[view.reason];
+  }
+}
+
 /**
  * Record and Stop recording, with the elapsed time (spec 041 AC-007). Shown to the room's owner only (the caller decides; the
- * server refuses anyone else). A failed recording tells the owner here (AC-008).
+ * server refuses anyone else). What happens to the recording is said here too (AC-008, spec 108).
  */
 export function RecordButton({ roomId }: { roomId: string }) {
   const t = useStrings();
@@ -27,9 +116,7 @@ export function RecordButton({ roomId }: { roomId: string }) {
     return () => clearInterval(timer);
   }, [running]);
   if (!controller) return null;
-  // Recording another room: one recording at a time, so nothing to offer here.
-  if (view.kind !== "idle" && view.kind !== "failed" && view.roomId !== roomId) return null;
-  const failed = view.kind === "failed" && view.roomId === roomId ? view.reason : null;
+  if (elsewhere(view, roomId)) return null;
   return (
     <div className={styles.record} data-recording-state={view.kind}>
       {view.kind === "recording" ? (
@@ -48,11 +135,7 @@ export function RecordButton({ roomId }: { roomId: string }) {
           {t.record}
         </button>
       )}
-      {failed && (
-        <p role="alert" data-recording-error={failed} className={styles.error}>
-          {failed === "upload" ? t.recordingUploadFailed : t.recordingUnavailable}
-        </p>
-      )}
+      <RecordingNotices controller={controller} view={view} roomId={roomId} />
     </div>
   );
 }
@@ -78,12 +161,12 @@ export function RecordToggle({ roomId }: { roomId: string }) {
     return () => clearInterval(timer);
   }, [running]);
   if (!controller) return null;
-  if (view.kind !== "idle" && view.kind !== "failed" && view.roomId !== roomId) return null;
+  if (elsewhere(view, roomId)) return null;
   const busy = view.kind === "starting" || view.kind === "stopping";
   const state = view.kind === "recording" ? (view.paused ? "paused" : "recording") : view.kind;
   const press = () => {
     if (view.kind === "recording") return view.paused ? controller.resume() : controller.pause();
-    if (view.kind === "idle" || view.kind === "failed") void controller.start(roomId, { transcriptLanguage: language });
+    if (isFree(view)) void controller.start(roomId, { transcriptLanguage: language });
   };
   const label =
     view.kind === "recording"
@@ -107,7 +190,7 @@ export function RecordToggle({ roomId }: { roomId: string }) {
         {label}
       </button>
       {view.kind === "recording" && <span data-recording-elapsed="">{t.recordingElapsed(clock(controller.elapsed()))}</span>}
-      {(view.kind === "idle" || view.kind === "failed") && (
+      {isFree(view) && (
         <label className={styles.language}>
           <span>{t.transcriptLanguage}</span>
           <select
@@ -127,11 +210,7 @@ export function RecordToggle({ roomId }: { roomId: string }) {
           </select>
         </label>
       )}
-      {view.kind === "failed" && view.roomId === roomId && (
-        <p role="alert" data-recording-error={view.reason} className={styles.error}>
-          {view.reason === "upload" ? t.recordingUploadFailed : t.recordingUnavailable}
-        </p>
-      )}
+      <RecordingNotices controller={controller} view={view} roomId={roomId} />
     </div>
   );
 }

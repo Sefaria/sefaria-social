@@ -6,7 +6,9 @@
 //   start(roomId) → POST rooms/:id/recordings → mixer (the leader's own microphone, re-fed on every change; spec 051) +
 //   compositor (the leader's own camera tile, else the room's title card) + the room's outgoing reader view with the
 //   `social.overlay` slice (camera on, where the talking head is) → recorder
-//   stop() → recorder.stop (last chunk, final keyframe, finish) → idle; the recorder does the same by itself at a limit
+//   stop() → recorder.stop (last chunk, final keyframe, finish) → idle; the recorder does the same by itself at a limit, and
+//   the view then says which (stopped)
+//   uploads being retried → reconnecting, while recording and while stopping; ended for good → failed, with the reason
 //
 // Reports carry durations and error kinds only: never ids, names or tokens.
 import type { SurfaceHost } from "@sefaria-social/host-contract";
@@ -21,18 +23,39 @@ import { stringsFor } from "~/features/shell/strings";
 import { pageTextSource } from "~/lib/sefaria-text";
 import { createCompositor, type Compositor, type CompositorOptions } from "./compositor";
 import { createMixer, type Mixer } from "./mixer";
-import { createSessionRecorder, pickMimeType, type SessionRecorder, type SessionRecorderOptions } from "./recorder";
+import {
+  createSessionRecorder,
+  pickMimeType,
+  type LimitWarning,
+  type RecorderEndReason,
+  type SessionRecorder,
+  type SessionRecorderOptions,
+} from "./recorder";
 import { recordingApiFor, rememberedLanguage, type RecordingApi, type TranscriptLanguage } from "./recording-api";
 import { documentHostFor } from "~/features/host/document-host";
 
-export type RecordingFailure = "upload" | "unavailable" | "already-recording" | "forbidden" | "error";
+/** Why a recording did not start. */
+export type StartFailure = "unavailable" | "already-recording" | "forbidden" | "error";
 
 export type RecordingView =
   | { kind: "idle" }
   | { kind: "starting"; roomId: string }
-  | { kind: "recording"; roomId: string; since: number; paused?: true }
-  | { kind: "stopping"; roomId: string }
-  | { kind: "failed"; roomId: string; reason: RecordingFailure };
+  | {
+      kind: "recording";
+      roomId: string;
+      since: number;
+      paused?: true;
+      /** Uploads are failing and are retried (spec 108 AC-002). */
+      reconnecting?: true;
+      /** 90% of a limit is used (spec 108 AC-008): what the recorder said, and the recorded time in ms when it did. */
+      warning?: LimitWarning & { at: number };
+    }
+  | { kind: "stopping"; roomId: string; reconnecting?: true }
+  /** Finished and saved by itself at a limit; until dismiss() or the next start(). */
+  | { kind: "stopped"; roomId: string; reason: RecorderEndReason }
+  /** It did not start, or ended for good; until dismiss() or the next start(). */
+  | { kind: "failed"; roomId: string; reason: StartFailure }
+  | { kind: "failed"; roomId: string; reason: RecorderEndReason; savedUntil: number | null };
 
 export interface RecordingController {
   view(): RecordingView;
@@ -45,7 +68,7 @@ export interface RecordingController {
   resume(): void;
   /** The recorded time so far in ms, paused time left out; 0 when not recording. */
   elapsed(): number;
-  /** Clear a failure (the owner read it). */
+  /** Clear why a recording failed or stopped (the owner read it). */
   dismiss(): void;
   dispose(): void;
 }
@@ -210,12 +233,16 @@ export function createRecordingController(deps: RecordingDeps): RecordingControl
   }
 
   /** The recorder has finished: by stop(), or by itself at a limit. The second call for one recorder does nothing. */
-  function finished(recorder: SessionRecorder) {
+  function finished(recorder: SessionRecorder, roomId: string, limit?: RecorderEndReason) {
     if (active?.recorder !== recorder) return;
     release();
-    report("recording.stop", { durationS: Math.round(recorder.elapsed() / 1000) });
-    set({ kind: "idle" });
+    report("recording.stop", { durationS: Math.round(recorder.elapsed() / 1000), ...(limit ? { kind: limit } : {}) });
+    set(limit ? { kind: "stopped", roomId, reason: limit } : { kind: "idle" });
   }
+
+  /** From recording to stopping: the elapsed time and the limit warning go, that uploads are being retried stays. */
+  const stopping = (from: RecordingView & { kind: "recording" }) =>
+    set({ kind: "stopping", roomId: from.roomId, ...(from.reconnecting ? { reconnecting: true } : {}) });
 
   const controller: RecordingController = {
     view: () => view,
@@ -270,15 +297,25 @@ export function createRecordingController(deps: RecordingDeps): RecordingControl
           mixer,
           compositor,
           timeOfDay: now,
-          onChange(status) {
+          onChange(status, end) {
             if (gen !== generation) return;
-            if (status === "stopping" && view.kind === "recording") set({ kind: "stopping", roomId });
-            if (status === "stopped") finished(recorder);
+            if (status === "stopping" && view.kind === "recording") stopping(view);
+            if (status === "stopped") finished(recorder, roomId, end?.reason);
             if (status === "failed") {
+              const { reason, savedUntil } = end ?? { reason: "recorder", savedUntil: null };
               release();
-              set({ kind: "failed", roomId, reason: "upload" });
-              report("recording.error", { kind: "upload" });
+              set({ kind: "failed", roomId, reason, savedUntil });
+              report("recording.error", { kind: reason });
             }
+          },
+          onConnection(state) {
+            if (gen !== generation || (view.kind !== "recording" && view.kind !== "stopping")) return;
+            const { reconnecting: _, ...rest } = view;
+            set(state === "retrying" ? { ...rest, reconnecting: true } : rest);
+          },
+          onLimitWarning(warning) {
+            if (gen !== generation || view.kind !== "recording") return;
+            set({ ...view, warning: { ...warning, at: recorder.elapsed() } });
           },
         });
         active = {
@@ -305,30 +342,31 @@ export function createRecordingController(deps: RecordingDeps): RecordingControl
       const { roomId } = view;
       const gen = generation;
       const recorder = active.recorder;
-      set({ kind: "stopping", roomId });
+      stopping(view);
       await recorder.stop();
       if (gen !== generation) return;
-      if (recorder.status() !== "failed") finished(recorder); // onChange already said that it failed
+      if (recorder.status() !== "failed") finished(recorder, roomId); // onChange already said that it failed
     },
 
     pause() {
       if (view.kind !== "recording" || view.paused || !active?.recorder.pause) return;
       active.recorder.pause();
-      set({ kind: "recording", roomId: view.roomId, since: view.since, paused: true });
+      set({ ...view, paused: true });
       report("recording.pause");
     },
 
     resume() {
       if (view.kind !== "recording" || !view.paused || !active?.recorder.resume) return;
       active.recorder.resume();
-      set({ kind: "recording", roomId: view.roomId, since: view.since });
+      const { paused: _, ...running } = view;
+      set(running);
       report("recording.resume");
     },
 
     elapsed: () => (view.kind === "recording" || view.kind === "stopping" ? (active?.recorder.elapsed() ?? 0) : 0),
 
     dismiss() {
-      if (view.kind === "failed") set({ kind: "idle" });
+      if (view.kind === "failed" || view.kind === "stopped") set({ kind: "idle" });
     },
 
     dispose() {
