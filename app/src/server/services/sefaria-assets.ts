@@ -14,6 +14,10 @@ const AT_ONCE = 10;
 const KEEP_ANSWER_MS = 30_000;
 const KEEP_FAILURE_MS = 5_000;
 const MAX_ANSWER_BYTES = 1024 * 1024;
+// Well above what Sefaria allows (100 refs, 400 characters a ref) or a person reaches (20 versions a day).
+const MAX_REFS = 500;
+const MAX_REF_LENGTH = 1_000;
+const MAX_VERSIONS = 5_000;
 
 /**
  * A version's content address: http(s), with no credentials, query or fragment, ending in the version's id. The shiur service
@@ -41,10 +45,10 @@ const Version = z
 
 const Author = z.object({
   name: z.string().max(500),
-  /** `/profile/<slug>` on Voices; anything else is dropped, so nobody links to it. */
+  /** `/profile/<slug>` on Voices; anything else is dropped, so nobody links to it. A slug of dots would be the folder above. */
   profileUrl: z
     .string()
-    .regex(/^\/profile\/[^/?#\\\s]+$/)
+    .regex(/^\/profile\/(?!(?:\.|%2[eE]){1,2}$)[^/?#\\\s]+$/)
     .nullable()
     .catch(null),
 });
@@ -57,8 +61,8 @@ const Asset = z
     description: z.string().max(5_000),
     author: Author,
     currentVersionId: z.uuid().nullable(),
-    versions: z.array(Version),
-    manifest: z.object({ refs: z.array(z.object({ ref: z.string().min(1) })) }).nullable(),
+    versions: z.array(Version).max(MAX_VERSIONS),
+    manifest: z.object({ refs: z.array(z.object({ ref: z.string().min(1).max(MAX_REF_LENGTH) })).max(MAX_REFS) }).nullable(),
   })
   .refine((a) => a.currentVersionId === null || a.versions.some((v) => v.id === a.currentVersionId))
   .transform(({ manifest, ...asset }) => ({
@@ -135,7 +139,9 @@ async function readJson(res: Response): Promise<unknown> {
   }
 }
 
-function unavailable(reason: "timeout" | "network" | "status" | "schema", fields: { status?: number } = {}): SefariaAssetAnswer {
+type Failure = "timeout" | "network" | "status" | "schema" | "error";
+
+function unavailable(reason: Failure, fields: { status?: number; error?: string } = {}): SefariaAssetAnswer {
   log.warn("asset.source_unavailable", { reason, ...fields });
   return UNAVAILABLE;
 }
@@ -161,8 +167,11 @@ async function ask(id: string, signal: AbortSignal): Promise<SefariaAssetAnswer>
     if (standing.data.visibility === "private" || standing.data.hidden) return GONE;
     const asset = Asset.safeParse(body);
     return asset.success ? { kind: "found", asset: asset.data } : unavailable("schema");
-  } catch {
-    return unavailable(signal.aborted ? "timeout" : "network");
+  } catch (e) {
+    if (signal.aborted) return unavailable("timeout");
+    // fetch reports a failed connection as a TypeError with its cause. Anything else is an error of ours: only its class is logged.
+    if (e instanceof TypeError && e.cause !== undefined) return unavailable("network");
+    return unavailable("error", { error: e instanceof Error ? e.constructor.name : typeof e });
   }
 }
 
