@@ -12,7 +12,8 @@ import { joinCallsOnArrival } from "./arrive";
 
 // The recording's card (spec 108) is in this chunk: both belong to the persistent mount and load after it (RecordingSlot.tsx).
 export { RecordingCard } from "~/features/recording/RecordingCard";
-// So is what the room draws beside the text (specs 068, 112), which the follow bar renders (FollowBar.tsx).
+// So is what the room draws beside the text and on its words (specs 068, 112), which the follow bar renders (FollowBar.tsx).
+export { SegmentHighlights } from "~/features/presence/SegmentHighlights";
 export { SegmentPresence } from "~/features/presence/SegmentPresence";
 
 /** Renders nothing: while the persistent mount is up, coming into a room joins its call (spec 115; ./arrive.ts). */
