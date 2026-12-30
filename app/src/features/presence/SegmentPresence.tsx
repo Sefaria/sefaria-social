@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
-import { createPortal } from "react-dom";
+import type { createPortal } from "react-dom";
 import { segmentLayerIdSchema, segmentRefsSchema, type SegmentLayer } from "@sefaria-social/host-contract";
 import { useHost } from "~/features/host/host-context";
 import { useRoomController, useRoomSession, useSessionState } from "~/features/session/use-room-session";
@@ -51,8 +51,9 @@ function createSlotStore() {
  * On a reader with SurfaceHost 1.3 `reader.segments` it opens the decoration layer `social.presence`, sets it to the segments
  * where someone is (spec 067's places, grouped by ./places.ts), and renders each segment's circles through a portal into the
  * element the reader hands over — one React root, no reading of the reader's markup. On an older reader it renders nothing.
+ * It is in a lazy chunk (spec 112), so `portal`, react-dom's createPortal, comes from the entry (FollowBar.tsx).
  */
-export function SegmentPresence({ roomId }: { roomId: string }) {
+export function SegmentPresence({ roomId, portal }: { roomId: string; portal: typeof createPortal }) {
   const host = useHost();
   const segments = host?.reader.segments;
   const state = useSessionState(useRoomSession(roomId));
@@ -128,7 +129,7 @@ export function SegmentPresence({ roomId }: { roomId: string }) {
       {slots.map(({ key, el, ref }) => {
         const seg = bySegment.get(ref);
         return seg
-          ? createPortal(
+          ? portal(
               <Circles
                 seg={seg}
                 openId={open && openCircle && open.slot === key ? open.id : null}

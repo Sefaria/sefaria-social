@@ -40,6 +40,8 @@ async function inRoom(opts: { segmentsSupported?: boolean; brokenLayer?: (id: st
   const presence = await mods.presence["./SegmentPresence.tsx"]?.();
   expect(presence, "app/src/features/presence/SegmentPresence.tsx exists").toBeDefined();
   const controllerMod = (await mods.controller["../session/controller.ts"]!())!;
+  // The circles are in a lazy chunk (spec 112): loaded first, so that a test that expects none is not passing because of the wait.
+  await import("~/features/room/JoinOnArrival");
   const { FollowBar } = (await mods.bar["../session/FollowBar.tsx"]!())!;
   const { installTestRelay } = (await mods.relay["../session/test-relay.ts"]!())!;
   const { HostContext } = (await mods.host["../host/host-context.tsx"]!())!;

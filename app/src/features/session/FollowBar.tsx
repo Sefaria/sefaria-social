@@ -1,4 +1,5 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { SessionState } from "@sefaria-social/session";
 import { CallButton } from "~/features/av/CallButton";
 import { RecordToggle } from "~/features/recording/RecordButton";
@@ -11,11 +12,19 @@ import { useChromeInsets } from "~/features/av/insets";
 import { useRoomsApi } from "~/features/api/rooms-api";
 import { HostLink } from "~/features/host/HostLink";
 import { PresenceList } from "~/features/presence/PresenceList";
-import { SegmentPresence } from "~/features/presence/SegmentPresence";
 import { useStrings } from "~/features/shell/use-strings";
 import kit from "~/ui/kit.module.css";
 import { useRoomController, useRoomSession, useSessionState } from "./use-room-session";
 import styles from "./room-window.module.css";
+
+// Spec 112: the circles are not in the entry, which every reader downloads. They share the chunk of joining a call on arrival
+// (JoinOnArrival.tsx), which the persistent mount loads anyway. If it cannot be loaded the room window works without them.
+const SegmentPresence = lazy(() =>
+  import("~/features/room/JoinOnArrival").then(
+    (m) => ({ default: m.SegmentPresence }),
+    () => ({ default: () => null }),
+  ),
+);
 
 /**
  * The room window (spec 045), shown in the persistent mount while the reader is in a room's context (specs 013, 014): a card at
@@ -65,7 +74,12 @@ export function FollowBar({ roomId }: { roomId: string }) {
     <>
       {/* Spec 068: circles beside the verses people in the room are reading, while the viewer is in the room's reader. Beside the
           window, not in it: folding the window to its pill keeps the circles. */}
-      {inContext && <SegmentPresence roomId={roomId} />}
+      {inContext && (
+        <Suspense fallback={null}>
+          {/* createPortal is handed over: importing react-dom there too would make it a file of its own. */}
+          <SegmentPresence roomId={roomId} portal={createPortal} />
+        </Suspense>
+      )}
       <Window
         label={t.roomWindow(title ?? t.untitledRoom)}
         collapsed={collapsed}
