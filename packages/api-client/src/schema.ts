@@ -521,7 +521,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Post a Torah thought, optionally anchored to a source or quoting another post, as the viewer or an institution they administer. */
+        /** Post a Torah thought, optionally anchored to a source or quoting another post, as the viewer or an institution they administer. 503 asset.source_unavailable when it embeds an asset, Sefaria stores the assets and it cannot be asked (spec 114). */
         post: operations["createPost"];
         delete?: never;
         options?: never;

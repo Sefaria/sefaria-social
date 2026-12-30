@@ -139,6 +139,9 @@ async function readJson(res: Response): Promise<unknown> {
   }
 }
 
+/** Whether Sefaria stores the assets, not Social. */
+export const assetsInSefaria = () => getConfig().ASSETS_SOURCE === "sefaria";
+
 type Failure = "timeout" | "network" | "status" | "schema" | "error";
 
 function unavailable(reason: Failure, fields: { status?: number; error?: string } = {}): SefariaAssetAnswer {

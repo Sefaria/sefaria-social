@@ -5128,7 +5128,7 @@
     "/api/v1/posts": {
       "post": {
         "operationId": "createPost",
-        "summary": "Post a Torah thought, optionally anchored to a source or quoting another post, as the viewer or an institution they administer.",
+        "summary": "Post a Torah thought, optionally anchored to a source or quoting another post, as the viewer or an institution they administer. 503 asset.source_unavailable when it embeds an asset, Sefaria stores the assets and it cannot be asked (spec 114).",
         "tags": [
           "posts"
         ],

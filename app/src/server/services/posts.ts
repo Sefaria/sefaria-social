@@ -2,7 +2,8 @@
 // reply order (spec 031). A post is written as a profile: the author's own person profile, or an institution they administer.
 // Deleting a post marks it deleted (it disappears everywhere; a quote of it shows it as unavailable); a reply is removed.
 // Following is time-ordered, posts and reposts together, with a keyset cursor (time, entry key), 20 a page. For you is ranked
-// (services/ranking.ts) with an offset cursor pinned to the time the first page was ranked.
+// (services/ranking.ts) with an offset cursor pinned to the time the first page was ranked. With ASSETS_SOURCE=sefaria a post's
+// Claude asset is one that Sefaria stores (spec 114, decision 0016); a post never gives an address with open network access.
 import { and, asc, desc, eq, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import type { Identity } from "../auth/identity";
 import { getDb, type Db } from "../db/client";
@@ -27,6 +28,7 @@ import { notify, notifyFollowersOfPost, ownersOf } from "./notifications";
 import { canActAs, ensurePersonProfile } from "./person-profile";
 import { servedPicture } from "./picture";
 import { rank, type Candidate } from "./ranking";
+import { assetsInSefaria, sefariaAsset, sefariaAssets, type SefariaAssetAnswer } from "./sefaria-assets";
 
 export const PAGE_SIZE = 20;
 
@@ -79,7 +81,10 @@ export interface PostDto {
   repostedBy: AuthorDto | null;
   /** Only on a post that embeds a room, broadcast or recording (spec 055); absent otherwise. */
   embed?: EmbedDto;
-  /** Only on a post that embeds a Claude asset (spec 063), answered apart so `embed.kind` keeps its three values. */
+  /**
+   * Only on a post that embeds a Claude asset (spec 063), answered apart so `embed.kind` keeps its three values. A title with no
+   * `contentUrl` is an asset that Sefaria cannot give right now (spec 114); no title is one that is gone.
+   */
   assetEmbed?: { id: string; title: string | null; leader: string | null; contentUrl?: string };
 }
 
@@ -116,6 +121,7 @@ function postColumns(viewer: number) {
     reposted: sql<boolean>`exists (select 1 from ${reposts} r join profiles rp on rp.id = r.profile_id where r.post_id = ${posts.id} and rp.user_id = ${viewer})`,
     embedKind: posts.embedKind,
     embedId: posts.embedId,
+    embedTitle: posts.embedTitle,
   };
 }
 
@@ -139,6 +145,7 @@ type PostRow = {
   reposted: boolean;
   embedKind: string | null;
   embedId: string | null;
+  embedTitle: string | null;
 };
 
 const toPost = (r: PostRow): PostDto => ({
@@ -258,9 +265,47 @@ async function mayEmbed(db: Tx, userId: number, kind: EmbedKind, id: string): Pr
   return row !== undefined;
 }
 
-/** Fill in each embed's title and leader (one query per kind present). */
-async function withEmbeds(db: Db, list: PostDto[]): Promise<PostDto[]> {
-  const kinds: EmbedKind[] = ["room", "broadcast", "recording", "asset"];
+type AssetCard = NonNullable<PostDto["assetEmbed"]>;
+
+/**
+ * The card of an asset that Sefaria stores: its current version, by Sefaria's answer. While that cannot be opened only `kept`,
+ * the title Social knows, is shown; its author's name is not known then. No answer is an asset that Social's staff have hidden.
+ */
+function sefariaCard(id: string, answer: SefariaAssetAnswer | undefined, kept: string | null): AssetCard {
+  const gone = { id, title: null, leader: null };
+  if (!answer || answer.kind === "gone") return gone;
+  if (answer.kind === "unavailable") return { ...gone, title: kept };
+  const { asset } = answer;
+  const current = asset.versions.find((v) => v.id === asset.currentVersionId);
+  if (!current) return gone;
+  if (!current.contentUrl) return { ...gone, title: kept ?? asset.title };
+  return { id, title: asset.title, leader: asset.author.name || null, contentUrl: current.contentUrl };
+}
+
+/**
+ * Fill in the cards of the assets that Sefaria stores, asked for all together; call it outside any transaction. `kept` has the
+ * title each post kept, by post id; a post from before the switch kept none, and takes that of Social's own copy.
+ */
+async function withSefariaCards(db: Db, list: PostDto[], kept: Map<string, string>): Promise<PostDto[]> {
+  const ids = [...new Set(list.flatMap((p) => (p.assetEmbed ? [p.assetEmbed.id] : [])))];
+  if (!ids.length) return list;
+  const rows = await db
+    .select({ id: assets.id, title: assets.title, hidden: assets.hidden })
+    .from(assets)
+    .where(inArray(assets.id, ids));
+  const copies = new Map(rows.map((r) => [r.id, r]));
+  const answers = await sefariaAssets(ids.filter((id) => !copies.get(id)?.hidden));
+  return list.map((p) => {
+    if (!p.assetEmbed) return p;
+    const { id } = p.assetEmbed;
+    return { ...p, assetEmbed: sefariaCard(id, answers.get(id), kept.get(p.id) ?? copies.get(id)?.title ?? null) };
+  });
+}
+
+/** Fill in each embed's title and leader (one query per kind present). `kept`: see `withSefariaCards`. */
+async function withEmbeds(db: Db, all: PostDto[], kept: Map<string, string>): Promise<PostDto[]> {
+  const list = assetsInSefaria() ? await withSefariaCards(db, all, kept) : all;
+  const kinds: EmbedKind[] = ["room", "broadcast", "recording", ...(assetsInSefaria() ? [] : ["asset" as const])];
   const found = new Map<string, { title: string; leader: string | null; contentUrl?: string }>();
   const target = (p: PostDto) =>
     p.assetEmbed ? { kind: "asset" as const, id: p.assetEmbed.id } : p.embed ? { kind: p.embed.kind, id: p.embed.id } : null;
@@ -333,7 +378,8 @@ async function selectPosts(db: Db, viewer: number, where: SQL | undefined, limit
     .where(and(isNull(posts.deletedAt), where))
     .orderBy(desc(posts.createdAt), desc(posts.id))
     .limit(limit);
-  return withEmbeds(db, await withQuoted(db, rows.map(toPost)));
+  const kept = new Map(rows.flatMap((r) => (r.embedTitle === null ? [] : [[r.id, r.embedTitle] as const])));
+  return withEmbeds(db, await withQuoted(db, rows.map(toPost)), kept);
 }
 
 /** These posts, in this order (missing or deleted ones left out). */
@@ -397,17 +443,38 @@ export function decodeRankCursor(cursor: string): { offset: number; asOf: Date }
 }
 
 // ── Posts ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-export async function createPost(
+interface NewPost {
+  body: string;
+  ref?: string | null;
+  asProfileId?: string | null;
+  quotedPostId?: string | null;
+  embed?: { kind: EmbedKind; id: string };
+}
+
+/**
+ * The title of an asset that Sefaria stores and a post may embed (spec 114 AC-005): any that is not private, whoever made it, and
+ * that Social's staff have not hidden. Sefaria is asked anew, outside any transaction, and only for a post that is not refused
+ * for another reason; the transaction that writes the post checks those again, and `copied`, Social's own copy of the asset.
+ */
+async function sefariaEmbed(
+  db: Db,
   identity: Identity,
-  input: {
-    body: string;
-    ref?: string | null;
-    asProfileId?: string | null;
-    quotedPostId?: string | null;
-    embed?: { kind: EmbedKind; id: string };
-  },
-  db: Db = getDb(),
-): Promise<PostDto> {
+  input: NewPost,
+  assetId: string,
+): Promise<{ title: string; copied: boolean }> {
+  if (input.asProfileId && !(await canActAs(db, identity.userId, input.asProfileId))) throw new ApiError(403, "post.forbidden");
+  if (input.quotedPostId) await livePost(db, input.quotedPostId);
+  const [copy] = await db.select({ hidden: assets.hidden }).from(assets).where(eq(assets.id, assetId));
+  if (copy?.hidden) throw new ApiError(404, "embed.not_found");
+  const answer = await sefariaAsset(assetId, { fresh: true });
+  if (answer.kind === "unavailable") throw new ApiError(503, "asset.source_unavailable");
+  if (answer.kind === "gone" || !answer.asset.currentVersionId) throw new ApiError(404, "embed.not_found");
+  return { title: answer.asset.title, copied: copy !== undefined };
+}
+
+export async function createPost(identity: Identity, input: NewPost, db: Db = getDb()): Promise<PostDto> {
+  const { embed } = input;
+  const inSefaria = embed?.kind === "asset" && assetsInSefaria() ? await sefariaEmbed(db, identity, input, embed.id) : null;
   const id = await db.transaction(async (tx) => {
     const own = await ensurePersonProfile(tx, identity);
     const authorProfileId = input.asProfileId ?? own.id;
@@ -415,11 +482,21 @@ export async function createPost(
       throw new ApiError(403, "post.forbidden");
     if (input.quotedPostId) await livePost(tx, input.quotedPostId);
     if (
-      input.embed &&
-      (!(await embedTargets(tx, input.embed.kind, [input.embed.id])).size ||
-        !(await mayEmbed(tx, identity.userId, input.embed.kind, input.embed.id)))
+      embed &&
+      !inSefaria &&
+      (!(await embedTargets(tx, embed.kind, [embed.id])).size || !(await mayEmbed(tx, identity.userId, embed.kind, embed.id)))
     )
       throw new ApiError(404, "embed.not_found");
+    if (embed && inSefaria?.copied) {
+      // Its author may have been deleted, or staff have hidden it, while Sefaria was asked. The lock makes a deletion wait for this
+      // post, so that it clears the title kept here (deleteAssetRows).
+      const [copy] = await tx
+        .select({ id: assets.id })
+        .from(assets)
+        .where(and(eq(assets.id, embed.id), eq(assets.hidden, false)))
+        .for("key share");
+      if (!copy) throw new ApiError(404, "embed.not_found");
+    }
     const [row] = await tx
       .insert(posts)
       .values({
@@ -428,8 +505,9 @@ export async function createPost(
         body: input.body,
         ref: input.ref || null,
         quotedPostId: input.quotedPostId || null,
-        embedKind: input.embed?.kind ?? null,
-        embedId: input.embed?.id ?? null,
+        embedKind: embed?.kind ?? null,
+        embedId: embed?.id ?? null,
+        embedTitle: inSefaria?.title ?? null,
       })
       .returning({ id: posts.id });
     await notifyFollowersOfPost(tx, authorProfileId, row!.id, identity.userId);

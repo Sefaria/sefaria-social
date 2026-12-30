@@ -51,6 +51,16 @@ holds unchanged.
 10. **Sefaria's content host serves the files**, at the address Sefaria answers. Social takes only a plain version address: http(s),
     ending in the version's id, with no credentials, query or fragment. `ASSET_CONTENT_ORIGIN` stays for Social's own copy.
 
+**Posts**
+
+11. **A post may show any asset that is not private**, whoever made it, as in point 1 (this build). While Social is the source it
+    stays the author's own or a published one. A takedown by Social's staff holds here too (point 4).
+12. **A post shows the asset's current version and keeps only its title** (this build), in `posts.embed_title`. While Sefaria gives
+    no usable answer the card has the kept title, no address, and no author's name (`leader` is null): Social does not know whose
+    asset it is.
+13. **Deleting an asset, or its author, in Social clears the title that posts keep of it** (this build), other people's posts too,
+    together with its pins. The posts stay and say that the asset is no longer available.
+
 **The sidebar** starts with Sefaria's own list of verified authors (owner).
 
 ## Consequences
@@ -63,6 +73,11 @@ holds unchanged.
   the shiur is deleted. It is not answered while Sefaria says the asset is gone. But Social does not record that it was gone: when
   Sefaria then gives no usable answer, the shiur shows the kept title again, as spec 114's AC-004 asks, even of an asset that its
   author has made private. To close this, a pin would have to remember that its asset was gone; settle it before the switch.
+- The same holds for a post's kept title. It is text that the asset's author wrote, in another person's post. When a user is
+  deleted, Social clears the titles of the assets it has a copy of. For an asset saved only in Sefaria it cannot: Sefaria's answer
+  names no user id. That title stays in `posts` and `shiur_assets`, with no user id beside it, and shows only while Sefaria gives no
+  usable answer. The way to close it is the same.
+- Switching back to Social needs the steps in `docs/runbooks/setup-checklist.md` first.
 - Social may sign a grant from an answer up to 30 seconds old, so a valid grant can name an asset that has just been made private,
   taken down or deleted. Sefaria's content host must refuse it: a grant opens the network, not the asset.
 - The switch waits for Sefaria's half and for a security review; `docs/runbooks/setup-checklist.md` lists what must come first.

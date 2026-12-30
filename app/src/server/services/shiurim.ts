@@ -5,14 +5,13 @@
 // name assets that Sefaria stores (spec 114, decision 0016).
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Identity } from "../auth/identity";
-import { getConfig } from "../config";
 import { getDb, type Db } from "../db/client";
 import { assetVersions, assets, profiles, rooms, sessionRecordings, shiurAssets, shiurim, userDisplay } from "../db/schema";
 import { ApiError } from "../http/errors";
 import { contentUrl, sefariaShiurUrl, shiurContentUrl } from "./asset-content";
 import type { StoredManifest } from "./claude-assets";
 import { ensurePersonProfile, type Executor } from "./person-profile";
-import { sefariaAsset, sefariaAssets, type SefariaAsset, type SefariaAssetAnswer } from "./sefaria-assets";
+import { assetsInSefaria, sefariaAsset, sefariaAssets, type SefariaAsset, type SefariaAssetAnswer } from "./sefaria-assets";
 
 export type Visibility = "private" | "unlisted" | "public";
 
@@ -66,8 +65,6 @@ interface ShiurRows {
   shiur: Omit<ShiurDto, "assets" | "unavailableAssets">;
   pins: PinRow[];
 }
-
-const fromSefaria = () => getConfig().ASSETS_SOURCE === "sefaria";
 
 const shownInManifest = (manifest: unknown): Shown => {
   const m = manifest as StoredManifest;
@@ -189,7 +186,7 @@ function sefariaPin(
  * transaction has committed.
  */
 async function shiurDtos(rows: ShiurRows[]): Promise<ShiurDto[]> {
-  if (!fromSefaria()) return rows.map(({ shiur, pins }) => ({ ...shiur, assets: socialAssets(shiur.id, pins) }));
+  if (!assetsInSefaria()) return rows.map(({ shiur, pins }) => ({ ...shiur, assets: socialAssets(shiur.id, pins) }));
   const answers = await sefariaAssets(rows.flatMap(({ pins }) => pins.map(({ pin }) => pin.assetId)));
   return rows.map(({ shiur, pins }) => {
     const given = pins.map((row) => sefariaPin(shiur.id, row, answers.get(row.pin.assetId)!));
@@ -407,7 +404,7 @@ export async function pinAsset(
   input: { assetId: string; versionId?: string },
   db: Db = getDb(),
 ): Promise<ShiurDto> {
-  if (fromSefaria()) return pinSefariaAsset(identity, shiurId, input, db);
+  if (assetsInSefaria()) return pinSefariaAsset(identity, shiurId, input, db);
   const rows = await db.transaction(async (tx) => {
     const s = await ownShiur(tx, identity, shiurId);
     const [a] = await tx
