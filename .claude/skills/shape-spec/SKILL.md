@@ -1,28 +1,34 @@
 ---
 name: shape-spec
-description: Writes a spec (spec.md + acceptance.feature, planned atlas entries) for one feature as a spec PR, from an interview with a human or from a brief (from an architecture document, start with grill-architecture). Use when an idea, request or bug needs agreed acceptance criteria before any code is built. Do not use to change code, to plan tasks (use plan-spec), or to approve a spec — approval is a human code owner's act.
-argument-hint: "[NNN-slug] [brief]"
+description: Writes the spec files (spec.md + acceptance.feature, planned atlas entries) of one feature from its Labs story in Ready, on the build branch. Use when build-spec starts on a Ready story. Do not use on an idea, or a story in Planning, that still has open questions (grill-architecture), to change code, to plan tasks (use plan-spec), or to build the spec (build-spec).
+argument-hint: "NNN-slug sc-<story number>"
 ---
 
 # Shape a spec
 
 **Critical rules — read first**
 
-1. You write the spec; a human agrees to it. Never run `npm run factory -- approve`, never edit `specs/approvals.json`.
-2. A spec PR contains spec assets only (`specs/NNN-slug/…`, plus docs). No product code in the same PR.
+1. The story in Ready is the approved spec; these files are its form in the repository. Keep every criterion and everything
+   under "Out of scope" as the story has them: add no wish of your own and drop none of the owner's.
+2. The commit holds spec assets only (`specs/NNN-slug/…` and the planned atlas entries). No product code.
 3. Every acceptance criterion is testable and has an id: `- AC-001 WHEN <trigger> THE SYSTEM SHALL <observable result>`.
-4. Every AC has at least one Gherkin scenario tagged `@AC-001` in `acceptance.feature`.
-5. More than about eight tasks' worth of work means two specs. UI specs add `mockup.html` (tokens only) or a design link.
+4. Every AC has at least one Gherkin scenario tagged `@AC-001` in `acceptance.feature`; `npm run factory -- check NNN` says
+   which has none.
+5. One story is one spec, however many tasks it takes: a story is split only in Planning (grill-architecture). UI specs add
+   `mockup.html` (tokens only) or a design link.
 
 ## Steps
 
-1. Pick the number from your milestone's range (see `docs/runbooks/working-in-the-factory.md`); the slug is kebab-case.
-2. Ask (or extract from the brief): the problem, who observes the behaviour, what must be true when done, what is out of scope.
+1. Pick the next free number from the ranges in `docs/runbooks/working-in-the-factory.md`, unless build-spec already did: free
+   means no folder under `specs/` on the landing branch and no branch `origin/b/NNN-*` has it; the slug is kebab-case.
+2. Extract from the story: the problem, who observes the behaviour, what must be true when done, what is out of scope. Settle
+   what it leaves open yourself, from the code and `docs/PLAN.md`, and write it under "Notes for the planner" as "Chosen
+   without asking"; only a case of build-spec's stop rule goes to the owner.
 3. Write `specs/NNN-slug/spec.md` from `references/spec-template.md`. Frontmatter is validated by
-   `factory/schemas/spec.schema.json`: quote nothing, use `status: proposed`, list every atlas feature id in `features:`
-   (prefixes FEED, ROOM, SHIUR, SESS, IDENT, HOST, API, OPS; ids are never reused). `risk: high` for auth, tokens,
-   deletion, migrations, the contract, CI, hooks or the factory.
+   `factory/schemas/spec.schema.json`: quote nothing, use `status: proposed`, put the story's number in `story:`, list every
+   atlas feature id in `features:` (prefixes FEED, ROOM, SHIUR, SESS, IDENT, HOST, API, OPS; ids are never reused).
+   `risk: high` for auth, tokens, deletion, migrations, the contract, CI, hooks or the factory.
 4. Write `specs/NNN-slug/acceptance.feature` from `references/feature-template.md`.
-5. Check it compiles structurally once tasks exist (plan-spec does that). Open the PR into the landing branch (`landing` in
-   `factory/branches.json`, today `dev`; never main) with the title `spec(NNN): <title>`
-   and say in the body: "Needs a code owner's comment on this pull request, exactly `approve spec NNN`."
+5. Run `npm run factory -- check NNN` and fix what it names.
+6. Commit to the build branch with the message `spec(NNN): <title>` and `--trailer "Spec: NNN"`. It has no pull request of its
+   own.

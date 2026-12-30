@@ -6,8 +6,8 @@ import { execFileSync } from "node:child_process";
 import { FactoryError } from "./repo.mjs";
 
 const TIMEOUT_MS = 60_000;
-/** The default fix line, for the commands that read approval evidence; a caller with no --evidence passes its own. */
-const FIX = "Install the GitHub CLI and sign in (gh auth login), or pass the evidence as a file: --evidence <file>.";
+/** The default fix line; a caller with a better one passes its own. */
+const FIX = "Install the GitHub CLI and sign in (gh auth login).";
 
 /** Run `gh` with the given arguments in `opts.cwd`, no shell, a time limit; answer its standard output. */
 export function runGh(args, opts = {}) {
@@ -35,10 +35,9 @@ function ghError(e, what, fix = FIX) {
 }
 
 /**
- * A read-only client of the current repository through `gh`, with the same `repo`, `get` and `getAll` as `client()` in
- * approval-github.mjs, so `fetchEvidence` and `candidatePulls` work with it unchanged. `run(args)` answers gh's stdout.
+ * A read-only client of the current repository through `gh`: `repo`, `get` and `getAll`. `run(args)` answers gh's stdout.
  * `cwd` is the repository whose GitHub project is asked (the factory's --root), so git and gh read the same repository.
- * `fix` is the fix line of every failure; the default sends the person to --evidence, which only the approval commands take.
+ * `fix` is the fix line of every failure.
  * @param {{ run?: (args: string[], opts: { cwd?: string }) => string, cwd?: string, fix?: string }} [o]
  */
 export function ghClient({ run = runGh, cwd, fix = FIX } = {}) {

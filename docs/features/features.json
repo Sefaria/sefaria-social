@@ -1,5 +1,5 @@
 {
-  "$comment": "The feature atlas (docs/PLAN.md 5.10). One entry per observable feature; ids are never reused. `factory compile` creates planned entries; the PR that completes a feature sets 'built' and lists its tagged tests. Checked by `npm run factory -- atlas`.",
+  "$comment": "The feature atlas (docs/factory-design.md 5.10). One entry per observable feature; ids are never reused. The `shape-spec` skill adds planned entries; the PR that completes a feature sets 'built' and lists its tagged tests. Checked by `npm run factory -- atlas`.",
   "features": [
     {
       "id": "API-006",
@@ -1748,8 +1748,8 @@
       "id": "OPS-080",
       "area": "ops",
       "name": "Agent lanes skip with a notice when credentials are absent",
-      "description": "Review, QA, security, retro and holdout lanes run factory/preflight.mjs first; with no Anthropic credential (or on a fork, or for a bot) they skip with a notice naming the missing secret, and never fail a PR for it.",
-      "status": "built",
+      "description": "Review, QA, security, retro and holdout lanes checked for credentials first; with none (or on a fork, or for a bot) they skipped with a notice naming the missing secret, and never failed a PR for it.",
+      "status": "retired",
       "spec": "080",
       "acs": [
         "080/AC-001",
@@ -1759,18 +1759,21 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-080.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-081",
       "area": "ops",
       "name": "Agent jobs are capped, gated and hold no deploy credentials",
       "description": "factory doctor fails when an agent job lacks a time limit, a turn limit, a model, a tool list, a preflight gate, fork refusal or a pinned action, or reads any secret beyond the Anthropic key and the workflow token; workflows are linted by actionlint and doctor.",
-      "status": "built",
+      "status": "retired",
       "spec": "080",
       "acs": [
         "080/AC-004",
@@ -1778,18 +1781,21 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-080.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-082",
       "area": "ops",
       "name": "QA surfaces derived from the diff through the surface map",
-      "description": "npm run factory -- surfaces maps changed files to QA surfaces through factory/surface-map.yaml (shared code to every importer); an unmapped product file fails; doctor checks spec and atlas surfaces exist in the map.",
-      "status": "built",
+      "description": "A command mapped changed files to QA surfaces through a surface map (shared code to every importer); an unmapped product file failed; doctor checked that spec and atlas surfaces existed in the map.",
+      "status": "retired",
       "spec": "081",
       "acs": [
         "081/AC-001",
@@ -1798,18 +1804,21 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-081.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-083",
       "area": "ops",
       "name": "QA recount applies what a pass means",
-      "description": "npm run factory -- qa-recount counts the runner evidence: retries are failed-then-recovered, unreachable surfaces cannot-reach, passes need an evidence line; a surface with no journey blocks the report.",
-      "status": "built",
+      "description": "A command recounted the QA runner's evidence: retries were failed-then-recovered, unreachable surfaces cannot-reach, passes needed an evidence line; a surface with no journey blocked the report.",
+      "status": "retired",
       "spec": "081",
       "acs": [
         "081/AC-004",
@@ -1818,36 +1827,42 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-081.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-084",
       "area": "ops",
       "name": "Agent QA lane posts one evidence comment",
-      "description": "agent-qa.yml builds the environment in the job (Postgres service, qa:* scripts), runs planner, runner and skeptic as separate agents, and posts one evidence comment and one issue per failure.",
-      "status": "built",
+      "description": "A CI workflow built the environment in the job, ran the planner, the runner and a second judge as separate agents, and posted one evidence comment and one issue per failure.",
+      "status": "retired",
       "spec": "081",
       "acs": [
         "081/AC-007"
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-081.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-085",
       "area": "ops",
       "name": "CI appends metrics lines to the factory-data branch",
-      "description": "factory/metrics.mjs validates JSON lines and appends them to factory-data metrics/YYYY-MM.jsonl (created as an orphan branch by the first workflow write); ci.yml metrics job and the composite action write one line per job.",
-      "status": "built",
+      "description": "CI validated JSON lines and appended them to the factory-data branch, one file a month and one line a job.",
+      "status": "retired",
       "spec": "083",
       "acs": [
         "083/AC-001",
@@ -1858,36 +1873,42 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-083.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-086",
       "area": "ops",
       "name": "Quality score generated per surface",
-      "description": "npm run factory -- quality-score writes docs/QUALITY_SCORE.md (test files per level per surface); --check fails when it is stale; the nightly publishes the version with flake and escaped-defect columns.",
-      "status": "built",
+      "description": "A command wrote a page of test files per level per surface and failed when it was stale; the nightly published the version with flake and escaped-defect columns.",
+      "status": "retired",
       "spec": "083",
       "acs": [
         "083/AC-006"
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-083.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-087",
       "area": "ops",
       "name": "Nightly flake detection over three runs",
-      "description": "nightly.yml runs every suite three times and lists tests with mixed results; also mutation, audit, contract drift, docs freshness and doctor; e2e-reader.yml (L4b) is disabled until the reader seam lands.",
-      "status": "built",
+      "description": "A nightly CI workflow ran every suite three times and listed tests with mixed results; also mutation, audit, contract drift, docs freshness and doctor.",
+      "status": "retired",
       "spec": "084",
       "acs": [
         "084/AC-001",
@@ -1895,36 +1916,42 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-084.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-088",
       "area": "ops",
       "name": "Collection check: test files on disk equal files executed",
-      "description": "npm run factory -- collection fails when a test file on disk was not executed by any runner, per level.",
-      "status": "built",
+      "description": "A command failed when a test file on disk was not executed by any runner, per level.",
+      "status": "retired",
       "spec": "084",
       "acs": [
         "084/AC-002"
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-084.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-089",
       "area": "ops",
       "name": "Quarantine list with reason, issue and expiry",
-      "description": "factory/quarantine.yaml entries need a reason, an issue link and an expiry within 30 days; expired entries fail; a quarantined failure is a notice, any other failure fails.",
-      "status": "built",
+      "description": "A list of flaky tests, each with a reason, an issue link and an expiry within 30 days; expired entries failed, a listed failure was a notice and any other failure failed.",
+      "status": "retired",
       "spec": "084",
       "acs": [
         "084/AC-003",
@@ -1932,18 +1959,21 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-084.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-090",
       "area": "ops",
       "name": "Weekly retro numbers from the metrics store",
-      "description": "npm run factory -- retro computes the week numbers, past action items and recurring problems from factory-data; retro.yml publishes them weekly and runs the retro agent behind its preflight.",
-      "status": "built",
+      "description": "A command computed the week's numbers, past action items and recurring problems from factory-data; a weekly CI workflow published them and ran the retro agent.",
+      "status": "retired",
       "spec": "085",
       "acs": [
         "085/AC-001",
@@ -1954,18 +1984,21 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-085.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-091",
       "area": "ops",
       "name": "Holdout scenarios scored from three clean trials",
-      "description": "npm run factory -- holdout validates scenario files, scores three clean trials (pass, fail or unknown per rubric line) and writes issue bodies with scenario text redacted; nightly.yml checks out the holdout repo with a deploy key and skips with a notice until it exists.",
-      "status": "built",
+      "description": "A command validated scenario files, scored three clean trials (pass, fail or unknown per rubric line) and wrote issue bodies with scenario text redacted; the nightly checked out the holdout repository with a deploy key.",
+      "status": "retired",
       "spec": "086",
       "acs": [
         "086/AC-001",
@@ -1976,11 +2009,14 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-086.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-092",
@@ -2078,7 +2114,7 @@
       "area": "ops",
       "name": "A code owner approves a spec with a comment on its pull request",
       "description": "",
-      "status": "planned",
+      "status": "retired",
       "spec": "087",
       "acs": [
         "087/AC-001",
@@ -2095,18 +2131,21 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-087.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-097",
       "area": "ops",
-      "name": "Codex reviews a task before its pull request is opened",
-      "description": "After /verify passes, the building agent has the local Codex CLI review the change against the base, with REVIEW.md from the base and no file writes. The evidence goes in the pull request body; a blocking, stale or not-run review makes the pull request a draft.",
-      "status": "built",
+      "name": "A second model reviews a task before its pull request is opened",
+      "description": "After /verify passed, the building agent had another model's command line tool review the change against the base, with REVIEW.md from the base and no file writes. When that tool could not run, a fresh read-only Claude session reviewed in its place and the evidence named it. The evidence went in the pull request body; a blocking, stale or not-run review made the pull request a draft.",
+      "status": "retired",
       "spec": "088",
       "acs": [
         "088/AC-001",
@@ -2120,18 +2159,25 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-088.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "001",
+          "date": "2026-12-24"
+        },
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-098",
       "area": "ops",
       "name": "Weekly retro narrative written by a scheduled session",
       "description": "A scheduled Claude session finds the week whose published retro has no narrative, writes the Narrative and Action items sections under the retro skill, and publishes it; a change to any generated section is refused.",
-      "status": "built",
+      "status": "retired",
       "spec": "088",
       "acs": [
         "088/AC-009",
@@ -2140,18 +2186,21 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-088.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-099",
       "area": "ops",
       "name": "Writing to the data branch gives up on a remote that does not answer, instead of waiting forever",
       "description": "Every git command of a write to factory-data has a time limit and the write has a total; a timeout is retried and reported as a timeout. A retry never appends a metrics line or commits a file the branch already holds.",
-      "status": "built",
+      "status": "retired",
       "spec": "089",
       "acs": [
         "089/AC-001",
@@ -2163,14 +2212,16 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-089.test.mjs"
-      ],
+      "tests": [],
       "since": null,
       "changed": [
         {
           "spec": "089",
           "date": "2026-12-16"
+        },
+        {
+          "spec": "095",
+          "date": null
         }
       ]
     },
@@ -2178,8 +2229,8 @@
       "id": "OPS-100",
       "area": "ops",
       "name": "A plan page and a result page for every spec, rendered from its files",
-      "description": "`factory present NNN` renders one self-contained page from the spec, its scenarios, the plan and the tasks: every criterion, every task, the risks and the planner's figures, with an approval band before the build and a result band after it. The planning skill ends by publishing it.",
-      "status": "built",
+      "description": "A command rendered one self-contained page from the spec, its scenarios, the plan and the tasks: every criterion, every task, the risks and the planner's figures, with an approval band before the build and a result band after it. The planning skill ended by publishing it.",
+      "status": "retired",
       "spec": "091",
       "acs": [
         "091/AC-001",
@@ -2190,14 +2241,16 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-091.test.mjs"
-      ],
+      "tests": [],
       "since": null,
       "changed": [
         {
           "spec": "091",
           "date": "2026-12-20"
+        },
+        {
+          "spec": "095",
+          "date": null
         }
       ]
     },
@@ -2206,7 +2259,7 @@
       "area": "ops",
       "name": "One approval covers the spec, its plan and its tasks",
       "description": "An owner's approval on a pull request that holds the plan records a hash of the plan and tasks next to the spec's hash. A later change to the plan is reported as a difference and does not end the approval; a change to the spec still does.",
-      "status": "built",
+      "status": "retired",
       "spec": "091",
       "acs": [
         "091/AC-006",
@@ -2214,14 +2267,16 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-091.test.mjs"
-      ],
+      "tests": [],
       "since": null,
       "changed": [
         {
           "spec": "091",
           "date": "2026-12-20"
+        },
+        {
+          "spec": "095",
+          "date": null
         }
       ]
     },
@@ -2229,8 +2284,8 @@
       "id": "OPS-102",
       "area": "ops",
       "name": "After approval the build runs task by task to one pull request for main",
-      "description": "`factory next`, `landable`, `report` and `stop` decide what is built next, whether a task's pull request may be merged into the build branch, what differs from the approved plan, and when the build stops. Since spec 092 the build's one pull request goes to the landing branch (`dev`), is merged there only on `landable: yes`, and the owner gets `report --notify`'s message at a landing or a stop. An agent merges into the build branch and the landing branch only; a person promotes the landing branch to main.",
-      "status": "built",
+      "description": "Commands decided what was built next, whether a task's pull request might be merged into the build branch, what differed from the approved plan, and when the build stopped. Since spec 092 the build's one pull request went to the landing branch (`dev`). An agent merged into the build branch and the landing branch only; a person promoted the landing branch to main.",
+      "status": "retired",
       "spec": "091",
       "acs": [
         "091/AC-008",
@@ -2243,10 +2298,7 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-091.test.mjs",
-        "factory/test/acceptance-092.test.mjs"
-      ],
+      "tests": [],
       "since": null,
       "changed": [
         {
@@ -2256,32 +2308,38 @@
         {
           "spec": "092",
           "date": "2026-12-20"
+        },
+        {
+          "spec": "095",
+          "date": null
         }
       ]
     },
     {
       "id": "OPS-103",
       "area": "ops",
-      "name": "A finished build is merged into dev when factory landable says yes",
-      "description": "The branch names come from `factory/branches.json`. `factory landable` answers yes for a build branch's pull request into the landing branch only when every task is merged, no stop is recorded, CI's `result` passed, the report has no blocking difference and the default branch needs a pull request. A pull request into the default branch is always refused.",
-      "status": "built",
+      "name": "A finished build is merged into dev when the factory says it may be",
+      "description": "The branch names come from `factory/branches.json`. A command answered yes for a build branch's pull request into the landing branch only when every task was merged, no stop was recorded, CI's `result` passed, the report had no blocking difference and the default branch needed a pull request. A pull request into the default branch was always refused.",
+      "status": "retired",
       "spec": "092",
       "acs": [
-        "092/AC-001",
         "092/AC-002",
         "092/AC-003",
-        "092/AC-004"
+        "092/AC-004",
+        "092/AC-008"
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-092.test.mjs"
-      ],
+      "tests": [],
       "since": null,
       "changed": [
         {
           "spec": "092",
           "date": "2026-12-20"
+        },
+        {
+          "spec": "095",
+          "date": null
         }
       ]
     },
@@ -2289,24 +2347,29 @@
       "id": "OPS-104",
       "area": "ops",
       "name": "A person promotes dev to main, and a pull request may carry several specs",
-      "description": "`factory promotion` prints the specs on the landing branch that the default branch lacks and whether the promotion is ready; it merges nothing. A task trailer names its spec (`Task: NNN/T-xxx`), so the gate judges each task against its own spec's work order.",
+      "description": "`factory promotion` prints the specs on the landing branch that the default branch lacks, their spec changes, the tests of the default branch that lost lines, and whether the promotion is ready; it merges nothing. The two branch names come from `factory/branches.json`, and `doctor` fails when CI does not run on pushes to both.",
       "status": "built",
       "spec": "092",
       "acs": [
+        "092/AC-001",
         "092/AC-007",
-        "092/AC-008",
         "092/AC-009"
       ],
       "surfaces": [],
       "depends_on": {},
       "tests": [
-        "factory/test/acceptance-092.test.mjs"
+        "factory/test/acceptance-092.test.mjs",
+        "factory/test/promotion.test.mjs"
       ],
       "since": null,
       "changed": [
         {
           "spec": "092",
           "date": "2026-12-20"
+        },
+        {
+          "spec": "095",
+          "date": null
         }
       ]
     },
@@ -2315,7 +2378,7 @@
       "area": "ops",
       "name": "One approval lasts for the whole build, and every change to the spec is recorded",
       "description": "An owner's approval holds while every later change to spec.md or acceptance.feature is a commit of its own with a `Spec-Change:` reason, no approved criterion is gone, `risk` is unchanged, protected paths are the approved plan's, and the spec is not already built on the base.",
-      "status": "built",
+      "status": "retired",
       "spec": "094",
       "acs": [
         "094/AC-001",
@@ -2327,18 +2390,21 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-094.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-108",
       "area": "ops",
       "name": "A build goes on past a task it cannot finish, and fixes the rest itself",
-      "description": "`factory aside` takes a task out of a build after six blocking reviews, six fixes of a red `result`, or when it cannot be built; `next` goes on with the rest, `landable` lets it land and names what is missing. The build skills fix failures, widen file lists and record spec changes instead of stopping.",
-      "status": "built",
+      "description": "A command took a task out of a build after six blocking reviews, six fixes of a red `result`, or when it could not be built; the build went on with the rest and landed, naming what was missing. The build skills fixed failures, widened file lists and recorded spec changes instead of stopping.",
+      "status": "retired",
       "spec": "094",
       "acs": [
         "094/AC-006",
@@ -2348,19 +2414,21 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-088.test.mjs",
-        "factory/test/acceptance-094.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-109",
       "area": "ops",
       "name": "An architecture document is questioned first, and approved once",
-      "description": "The grill-architecture skill questions the owner on their document before any spec is written, then writes and plans the specs, asks for one approval and starts the build. One comment, `approve spec 111 112`, approves several specs.",
-      "status": "built",
+      "description": "The grill-architecture skill questioned the owner on their document before any spec was written, then wrote and planned the specs, asked for one approval and started the build. One comment approved several specs.",
+      "status": "retired",
       "spec": "094",
       "acs": [
         "094/AC-010",
@@ -2368,18 +2436,21 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [
-        "factory/test/acceptance-094.test.mjs"
-      ],
+      "tests": [],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
     },
     {
       "id": "OPS-110",
       "area": "ops",
       "name": "One review at the end lists everything that differs from what was approved",
-      "description": "`factory report`, the result page and `factory promotion` list each spec change with its reason and text before and after, each task and criterion not built, and each test that lost lines.",
-      "status": "built",
+      "description": "The build's report, its result page and `factory promotion` listed each spec change with its reason and text before and after, each task and criterion not built, and each test that lost lines.",
+      "status": "retired",
       "spec": "094",
       "acs": [
         "094/AC-012",
@@ -2387,8 +2458,74 @@
       ],
       "surfaces": [],
       "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": [
+        {
+          "spec": "095",
+          "date": null
+        }
+      ]
+    },
+    {
+      "id": "OPS-111",
+      "area": "ops",
+      "name": "A spec is built to completion by skills, two hooks and CI, with no approval step",
+      "description": "An approved spec needs no further approval; skills build, review in a fresh session and security-review it and land it on dev; two hooks inform the agent and none blocks; CI is the tests; the nightly and the retro are scheduled tasks on the owner's computer.",
+      "status": "built",
+      "spec": "095",
+      "acs": [
+        "095/AC-001",
+        "095/AC-002",
+        "095/AC-003",
+        "095/AC-004",
+        "095/AC-005",
+        "095/AC-006",
+        "095/AC-007",
+        "095/AC-008",
+        "095/AC-009",
+        "095/AC-010",
+        "095/AC-011",
+        "095/AC-012",
+        "095/AC-013",
+        "095/AC-014"
+      ],
+      "surfaces": [],
+      "depends_on": {},
       "tests": [
-        "factory/test/acceptance-094.test.mjs"
+        "factory/test/automations.test.mjs",
+        "factory/test/check.test.mjs",
+        "factory/test/ci.test.mjs",
+        "factory/test/cli.test.mjs",
+        "factory/test/doctor.test.mjs",
+        "factory/test/hooks.test.mjs",
+        "factory/test/risk-files.test.mjs",
+        "factory/test/skills.test.mjs"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-112",
+      "area": "ops",
+      "name": "A Labs story in Ready is an approved spec, built without another approval",
+      "description": "The owner is questioned on the stories in Planning and approves one by moving it to Ready; an agent moves it to Building, writes its spec and plan, and builds and lands it on dev without asking again.",
+      "status": "built",
+      "spec": "096",
+      "acs": [
+        "096/AC-001",
+        "096/AC-002",
+        "096/AC-003",
+        "096/AC-004",
+        "096/AC-005",
+        "096/AC-006",
+        "096/AC-007",
+        "096/AC-008"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": [
+        "factory/test/labs-board.test.mjs"
       ],
       "since": null,
       "changed": []

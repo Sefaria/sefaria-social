@@ -72,7 +72,7 @@ rule (a) is unchanged. Tests that compare the two trees live directly in `app/sr
 
 ## Other folders
 
-`specs/` (spec system, F1), `factory/` (compile, gate, doctor, prove-red, F1), `e2e/` (Playwright, P1), `docs/decisions/`
+`specs/` (spec system, F1), `factory/` (check, risk-files, prove-red, atlas, promotion, doctor), `e2e/` (Playwright, P1), `docs/decisions/`
 (decision records), `docs/runbooks/` (human procedures).
 
 ## Server (P2)

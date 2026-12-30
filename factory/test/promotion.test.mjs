@@ -1,9 +1,10 @@
-// Unit and guard tests for factory/promotion.mjs (`factory promotion`, spec 092). The rule is build/promotion-ready (in
-// build.mjs's RULES); the end-to-end cases through the CLI are in acceptance-092.test.mjs. No test reaches the network: the
+// Unit and guard tests for factory/promotion.mjs (`factory promotion`, spec 092) and factory/lib/gh.mjs. The rule is
+// promotion/ready; the end-to-end cases through the CLI are in acceptance-092.test.mjs. No test reaches the network: the
 // `gh` runner is a fake that answers the real `gh api` arguments.
 import { describe, expect, it } from "vitest";
 import { commit, git, makeRepo, write } from "./helpers.mjs";
-import { promotionFactsProblems, runPromotion, specsBetween } from "../promotion.mjs";
+import { oneLine, promotionFactsProblems, resultOf, runPromotion, specsBetween } from "../promotion.mjs";
+import { ghClient } from "../lib/gh.mjs";
 import { FactoryError } from "../lib/repo.mjs";
 
 /** A repository with origin/main at the base and origin/dev holding `onDev` (messages); `mainAhead` adds a commit to main. */
@@ -53,14 +54,14 @@ const checkRun = (conclusion, slug = "github-actions") => ({
 });
 
 describe("promotion: ready only when result passed and dev contains main", () => {
-  // @guard build/promotion-ready
+  // @guard promotion/ready
   it("exits 1 when result failed on dev's head, though dev contains main", async () => {
     const r = repo();
     const out = await withFacts(r, "failure");
     expect([out.code, out.err.split("\n").filter((l) => l.startsWith("  x ")).length, out.log]).toEqual([1, 1, ""]);
   });
 
-  // @guard build/promotion-ready
+  // @guard promotion/ready
   it("exits 1 when result is missing or still running on dev's head", async () => {
     const r = repo();
     const out = await withFacts(r, null);
@@ -70,7 +71,7 @@ describe("promotion: ready only when result passed and dev contains main", () =>
     expect(out.code).toBe(1);
   });
 
-  // @guard build/promotion-ready
+  // @guard promotion/ready
   it("exits 1 when main's head is not in dev, though result passed", async () => {
     const r = repo({ mainAhead: true });
     const out = await withFacts(r, "success");
@@ -123,11 +124,80 @@ describe("promotion: ready only when result passed and dev contains main", () =>
       default_head: r.main,
       landing_head: r.dev,
       specs: [{ spec: "123", tasks: ["T-001"] }],
-      review: { specs: { 123: { changes: [], aside: [], page: null } }, tests: [] },
+      review: { specs: { 123: { changes: [] } }, tests: [] },
       result: "success",
       contains: true,
       reasons: [],
     });
+  });
+
+  // @feature OPS-104 A person promotes dev to main, and a pull request may carry several specs
+  it("lists each spec change with its reason, and each test of main that lost lines", async () => {
+    const root = makeRepo({ "app/src/old.test.ts": "a();\nb();\n" });
+    git(root, "checkout", "-q", "-b", "dev", "main");
+    const change = commit(root, { "specs/123-x/spec.md": "# Spec\n" }, "spec\n\nSpec: 123\nSpec-Change: 123 by time of day");
+    commit(root, { "app/src/old.test.ts": "a();\n" }, "cut\n\nSpec: 123");
+    for (const b of ["main", "dev"]) git(root, "update-ref", `refs/remotes/origin/${b}`, b);
+    const dev = git(root, "rev-parse", "dev").trim();
+    const out = await withFacts({ root, dev }, "success");
+    expect(out.log.split("\n").slice(0, 4)).toEqual([
+      "promotion: ready (dev to main)",
+      "  spec 123: (no task named)",
+      `    spec changed (${change.slice(0, 7)}): by time of day`,
+      "  test of main changed: app/src/old.test.ts: 1 line(s) removed or changed",
+    ]);
+  });
+
+  it("makes any text one plain line", () => {
+    expect([oneLine("a\nb\r\n\tc\u2028d\u0007"), oneLine("  x  "), oneLine("a\u001b[2Jb\u2029c")]).toEqual([
+      "a b c d",
+      "x",
+      "a [2Jb c",
+    ]);
+  });
+
+  it("prints a spec change's reason as one line with no control character in it", async () => {
+    const r = repo({ onDev: ["spec\n\nSpec: 123\nSpec-Change: 123 a\tb\u001b[2Jc\u0007\n  e"] });
+    const out = await withFacts(r, "success", ["--json"]);
+    expect(JSON.parse(out.log).review.specs["123"].changes.map((c) => c.why)).toEqual(["a b [2Jc e"]);
+  });
+
+  it("lists a deleted test and a cut snapshot, not lines added nor what only main changed", async () => {
+    const root = makeRepo({
+      "app/src/gone.test.ts": "a();\n",
+      "app/src/more.test.ts": "a();\n",
+      "app/src/__snapshots__/s.snap": "1\n2\n",
+      "app/src/main.test.ts": "a();\nb();\n",
+    });
+    git(root, "checkout", "-q", "-b", "dev", "main");
+    commit(root, {
+      "app/src/gone.test.ts": null,
+      "app/src/more.test.ts": "a();\nb();\n",
+      "app/src/__snapshots__/s.snap": "1\n",
+    });
+    git(root, "checkout", "-q", "main");
+    commit(root, { "app/src/main.test.ts": "a();\n" });
+    for (const b of ["main", "dev"]) git(root, "update-ref", `refs/remotes/origin/${b}`, b);
+    const out = await withFacts({ root, dev: git(root, "rev-parse", "dev").trim() }, "success", ["--json"]);
+    expect(JSON.parse(out.log).review.tests).toEqual([
+      { path: "app/src/__snapshots__/s.snap", detail: "1 line(s) removed or changed" },
+      { path: "app/src/gone.test.ts", detail: "deleted" },
+    ]);
+  });
+
+  // @ac 092/AC-007
+  // @feature OPS-104 A person promotes dev to main, and a pull request may carry several specs
+  it("lists a test renamed to a name no test runner collects, and not one renamed to another test name", async () => {
+    const root = makeRepo({ "app/src/off.test.ts": "a();\n", "app/src/moved.test.ts": "b();\n" });
+    git(root, "checkout", "-q", "-b", "dev", "main");
+    git(root, "mv", "app/src/off.test.ts", "app/src/off.ts.bak");
+    git(root, "mv", "app/src/moved.test.ts", "app/src/elsewhere.test.ts");
+    commit(root, {}, "rename");
+    for (const b of ["main", "dev"]) git(root, "update-ref", `refs/remotes/origin/${b}`, b);
+    const out = await withFacts({ root, dev: git(root, "rev-parse", "dev").trim() }, "success", ["--json"]);
+    expect(JSON.parse(out.log).review.tests).toEqual([
+      { path: "app/src/off.test.ts", detail: "renamed to app/src/off.ts.bak, so it no longer runs" },
+    ]);
   });
 
   it("moves no branch: main, dev and their origin refs are where they were", async () => {
@@ -165,6 +235,67 @@ describe("promotion: the specs and tasks on dev that main lacks", () => {
     const r = repo({ onDev: ["a\n\nSpec: 123\nTask: 123/T-001"] });
     git(r.root, "update-ref", "refs/remotes/origin/main", "dev");
     expect(specsBetween(r.root, "origin/main", "origin/dev")).toEqual([]);
+  });
+});
+
+describe("lib/gh: the one place that runs gh", () => {
+  it("gets one path, and every page of a list with --paginate --slurp", async () => {
+    const calls = [];
+    const runGh = (args) => {
+      calls.push(args);
+      if (args[0] === "repo") return "fixture/repo\n";
+      return JSON.stringify(args.includes("--slurp") ? [[{ id: 1 }], [{ id: 2 }]] : { number: 7 });
+    };
+    const gh = ghClient({ run: runGh });
+    expect([await gh.get("/pulls/7"), await gh.getAll("/issues/7/comments"), gh.repo]).toEqual([
+      { number: 7 },
+      [{ id: 1 }, { id: 2 }],
+      "fixture/repo",
+    ]);
+    expect(calls[1]).toEqual(["api", "--paginate", "--slurp", "repos/{owner}/{repo}/issues/7/comments"]);
+  });
+
+  it.each([
+    ["a missing gh", Object.assign(new Error("spawn gh ENOENT"), { code: "ENOENT" }), "the GitHub CLI (gh) is not installed"],
+    [
+      "a gh that is not signed in",
+      Object.assign(new Error("x"), { status: 4, stderr: "To get started with GitHub CLI, please run:  gh auth login" }),
+      "gh is not signed in",
+    ],
+    [
+      "any other failure",
+      Object.assign(new Error("x"), { status: 1, stderr: "secret-ish output" }),
+      "gh api /pulls/7 failed (exit 1)",
+    ],
+  ])("turns %s into a FactoryError with a fix, never echoing gh's output", async (_name, error, named) => {
+    const gh = ghClient({
+      run: () => {
+        throw error;
+      },
+    });
+    const caught = await gh.get("/pulls/7").catch((e) => e);
+    expect([caught instanceof FactoryError, caught.message.includes(named), caught.message.includes("secret-ish")]).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect(caught.fix).toContain("gh auth login");
+  });
+
+  it("gives the caller's own fix on a failure", async () => {
+    const run = () => {
+      throw Object.assign(new Error("x"), { status: 1 });
+    };
+    await expect(ghClient({ run, fix: "X" }).get("/pulls/7")).rejects.toMatchObject({ fix: "X" });
+  });
+
+  it("runs gh in the repository it is given, so --root selects the GitHub project too", () => {
+    const seen = [];
+    const runGh = (args, opts) => {
+      seen.push(opts?.cwd);
+      return "fixture/repo\n";
+    };
+    expect([ghClient({ run: runGh, cwd: "/some/root" }).repo, seen]).toEqual(["fixture/repo", ["/some/root"]]);
   });
 });
 
@@ -220,6 +351,29 @@ describe("promotion: the facts and GitHub", () => {
       true,
       true,
     ]);
+  });
+
+  it("answers success, a failure's conclusion, null while running, and null for another app's run", async () => {
+    const sha = "c".repeat(40);
+    const answers = [];
+    for (const runs of [
+      [checkRun("success")],
+      [checkRun("success"), checkRun("timed_out")],
+      [{ ...checkRun(null), status: "in_progress" }],
+      [checkRun("success", "other-app")],
+    ])
+      answers.push(await resultOf(ghClient({ run: fakeGh(sha, { check_runs: runs }).run }), sha));
+    expect(answers).toEqual(["success", "timed_out", null, null]);
+  });
+
+  it("is not saved by a later success, ignores another app's failure, and refuses a run with no app", async () => {
+    const sha = "c".repeat(40);
+    const read = (runs) => resultOf(ghClient({ run: fakeGh(sha, { check_runs: runs }).run }), sha);
+    expect([
+      await read([checkRun("failure"), checkRun("success")]),
+      await read([checkRun("failure", "other-app"), checkRun("success")]),
+    ]).toEqual(["failure", "success"]);
+    await expect(read([{ ...checkRun("success"), app: null }])).rejects.toThrow("did not answer a list of check runs");
   });
 
   it("refuses when dev or main is not in the repository as origin has it, with the fetch to run", async () => {

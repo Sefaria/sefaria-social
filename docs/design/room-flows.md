@@ -75,6 +75,6 @@ the whole life of a room can be used, and tested, from the interface alone.
 
 ## 5. QA surfaces
 
-`factory/surface-map.yaml` gains `rooms` (this spec) and, because PR #30's surface derivation failed on them, `call`
+History: the surface map went with the agent QA lane (spec 095). It gained `rooms` (this spec) and, because PR #30's surface derivation failed on them, `call`
 (`features/av`), `recording` (`features/recording`, `features/replay`, `/social/rec`) and `broadcast` (`features/broadcast`,
 `/social/b`).

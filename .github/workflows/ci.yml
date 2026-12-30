@@ -1,9 +1,8 @@
-# CI (plan section 5.8). The only required check is `result`; it aggregates every other job.
-# Jobs today: changes → static (typecheck, lint, format, architecture + factory tests, doctor, atlas) → unit, build,
-# integration (L2: the API against real Postgres, migrations, OpenAPI breaking check, built-server smoke test),
-# contract (L3), container (the server image, spec 021) and e2e-harness (L4a, with the local release rehearsal);
-# spec-gate (no spec, no code) and prove-red (acceptance tests are red on the merge base) → result. Every job must be added to `result`'s `needs` (doctor checks this).
-# `metrics` (F2) runs after `result` and appends one line per job to the factory-data branch; it never blocks a merge.
+# CI. The only required check is `result`; it aggregates every other job.
+# Jobs: static (the changes filter, typecheck, lint, format, architecture and factory tests, actionlint, doctor, atlas) -> unit,
+# integration (the API and the relay against real Postgres, migrations, OpenAPI breaking check, built-server smoke test), build,
+# contract (the surface in the fake host), container (the server image, spec 021) and e2e-harness (the harness journeys, with
+# the local release rehearsal) -> result. Every job must be in `result`'s `needs` (doctor checks this).
 name: ci
 
 on:
@@ -26,16 +25,16 @@ env:
   CI: "true"
 
 jobs:
-  changes:
-    name: changes
+  static:
+    name: static
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     outputs:
       code: ${{ steps.filter.outputs.code }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 0 # the changes filter, the atlas PR checks and the factory's fixture repos need history
       - id: filter
         name: Decide whether code changed
         env:
@@ -44,7 +43,7 @@ jobs:
           MQ_BASE: ${{ github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
-          # Docs-only changes (Markdown anywhere, and docs/**) skip unit and build. Anything else, or any doubt, runs everything.
+          # Docs-only changes (Markdown anywhere, and docs/**) skip every job but static. Anything else, or any doubt, runs everything.
           case "$EVENT" in
             pull_request) BASE="$PR_BASE" ;;
             merge_group) BASE="$MQ_BASE" ;;
@@ -60,16 +59,6 @@ jobs:
           CODE=$(echo "$CHANGED" | grep -Ev '(^docs/|\.md$)' | grep -c . || true)
           if [ "$CODE" -gt 0 ]; then echo "code=true" >> "$GITHUB_OUTPUT"; else echo "code=false" >> "$GITHUB_OUTPUT"; fi
           echo "code files changed: $CODE"
-
-  static:
-    name: static
-    needs: changes
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # the atlas PR checks and the factory's fixture repos need history
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -88,7 +77,7 @@ jobs:
       - name: Workflows (actionlint, with shellcheck)
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
       - name: Factory doctor
-        # --skip-tests: the guard negative tests just ran in the step above; the nightly runs doctor in full.
+        # --skip-tests: the guard negative tests just ran in the step above.
         run: npm run factory -- doctor --skip-tests
       - name: Feature atlas
         env:
@@ -110,8 +99,8 @@ jobs:
 
   unit:
     name: unit
-    needs: [changes, static]
-    if: needs.changes.outputs.code == 'true'
+    needs: static
+    if: needs.static.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -126,8 +115,8 @@ jobs:
 
   build:
     name: build
-    needs: [changes, static]
-    if: needs.changes.outputs.code == 'true'
+    needs: static
+    if: needs.static.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -159,8 +148,8 @@ jobs:
   contract:
     name: contract
     # L3 (plan 5.5): the surface mounted into the fake host, the surface build's manifest, the pinned contract's hash check.
-    needs: [changes, static]
-    if: needs.changes.outputs.code == 'true'
+    needs: static
+    if: needs.static.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -179,8 +168,8 @@ jobs:
     name: e2e-harness
     # L4a (plan 5.5): Playwright on the harness, desktop and phone viewports, English and Hebrew; and the multi-user rooms
     # journey against the local stack (e2e/stack: Postgres below, a JWKS, the built Start server, the relay in wrangler dev).
-    needs: [changes, static]
-    if: needs.changes.outputs.code == 'true'
+    needs: static
+    if: needs.static.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -226,8 +215,8 @@ jobs:
     name: container
     # Spec 021: the server image follows its rules (pinned bases, no fetched URLs, non-root, health check), builds from the
     # lockfile, and runs for real against Postgres: migrate, healthy, health 200, protected route 401, not root, SIGTERM.
-    needs: [changes, static]
-    if: needs.changes.outputs.code == 'true'
+    needs: static
+    if: needs.static.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -262,8 +251,8 @@ jobs:
     # L2 (plan 5.5): the API against real Postgres (a service container), tokens signed by a key generated at test time and
     # served from a local JWKS, the walk-the-schema deletion test, then three checks that need the same tree: migrations
     # match the schema, the OpenAPI document has no breaking change against the base, and the built Start server serves the API.
-    needs: [changes, static]
-    if: needs.changes.outputs.code == 'true'
+    needs: static
+    if: needs.static.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -326,94 +315,16 @@ jobs:
           LOG_LEVEL: error
         run: npm run build && npm run smoke:server
 
-  spec-gate:
-    name: spec-gate
-    # No spec, no code (plan 5.4). Runs on every PR and merge-queue run, docs-only included (it decides the lane itself).
-    # On a push to main it is skipped on purpose: the change already passed the gate in the merge queue.
-    if: github.event_name != 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read # the comments and reviews that approve a spec (spec 087)
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0 # trailers and the merge base come from history
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - run: npm ci
-      - name: Fetch approval evidence
-        # Comments and reviews of this pull request and of the one that brought in each named spec. If GitHub cannot be asked,
-        # the gate gets no evidence and decides on specs/approvals.json alone, so a failure here can only block, never pass.
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          FACTORY_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          npm run factory -- approval evidence ${PR_NUMBER:+--pr "$PR_NUMBER"} --base "$FACTORY_BASE" --out "$RUNNER_TEMP/approval-evidence.json" \
-            || { rm -f "$RUNNER_TEMP/approval-evidence.json"; echo "::warning title=spec-gate::approval evidence could not be fetched; approvals on the pull request are not counted in this run"; }
-      - name: Spec gate
-        env:
-          FACTORY_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-          FACTORY_PULL_URL: ${{ github.event.pull_request.html_url }}
-        run: |
-          if [ -f "$RUNNER_TEMP/approval-evidence.json" ]; then export FACTORY_APPROVAL_EVIDENCE="$RUNNER_TEMP/approval-evidence.json"; fi
-          npm run factory -- gate --base "$FACTORY_BASE"
-
-  prove-red:
-    name: prove-red
-    # Red before green (plan 5.5 rule 2): new or changed @ac tests must fail on the merge base, on an assertion.
-    needs: [changes, static]
-    if: needs.changes.outputs.code == 'true' && github.event_name != 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # New integration acceptance tests load on the merge base's integration project, whose global setup needs Postgres.
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: social
-          POSTGRES_PASSWORD: social
-          POSTGRES_DB: sefaria_social_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U social -d sefaria_social_test"
-          --health-interval 5s --health-timeout 5s --health-retries 12
-    env:
-      TEST_DATABASE_URL: postgres://social:social@localhost:5432/sefaria_social_test
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - run: npm ci
-      # The processing and transcript tests make their media with ffmpeg when they load, on the base as on the head.
-      - name: ffmpeg for asset processing (spec 052)
-        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
-      - name: Prove red
-        env:
-          FACTORY_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-        run: npm run factory -- prove-red --base "$FACTORY_BASE"
-
   result:
     name: result
-    needs: [changes, static, unit, build, integration, contract, container, e2e-harness, spec-gate, prove-red]
+    needs: [static, unit, integration, build, contract, container, e2e-harness]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - name: Aggregate
         env:
-          CODE: ${{ needs.changes.outputs.code }}
-          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.static.outputs.code }}
           STATIC: ${{ needs.static.result }}
           UNIT: ${{ needs.unit.result }}
           BUILD: ${{ needs.build.result }}
@@ -421,27 +332,20 @@ jobs:
           CONTRACT: ${{ needs.contract.result }}
           CONTAINER: ${{ needs.container.result }}
           E2E_HARNESS: ${{ needs.e2e-harness.result }}
-          SPEC_GATE: ${{ needs.spec-gate.result }}
-          PROVE_RED: ${{ needs.prove-red.result }}
-          EVENT: ${{ github.event_name }}
         run: |
           # Policy:
-          # - changes and static must succeed on every run. Skipped or cancelled counts as failure.
-          # - unit, build, integration, contract, container and e2e-harness must succeed, except that `skipped` is accepted when the changes filter decided on purpose that
-          #   only docs changed (CODE == false). A skip for any other reason (for example a failed dependency) is a failure.
-          # - spec-gate must succeed on pull_request and merge_group. `skipped` is accepted only on a push to main, where its
-          #   `if` skips it on purpose (the change passed the gate in the merge queue).
-          # - prove-red must succeed, except `skipped` on a push to main (skipped on purpose) or when the changes filter
-          #   decided only docs changed (CODE == false). A skip for any other reason is a failure.
+          # - static must succeed on every run. Skipped or cancelled counts as failure.
+          # - unit, integration, build, contract, container and e2e-harness must succeed, except that `skipped` is accepted when
+          #   the changes filter decided on purpose that only docs changed (CODE == false). A skip for any other reason (for
+          #   example a failed dependency) is a failure.
           # - cancelled is always a failure (a superseded PR run is cancelled as a whole, so this result is never the last word).
           fail=0
           must_succeed() { if [ "$2" != "success" ]; then echo "::error::$1 is '$2' (must be success)"; fail=1; else echo "$1: success"; fi; }
           filterable() {
             if [ "$2" = "success" ]; then echo "$1: success"
             elif [ "$2" = "skipped" ] && [ "$CODE" = "false" ]; then echo "$1: skipped by the changes filter (docs only)"
-            else echo "::error::$1 is '$2' (changes.code=$CODE)"; fail=1; fi
+            else echo "::error::$1 is '$2' (code=$CODE)"; fail=1; fi
           }
-          must_succeed changes "$CHANGES"
           must_succeed static "$STATIC"
           filterable unit "$UNIT"
           filterable build "$BUILD"
@@ -449,28 +353,4 @@ jobs:
           filterable contract "$CONTRACT"
           filterable container "$CONTAINER"
           filterable e2e-harness "$E2E_HARNESS"
-          if [ "$SPEC_GATE" = "skipped" ] && [ "$EVENT" = "push" ]; then echo "spec-gate: skipped on push to main (on purpose)"
-          else must_succeed spec-gate "$SPEC_GATE"; fi
-          if [ "$PROVE_RED" = "skipped" ] && [ "$EVENT" = "push" ]; then echo "prove-red: skipped on push to main (on purpose)"
-          else filterable prove-red "$PROVE_RED"; fi
           exit $fail
-
-  metrics:
-    name: metrics
-    # One metrics line per job of this run (plan 5.8, 5.9), appended to the factory-data branch with the workflow token (which
-    # does not trigger CI). A reporter: it needs `result`, so it is not in result.needs and never blocks a merge (doctor allows
-    # exactly this). Fork PRs get a read-only token, so they are skipped on purpose. A refused push is a warning, not a failure.
-    needs: [changes, static, unit, build, integration, contract, container, e2e-harness, spec-gate, prove-red, result]
-    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-      - name: Append one line per job to factory-data
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: node factory/metrics.mjs from-run --exclude metrics --soft
