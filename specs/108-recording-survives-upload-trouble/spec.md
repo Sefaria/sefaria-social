@@ -4,6 +4,7 @@ title: A recording keeps going through a short loss of the server, and says exac
 status: proposed
 features: [SHIUR-015]
 owner: "@Sefaria/sefaria-social-owners"
+story: 50239
 surfaces: [recording, call, api]
 risk: normal
 contract_impact: none
