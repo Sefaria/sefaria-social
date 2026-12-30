@@ -13,6 +13,12 @@ Feature: Claude assets live in Sefaria; Social's shiurim, posts and profiles ref
     Then S answers A at version 1, once
 
   @AC-001
+  Scenario: AC-001 pinning another person's unlisted asset
+    Given A belongs to another person and is unlisted
+    When U pins A in U's shiur S
+    Then S answers A at version 2 with its title and content address
+
+  @AC-001
   Scenario: AC-001 what may not be pinned
     Given user U's shiur S
     When U pins P, an unknown asset, a taken-down asset, or A at another asset's version

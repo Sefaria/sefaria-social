@@ -22,7 +22,7 @@ stores, saving cannot move to Sefaria without new assets being missing from shiu
 - AC-001 WHEN `ASSETS_SOURCE` is `sefaria` and a shiur's owner pins an asset by its Sefaria asset id, with or without a version
   id, THE SYSTEM SHALL ask Sefaria for the asset, check that it is not private and has that version (its current version when
   none is named), and keep the asset id, the version id and the title in Social; an unknown, private or taken-down asset, or a
-  version that is not that asset's, SHALL be 404 and nothing pinned
+  version that is not that asset's, SHALL be 404 and nothing pinned; the asset may be another person's, unlisted or public
 - AC-002 WHEN the author saves a newer version in Sefaria THE SYSTEM SHALL keep answering the pinned version until the shiur's
   owner moves the pin
 - AC-003 WHEN anyone reads a shiur or a post that refers to an asset Sefaria no longer gives (deleted, taken down or made
@@ -68,13 +68,10 @@ Akiva, 2026-12-30, for questions this spec first asked:
 2. **The sidebar starts with verified authors**: Sefaria's own list, set by staff in Django admin, with Social's verified
    profiles copied to it once. The direction after that is the authors a reader follows, perhaps with a "show everything"
    option. That is a later spec.
+3. **Anyone may pin another person's unlisted asset** in their own shiur, not only a published one as today, because in Sefaria
+   "unlisted" means anyone with the link may open it. If its owner makes it private or deletes it, AC-003 applies.
 
 The owner also suggested the notice about outside content (AC-011).
-
-## Question for the owner
-
-1. **May someone pin another person's unlisted asset?** Today only a published one. Default, which AC-001 assumes: yes, because
-   in Sefaria "unlisted" means anyone with the link may open it.
 
 ## Notes for the planner
 
