@@ -65,7 +65,7 @@ describe("surface build", () => {
   // chunk that was there already, so they are not one more file.
   // @feature SESS-090 In a room, the words one learner selects are highlighted for everyone, with that learner's circle beside the verse
   // @ac 112/AC-009
-  it("ships the circles beside verses in the chunk of joining on arrival, not in the entry", async () => {
+  it("ships the circles beside verses and the marks on words in the chunk of joining on arrival, not in the entry", async () => {
     const chunks = await builtChunks();
     const holders = (file: string) =>
       chunks.filter((c) => c.moduleIds.some((id) => id.endsWith(`/src/features/${file}`))).map((c) => c.fileName);
@@ -75,6 +75,8 @@ describe("surface build", () => {
     expect(holders("session/FollowBar.tsx")).toEqual(entry);
     expect(holders("presence/SegmentPresence.tsx")).toEqual(arrival);
     expect(holders("presence/places.ts")).toEqual(arrival);
+    expect(holders("presence/SegmentHighlights.tsx")).toEqual(arrival);
+    expect(holders("presence/highlights.ts")).toEqual(arrival);
   }, 60_000);
 
   // @feature HOST-004 Surface build with a release manifest

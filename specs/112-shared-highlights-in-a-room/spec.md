@@ -87,3 +87,7 @@ Chosen without asking:
   changes (AC-007 read strictly).
 - While a selection is extended without a pause, the earlier highlight, which it normally contains, stays until 300 ms after the
   last change.
+- A reader takes at most 400 marks, and a full room with the largest selections would make about 4,000. The members' highlights are
+  drawn in the order they joined, up to the first one that would not fit whole: that member's and those of everyone who joined
+  after them are not drawn until there is room. A member's highlight is never shown in part. It takes at least 20 other members
+  highlighting at once.

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-// Spec 112: the circles beside verses load with the room, not at startup. When their chunk cannot be loaded, only they are missing.
+// Spec 112: the circles beside verses load with the room, not at startup. When their chunk cannot be loaded, only they (and the
+// marks on words, in the same chunk) are missing, and that is reported once.
 // (That they are out of the entry is asserted on the real build, in app/src/surface/build.contract.test.ts.)
-import { createElement } from "react";
+import { createElement, StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeHost } from "@sefaria-social/host-contract/fake-host";
 import { HostContext } from "~/features/host/host-context";
@@ -44,7 +45,12 @@ describe("the circles beside verses when their chunk does not load (spec 112)", 
     const controller = roomControllerFor(fake.host);
     teardown.push(() => controller.dispose());
     const view = await render(
-      createElement(HostContext.Provider, { value: fake.host }, createElement(FollowBar, { roomId: ROOM })),
+      // As the surface mounts it: every effect runs twice.
+      createElement(
+        StrictMode,
+        null,
+        createElement(HostContext.Provider, { value: fake.host }, createElement(FollowBar, { roomId: ROOM })),
+      ),
     );
     teardown.push(view.unmount);
     await vi.waitFor(() => expect(asked, "the follow bar asks for the circles' chunk").toHaveBeenCalled());
@@ -61,6 +67,6 @@ describe("the circles beside verses when their chunk does not load (spec 112)", 
     await vi.waitFor(() => expect(person("button[data-action=follow]")?.getAttribute("aria-pressed")).toBe("true"));
     expect(view.el.querySelector("[data-room-window]")?.getAttribute("data-room-window")).toBe("open");
     expect(column.querySelectorAll("[data-circle]")).toHaveLength(0);
-    expect(fake.calls.report).toEqual([]);
+    expect(fake.calls.report).toEqual([{ kind: "error", name: "segment_presence_not_loaded" }]);
   });
 });
