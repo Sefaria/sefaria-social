@@ -229,3 +229,27 @@ Nothing reads the files below any more; an agent does not delete them (decision
 - [ ] **An identity for the agent** (spec 092): a machine account or a GitHub App for the orchestrating session that can
       push branches, open pull requests and merge into `dev` and `b/*` build branches, and cannot merge or push to `main`
       (not in `main`'s bypass list, no admin role). Sign the session's `gh` in as it, not as a person who may merge to `main`.
+
+## Before `ASSETS_SOURCE=sefaria` (spec 114)
+
+All of these, in every environment, before Social is switched to the assets Sefaria stores
+([decision 0016](../decisions/0016-assets-stored-by-sefaria.md)).
+
+- [ ] **Sefaria's content host gives the open policy** for a valid grant at exactly `<contentUrl>/shiur/<shiurId>.<exp>.<mac>`, and
+      the closed one, or a refusal, for anything else: an expired grant, another version's, another path. A plain address keeps
+      the closed policy.
+- [ ] **One secret on both sides**: `SEFARIA_ASSETS_GRANT_SECRET` in Social and the same value in Sefaria, new and random (for
+      example `openssl rand -base64 32`). Not `ASSET_CONTENT_SECRET`: Social refuses to run with one value for both.
+- [ ] **Sefaria reports outside addresses**: `versions[].outsideAddresses` in the answer of `GET /api/assets/<id>`, a list of
+      strings. Without it no notice is shown.
+- [ ] **The open policy has had a security review**, on both sides.
+- [ ] **Pins left by the rollout are removed**: while the release that drops the pins' foreign keys rolls out, the version before it
+      can delete an asset and leave its pins. Once, after the rollout and before the switch, run on Social's database:
+      `delete from shiur_assets p where not exists (select 1 from assets a where a.id = p.asset_id)`. Never after the switch: it
+      would delete the pins of Sefaria's assets.
+- [ ] **The existing assets are copied to Sefaria with their ids**, versions' ids too, and the copy is checked.
+- [ ] **Social's verified authors are copied once** to Sefaria's list (Django admin).
+- [ ] **Takedowns are done on both sides** for as long as Social still answers its own copy: `npm run asset-takedown -- <asset id>`
+      here, and hide the asset in Sefaria. Undo both to restore it.
+- [ ] **Social, the reader and the MCP switch together**: Social's `ASSETS_SOURCE=sefaria`, the reader's sidebar and the MCP's
+      `save_asset`.

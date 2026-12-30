@@ -4,6 +4,7 @@
 - Date: 2026-11-27
 - Deciders: proposed by the build session for specs 060–064 while the owner was away; the owner confirms by approving the
   specs, or changes any point here
+- Superseded in part: for assets that Sefaria stores, [0016](0016-assets-stored-by-sefaria.md) replaces points 3, 6 and 8
 
 ## Context
 
