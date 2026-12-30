@@ -352,6 +352,7 @@ const STRINGS = {
       recorder: "Recording stopped: the browser could not go on recording.",
     },
     recordingUnavailable: "Recording is not available right now",
+    recordingAlreadyRunning: "A recording of this room is already running.",
     noCall: "No call",
     // Replay (spec 042)
     recordings: "Recordings",
@@ -844,6 +845,7 @@ const STRINGS = {
       recorder: "ההקלטה נעצרה: הדפדפן לא יכול היה להמשיך להקליט.",
     },
     recordingUnavailable: "אי אפשר להקליט כרגע",
+    recordingAlreadyRunning: "כבר מתבצעת הקלטה של החדר הזה.",
     noCall: "אין שיחה",
     recordings: "הקלטות",
     recordingOf: (date: string) => `הקלטה מ־${date}`,

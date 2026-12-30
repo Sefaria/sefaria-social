@@ -17,8 +17,12 @@ const clock = (ms: number) => {
 /** No recording runs: Record is offered. */
 const isFree = (view: RecordingView) => view.kind === "idle" || view.kind === "stopped" || view.kind === "failed";
 
-/** Another room is being recorded: one recording at a time, so there is nothing to offer here. */
-const elsewhere = (view: RecordingView, roomId: string) => view.kind !== "idle" && !isFree(view) && view.roomId !== roomId;
+/**
+ * Another room is being recorded: one recording at a time, so there is nothing to offer here. While that recording is only being
+ * saved, which can take minutes (spec 108), the control stays and says so: a recording asked for meanwhile does not start.
+ */
+const elsewhere = (view: RecordingView, roomId: string) =>
+  (view.kind === "starting" || view.kind === "recording") && view.roomId !== roomId;
 
 /** A time of day as this browser's locale writes it: 18:40, or 06:40 PM. */
 const timeOfDay = (ms: number) => new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(ms);
@@ -86,8 +90,9 @@ function RecordingNotices({
 
 function endMessage(t: Strings, view: RecordingView & { kind: "stopped" | "failed" }): string {
   switch (view.reason) {
-    case "unavailable":
     case "already-recording":
+      return t.recordingAlreadyRunning;
+    case "unavailable":
     case "forbidden":
     case "error":
       return t.recordingUnavailable;
