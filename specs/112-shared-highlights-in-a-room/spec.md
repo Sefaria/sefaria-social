@@ -100,3 +100,6 @@ Chosen without asking:
   drawn in the order they joined, up to the first one that would not fit whole: that member's and those of everyone who joined
   after them are not drawn until there is room. A member's highlight is never shown in part. It takes at least 21 other members
   highlighting at once.
+- A reader takes circles beside at most 500 verses. The verses members read come first, then those they only highlight, in the order
+  the members joined. When there are more, the last highlighted verses have marked words and no circle. It takes more than 100 other
+  members, each reading a different verse, while about 40 of them highlight ten other verses each.
