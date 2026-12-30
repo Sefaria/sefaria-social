@@ -174,8 +174,9 @@ describe("spec 102: the manifests", () => {
   });
 
   // @ac 102/AC-004
-  it("a migration that cannot be applied exits non-zero", () => {
-    const r = spawnSync("node", ["app/scripts/migrate.mjs"], {
+  it("the init container's command exits non-zero when it cannot apply the migrations", () => {
+    const [command, ...args] = find(objects("prod"), "Deployment", "server").spec.template.spec.initContainers[0].command;
+    const r = spawnSync(command, args, {
       cwd: REPO,
       env: { ...process.env, DATABASE_URL: "postgres://nobody:x@127.0.0.1:1/none" },
       timeout: 30_000,
