@@ -22,6 +22,7 @@ function served(method: string, p: string): unknown {
 
 type Shiur = { id: string; title: string; visibility: string; owner: { name: string }; recordings: { id: string }[] };
 const RACHEL = 979001;
+const DANA = 979002;
 const MIME = "video/webm;codecs=vp8,opus";
 
 const LivekitBody = z.object({ room: z.string().optional(), metadata: z.string().optional() });
@@ -157,6 +158,34 @@ describe("spec 079: finishing a recording makes its shiur", () => {
     expect(list).toHaveLength(1);
     expect(list[0]!.recordings.map((r) => r.id)).toEqual([rec.id]);
     expect(await h.sql("select count(*)::int as n from shiurim")).toEqual([{ n: 1 }]);
+  });
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-007
+  it("finishes the caller's own silent recording when they list their shiurim, and nobody else's", async () => {
+    const { h, start, mine } = await setup();
+    const rec = await start();
+    const status = () => h.sql("select status from session_recordings where id = $1", [rec.id]);
+    const silent = (time: string) =>
+      h.sql("update session_recordings set last_upload_at = now() - $2::interval, state_messages = 1 where id = $1", [
+        rec.id,
+        time,
+      ]);
+    await silent("11 minutes");
+    expect(await mine(), "silent for 11 minutes is not yet finished").toHaveLength(0);
+    expect(await status()).toEqual([{ status: "recording" }]);
+
+    await silent("13 minutes");
+    const dana = await h.token(DANA, { name: "Dana" });
+    const hers = await h.call("GET", SHIURIM, { token: dana });
+    expect([hers.status, hers.json]).toEqual([200, { shiurim: [] }]);
+    expect(await status(), "another person's list finishes nothing of Rachel's").toEqual([{ status: "recording" }]);
+
+    const list = await mine();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ title: "Bava Metzia 21", visibility: "unlisted", recordings: [{ id: rec.id }] });
+    expect(await status()).toEqual([{ status: "ready" }]);
+    expect(await mine(), "listing again makes no other").toHaveLength(1);
   });
 
   // @ac 079/AC-002
