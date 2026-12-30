@@ -33,7 +33,8 @@ plainly when it really cannot continue.
   interruption with no gap, its reader timeline still in step with its media
 - AC-004 WHILE a recording has had no upload for less than 12 minutes THE SYSTEM SHALL keep it in status `recording` and accept
   its next chunk in sequence (replacing the 2 minutes of spec 041 AC-003); after 12 minutes with none it SHALL be finished with
-  what arrived, as before
+  what arrived, as before. WHEN the leader who made it starts a new recording in the same room and the old one has had no upload
+  for 2 minutes THE SYSTEM SHALL finish the old one with what arrived and start the new one, without waiting for the 12 minutes
 - AC-005 WHEN uploads have failed continuously for 10 minutes THE SYSTEM SHALL stop recording, tell the leader "Recording
   stopped: the connection to Sefaria was lost for too long. Everything up to HH:MM was saved.", with the time of the last
   stored chunk, and keep what was stored
@@ -77,3 +78,6 @@ plainly when it really cannot continue.
 - Logging (AC-009) follows `.claude/rules/security.md`: ids and codes only.
 - Tests need a real server going away and coming back: the e2e can stop answering on the recording routes for a while, not
   mock the database.
+- Asked during the build (30 Dec 2026): AC-004's 12 minutes would also have kept a leader from recording again in the room for
+  that long after a crash. Akiva's answer: a leader may record again after 2 minutes. If the old recording is still reconnecting in
+  another tab, it stops there as ended elsewhere. The 2 minutes are one named constant, as Akiva is still asking for an opinion.

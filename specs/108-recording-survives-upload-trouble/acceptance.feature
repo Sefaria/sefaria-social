@@ -41,6 +41,20 @@ Feature: A recording keeps going through a short loss of the server, and says ex
     When someone reads the room's recordings
     Then the recording is ready with the length of what arrived
 
+  @AC-004
+  Scenario: AC-004 the leader records again two minutes after a recording was cut off
+    Given the recording's last stored chunk is 3 minutes old
+    When Dana starts a new recording in the same room
+    Then the old recording is ready with the length of what arrived
+    And the new recording is running
+
+  @AC-004
+  Scenario: AC-004 a recording that is still uploading is not replaced
+    Given the recording's last stored chunk is 1 minute old
+    When Dana starts a new recording in the same room
+    Then she is told that a recording is already running
+    And the old recording is still in status "recording"
+
   @AC-005
   Scenario: AC-005 ten minutes without the server ends the recording with a clear message
     When the server has not answered recording uploads for 10 minutes
