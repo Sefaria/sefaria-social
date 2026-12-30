@@ -1,7 +1,8 @@
 // How a Claude asset's file is served (spec 061; plan 6.6, D7): from its own origin (ASSET_CONTENT_ORIGIN), always sandboxed,
 // with one of two policies the server decides by the URL it gave out. The public URL gets the closed policy (no network but an
 // optional list of trusted CDNs); the open policy is served only at a shiur URL whose grant is signed with
-// ASSET_CONTENT_SECRET, names the shiur, and expires (decision 0015 point 6). No database here.
+// ASSET_CONTENT_SECRET, names the shiur, and expires (decision 0015 point 6). An asset that Sefaria stores is served by Sefaria's
+// content host, which Social gives such a grant with a secret the two share (decision 0016). No database here.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { getConfig } from "../config";
 
@@ -95,6 +96,23 @@ export function shiurGrant(shiurId: string, versionId: string, nowS = Math.floor
 export function shiurContentUrl(shiurId: string, versionId: string, nowS?: number): string | null {
   const grant = shiurGrant(shiurId, versionId, nowS);
   return grant ? `${contentOrigin()}${CONTENT_PATH}/${versionId}/shiur/${grant}` : null;
+}
+
+/**
+ * Sefaria's address of a version with the grant that opens it to the network in one shiur (decision 0016), or null without
+ * SEFARIA_ASSETS_GRANT_SECRET; never signed with Social's own secret. Only the shiur service calls it, for a version pinned in
+ * the shiur it is answering: whoever holds the address can open the page with network access until the grant expires.
+ */
+export function sefariaShiurUrl(
+  address: string,
+  shiurId: string,
+  versionId: string,
+  nowS = Math.floor(Date.now() / 1000),
+): string | null {
+  const secret = getConfig().SEFARIA_ASSETS_GRANT_SECRET;
+  if (!secret) return null;
+  const exp = nowS + GRANT_LIFETIME_S;
+  return `${address}/shiur/${shiurId}.${exp}.${mac(secret, shiurId, versionId, exp)}`;
 }
 
 const GRANT = /^([0-9a-f-]{36})\.([1-9][0-9]{0,11})\.([A-Za-z0-9_-]{43})$/;

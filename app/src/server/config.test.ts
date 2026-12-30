@@ -36,7 +36,7 @@ describe("server configuration", () => {
   });
 });
 
-const ASSET_VARS = ["ASSETS_SOURCE", "SEFARIA_ASSETS_GRANT_SECRET", "VOICES_ORIGIN"] as const;
+const ASSET_VARS = ["ASSETS_SOURCE", "SEFARIA_ASSETS_GRANT_SECRET", "ASSET_CONTENT_SECRET", "VOICES_ORIGIN"] as const;
 const savedAssets = Object.fromEntries(ASSET_VARS.map((k) => [k, process.env[k]]));
 
 /** The configuration with exactly these asset settings. */
@@ -78,6 +78,15 @@ describe("spec 114: where assets come from", () => {
     expect(configWith({ SEFARIA_ASSETS_GRANT_SECRET: secret }).SEFARIA_ASSETS_GRANT_SECRET).toBe(secret);
     expect(configWith({ SEFARIA_ASSETS_GRANT_SECRET: "" }).SEFARIA_ASSETS_GRANT_SECRET).toBeUndefined();
     expect(() => configWith({ SEFARIA_ASSETS_GRANT_SECRET: "s".repeat(31) })).toThrow(
+      /^Invalid server configuration: SEFARIA_ASSETS_GRANT_SECRET\. See [^ ]+ for the variables\.$/,
+    );
+  });
+
+  // @feature SHIUR-017 A shiur pins assets that Sefaria stores
+  it("refuses Social's own content secret as the one shared with Sefaria, which would make their grants the same", () => {
+    const [one, other] = ["s".repeat(32), "t".repeat(32)];
+    expect(configWith({ SEFARIA_ASSETS_GRANT_SECRET: one, ASSET_CONTENT_SECRET: other }).ASSET_CONTENT_SECRET).toBe(other);
+    expect(() => configWith({ SEFARIA_ASSETS_GRANT_SECRET: one, ASSET_CONTENT_SECRET: one })).toThrow(
       /^Invalid server configuration: SEFARIA_ASSETS_GRANT_SECRET\. See [^ ]+ for the variables\.$/,
     );
   });

@@ -13,6 +13,7 @@ import { log } from "../log/logger";
 import { readManifest, type AssetManifest, type AssetProblem } from "../../lib/asset-manifest";
 import { contentUrl } from "./asset-content";
 import { fetchForImport } from "./asset-import";
+import { deleteAssetRows } from "./asset-rows";
 import { objectStore, type ObjectStore } from "./object-store";
 import { ensurePersonProfile, type Executor } from "./person-profile";
 import { expandRefs, RefsUnavailable, sectionOf } from "./sefaria-refs";
@@ -340,17 +341,15 @@ export async function listMine(identity: Identity, db: Db = getDb()): Promise<{ 
   return { assets: out };
 }
 
-/** Delete one of the caller's assets, its versions and its files (spec 060 AC-009). */
+/** Delete one of the caller's assets, its versions, its pins and its files (spec 060 AC-009). */
 export async function deleteAsset(
   identity: Identity,
   assetId: string,
   db: Db = getDb(),
   store: ObjectStore = objectStore(),
 ): Promise<void> {
-  const gone = await db
-    .delete(assets)
-    .where(and(eq(assets.id, assetId), eq(assets.ownerUserId, identity.userId)))
-    .returning({ id: assets.id });
+  const own = and(eq(assets.id, assetId), eq(assets.ownerUserId, identity.userId))!;
+  const gone = await db.transaction((tx) => deleteAssetRows(tx, own));
   if (!gone.length) throw new ApiError(404, "asset.not_found");
   await store.removePrefix(assetPrefix(assetId));
 }

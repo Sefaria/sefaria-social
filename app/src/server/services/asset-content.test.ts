@@ -59,3 +59,28 @@ describe("asset content", () => {
     expect(publicPolicy()).toContain("frame-ancestors https://www.sefaria.org;");
   });
 });
+
+describe("spec 114: where a grant for Sefaria's content host may be made, and where asset rows may go", () => {
+  const sources = import.meta.glob<string>(["../**/*.ts", "../../routes/**/*.ts", "../../../scripts/**/*.ts", "!**/*.test.ts"], {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  });
+  const filesWith = (pattern: RegExp) =>
+    Object.keys(sources)
+      .filter((file) => pattern.test(sources[file]!))
+      .sort();
+
+  // @feature SHIUR-017 A shiur pins assets that Sefaria stores
+  it("makes the grant in one function that only the shiur service uses", () => {
+    expect(filesWith(/sefariaShiurUrl/)).toEqual(["./asset-content.ts", "./shiurim.ts"]);
+    expect(filesWith(/SEFARIA_ASSETS_GRANT_SECRET/)).toEqual(["../config.ts", "./asset-content.ts"]);
+  });
+
+  // @feature SHIUR-017 A shiur pins assets that Sefaria stores
+  it("deletes asset rows in one function, which unpins them", () => {
+    expect(filesWith(/\.delete\(\s*(assets|assetVersions)\s*\)|delete\s+from\s+"?(assets|asset_versions)\b/i)).toEqual([
+      "./asset-rows.ts",
+    ]);
+  });
+});

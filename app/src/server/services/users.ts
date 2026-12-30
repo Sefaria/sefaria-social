@@ -26,6 +26,7 @@ import {
   sessionRecordings,
   broadcasts,
 } from "../db/schema";
+import { deleteAssetRows } from "./asset-rows";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Executor = Db | Tx;
@@ -82,8 +83,8 @@ export async function deleteUserData(tx: Executor, userId: number, eventId: stri
   await tx.delete(sessionRecordings).where(eq(sessionRecordings.ownerUserId, userId));
   // spec 043: the broadcasts the user hosted (those of the user's own rooms went with them)
   await tx.delete(broadcasts).where(eq(broadcasts.hostUserId, userId));
-  // spec 060: the user's Claude assets, with their versions, indexed refs and pins (cascade); their files go in the sweep
-  await tx.delete(assets).where(eq(assets.ownerUserId, userId));
+  // spec 060: the user's Claude assets, with their versions, indexed refs and pins; their files go in the sweep
+  await deleteAssetRows(tx, eq(assets.ownerUserId, userId));
   // spec 058: invitations the user sent or was sent, in other people's rooms (those of the user's own rooms went with them)
   await tx.delete(roomInvites).where(or(eq(roomInvites.inviterUserId, userId), eq(roomInvites.inviteeUserId, userId)));
   // spec 100: the invitations the user sent or received, in other people's rooms (those of the user's own rooms went with them)

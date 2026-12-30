@@ -70,8 +70,9 @@ describe("spec 005: database", () => {
     const fks = await h.sql("select conname from pg_constraint where contype = 'f'");
     // spec 051 dropped recording_media_chunks and its foreign key; spec 056 added live_status's; spec 058 room_invites' and
     // notifications.room_id's; specs 060-063 nine: assets' two version pointers, asset_versions', asset_refs' two,
-    // shiur_assets' three and session_recordings.shiur_id; spec 100 room_invitations'
-    expect(fks.length).toBe(32);
+    // shiur_assets' three and session_recordings.shiur_id; spec 100 room_invitations'; spec 114 dropped shiur_assets' two to
+    // assets and asset_versions, since Sefaria may store what is pinned
+    expect(fks.length).toBe(30);
   });
 
   // @ac 005/AC-002

@@ -13169,6 +13169,10 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "outsideContent": {
+                                  "type": "boolean",
+                                  "const": true
                                 }
                               },
                               "required": [
@@ -13182,6 +13186,50 @@
                                 "position",
                                 "contentUrl",
                                 "shiurUrl"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "unavailableAssets": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "assetId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "versionId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "position": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "reason": {
+                                  "type": "string",
+                                  "enum": [
+                                    "gone",
+                                    "source_unavailable"
+                                  ]
+                                },
+                                "title": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "assetId",
+                                "versionId",
+                                "position",
+                                "reason",
+                                "title"
                               ],
                               "additionalProperties": false
                             }
@@ -13432,6 +13480,10 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "outsideContent": {
+                            "type": "boolean",
+                            "const": true
                           }
                         },
                         "required": [
@@ -13445,6 +13497,50 @@
                           "position",
                           "contentUrl",
                           "shiurUrl"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "unavailableAssets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "assetId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "versionId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "position": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "gone",
+                              "source_unavailable"
+                            ]
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "assetId",
+                          "versionId",
+                          "position",
+                          "reason",
+                          "title"
                         ],
                         "additionalProperties": false
                       }
@@ -13698,6 +13794,10 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "outsideContent": {
+                            "type": "boolean",
+                            "const": true
                           }
                         },
                         "required": [
@@ -13711,6 +13811,50 @@
                           "position",
                           "contentUrl",
                           "shiurUrl"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "unavailableAssets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "assetId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "versionId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "position": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "gone",
+                              "source_unavailable"
+                            ]
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "assetId",
+                          "versionId",
+                          "position",
+                          "reason",
+                          "title"
                         ],
                         "additionalProperties": false
                       }
@@ -13954,6 +14098,10 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "outsideContent": {
+                            "type": "boolean",
+                            "const": true
                           }
                         },
                         "required": [
@@ -13967,6 +14115,50 @@
                           "position",
                           "contentUrl",
                           "shiurUrl"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "unavailableAssets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "assetId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "versionId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "position": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "gone",
+                              "source_unavailable"
+                            ]
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "assetId",
+                          "versionId",
+                          "position",
+                          "reason",
+                          "title"
                         ],
                         "additionalProperties": false
                       }
@@ -14166,7 +14358,7 @@
     "/api/v1/shiurim/{shiurId}/assets": {
       "post": {
         "operationId": "pinShiurAsset",
-        "summary": "Pin a Claude asset's version in the caller's shiur, or move its pin (spec 063).",
+        "summary": "Pin a Claude asset's version in the caller's shiur, or move its pin (spec 063). 503 asset.source_unavailable when Sefaria stores the assets and cannot be asked (spec 114).",
         "tags": [
           "shiurim"
         ],
@@ -14354,6 +14546,10 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "outsideContent": {
+                            "type": "boolean",
+                            "const": true
                           }
                         },
                         "required": [
@@ -14367,6 +14563,50 @@
                           "position",
                           "contentUrl",
                           "shiurUrl"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "unavailableAssets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "assetId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "versionId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "position": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "gone",
+                              "source_unavailable"
+                            ]
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "assetId",
+                          "versionId",
+                          "position",
+                          "reason",
+                          "title"
                         ],
                         "additionalProperties": false
                       }
@@ -14630,6 +14870,10 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "outsideContent": {
+                            "type": "boolean",
+                            "const": true
                           }
                         },
                         "required": [
@@ -14643,6 +14887,50 @@
                           "position",
                           "contentUrl",
                           "shiurUrl"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "unavailableAssets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "assetId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "versionId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "position": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "gone",
+                              "source_unavailable"
+                            ]
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "assetId",
+                          "versionId",
+                          "position",
+                          "reason",
+                          "title"
                         ],
                         "additionalProperties": false
                       }

@@ -117,12 +117,51 @@ describe("spec 114: an asset from Sefaria", () => {
   // @feature API-085 Social asks Sefaria for assets, off by default, and answers without it
   it("gives no profile address that is not a plain profile path", async () => {
     const { sefariaAsset } = await seam();
-    for (const profileUrl of ["javascript:alert(1)", "//evil.example/profile/x", "/profile/x?next=y", "/profile/a/b"]) {
+    const notProfiles = ["javascript:alert(1)", "//evil.example/profile/x", "/profile/x?next=y", "/profile/a/b"];
+    // A browser reads these as the folder above, written plainly or not.
+    const dots = ["/profile/.", "/profile/..", "/profile/%2e%2E", "/profile/.%2e"];
+    for (const profileUrl of [...notProfiles, ...dots]) {
       const asset = fakeAsset(A, [V1]);
       sefaria.setAsset({ ...asset, author: { ...asset.author, profileUrl } });
       const answer = await sefariaAsset(A, { fresh: true });
       expect(answer, profileUrl).toMatchObject({ kind: "found", asset: { author: { name: "Test Author", profileUrl: null } } });
     }
+  });
+
+  // @feature API-085 Social asks Sefaria for assets, off by default, and answers without it
+  it("takes a profile whose slug only starts with dots", async () => {
+    const { sefariaAsset } = await seam();
+    const asset = fakeAsset(A, [V1]);
+    sefaria.setAsset({ ...asset, author: { ...asset.author, profileUrl: "/profile/..a" } });
+    expect(await sefariaAsset(A)).toMatchObject({ kind: "found", asset: { author: { profileUrl: "/profile/..a" } } });
+  });
+
+  // @feature API-085 Social asks Sefaria for assets, off by default, and answers without it
+  it("takes an asset at Sefaria's own limits, and none far beyond them", async () => {
+    const { sefariaAsset } = await seam();
+    const refs = (count: number, length: number) => Array.from({ length: count }, () => ({ ref: "x".repeat(length) }));
+    const of = (list: { ref: string }[], versions = 1): FakeAssetFailure => {
+      const asset = fakeAsset(
+        A,
+        Array.from({ length: versions }, (_, i) => uuid(20_000 + i)),
+      );
+      const small = asset.versions.map(({ id, n, contentUrl }) => ({ id, n, contentUrl }));
+      return answers({ ...asset, versions: small, manifest: { ...asset.manifest, refs: list } });
+    };
+    const kinds = await kindsFor(() => sefariaAsset(A, { fresh: true }), {
+      "100 refs of 400 characters": of(refs(100, 400)),
+      "1,000 versions": of(refs(1, 10), 1_000),
+      "501 refs": of(refs(501, 10)),
+      "a ref of 1,001 characters": of(refs(1, 1_001)),
+      "5,001 versions": of(refs(1, 10), 5_001),
+    });
+    expect(kinds).toEqual({
+      "100 refs of 400 characters": "found",
+      "1,000 versions": "found",
+      "501 refs": "unavailable",
+      "a ref of 1,001 characters": "unavailable",
+      "5,001 versions": "unavailable",
+    });
   });
 
   // @feature API-085 Social asks Sefaria for assets, off by default, and answers without it
@@ -302,6 +341,45 @@ describe("spec 114: Sefaria gives no usable answer", () => {
       { level: "warn", msg: "asset.source_unavailable", reason: "status", status: 500 },
       { level: "warn", msg: "asset.source_unavailable", reason: "schema" },
     ]);
+  });
+});
+
+describe("spec 114: what a failed request is called in the log", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const logged = () => lines.map((l) => JSON.parse(l) as Record<string, unknown>);
+
+  // @feature API-085 Social asks Sefaria for assets, off by default, and answers without it
+  it("calls it network when Sefaria cannot be reached, or stops in the middle", async () => {
+    const { sefariaAsset } = await seam();
+    const closed = await startFakeSefaria();
+    await closed.close();
+    useOrigin(closed.origin);
+    await sefariaAsset(A);
+    useOrigin(sefaria.origin);
+    sefaria.failAssets({ kind: "stall" });
+    const cut = sefariaAsset(A, { fresh: true });
+    await vi.waitFor(() => expect(sefaria.assetRequests).toHaveLength(1));
+    await sefaria.close();
+    await cut;
+    sefaria = await startFakeSefaria();
+    expect(logged().map((l) => [l.reason, l.error])).toEqual([
+      ["network", undefined],
+      ["network", undefined],
+    ]);
+  });
+
+  // @feature API-085 Social asks Sefaria for assets, off by default, and answers without it
+  it("calls an error of our own by its class, never as network and never with its message", async () => {
+    const { sefariaAsset } = await seam();
+    for (const error of [new RangeError(`${A} The Seven Days`), new TypeError(`${A} The Seven Days`)]) {
+      vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(error);
+      expect(await sefariaAsset(A, { fresh: true })).toEqual(UNAVAILABLE);
+    }
+    expect(logged().map((l) => [l.msg, l.reason, l.error])).toEqual([
+      ["asset.source_unavailable", "error", "RangeError"],
+      ["asset.source_unavailable", "error", "TypeError"],
+    ]);
+    expect(lines.join()).not.toMatch(new RegExp(`${A}|Seven Days`));
   });
 });
 

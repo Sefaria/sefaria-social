@@ -84,12 +84,17 @@ const Env = z.object({
   ASSETS_SOURCE: z.preprocess(emptyIsUnset, z.enum(["social", "sefaria"]).default("social")),
   /**
    * Spec 114: HMAC key shared with Sefaria's asset content host, for a shiur's open-network grants. Not ASSET_CONTENT_SECRET,
-   * which is Social's own. Unset: a shiur gives the plain address, which has the closed policy.
+   * which is Social's own; the same value for both is an invalid configuration. Unset: a shiur gives the plain address, which has the closed policy.
    */
   SEFARIA_ASSETS_GRANT_SECRET: z.preprocess(emptyIsUnset, z.string().min(32).optional()),
   /** Spec 114: the Voices site, where a person's assets are on their profile. */
   VOICES_ORIGIN: z.preprocess(emptyIsUnset, z.url({ protocol: /^https?$/ }).default("https://voices.sefaria.org")),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+});
+
+/** The two grants sign the same text, so with one secret each content host would accept the other's. */
+const Checked = Env.refine((c) => !c.SEFARIA_ASSETS_GRANT_SECRET || c.SEFARIA_ASSETS_GRANT_SECRET !== c.ASSET_CONTENT_SECRET, {
+  path: ["SEFARIA_ASSETS_GRANT_SECRET"],
 });
 
 export type Config = z.infer<typeof Env>;
@@ -99,7 +104,7 @@ let cached: Config | undefined;
 /** The validated configuration. Throws (without echoing values) when a variable is malformed. */
 export function getConfig(): Config {
   if (cached) return cached;
-  const parsed = Env.safeParse(process.env);
+  const parsed = Checked.safeParse(process.env);
   if (!parsed.success) {
     const names = [...new Set(parsed.error.issues.map((i) => String(i.path[0])))].join(", ");
     throw new Error(`Invalid server configuration: ${names}. See docs/runbooks/server.md for the variables.`);

@@ -606,20 +606,26 @@ export const assetRefs = pgTable(
   ],
 );
 
-/** Spec 063: the Claude assets of a shiur, each pinned at the version it was given with; the owner moves a pin. */
+/**
+ * Spec 063: the Claude assets of a shiur, each pinned at the version it was given with; the owner moves a pin. The asset may be
+ * one that Sefaria stores (spec 114), so its ids have no foreign key; `services/asset-rows.ts` unpins an asset that is deleted.
+ */
 export const shiurAssets = pgTable(
   "shiur_assets",
   {
     shiurId: uuid("shiur_id")
       .notNull()
       .references(() => shiurim.id, { onDelete: "cascade" }),
-    assetId: uuid("asset_id")
-      .notNull()
-      .references(() => assets.id, { onDelete: "cascade" }),
-    versionId: uuid("version_id")
-      .notNull()
-      .references(() => assetVersions.id, { onDelete: "cascade" }),
+    assetId: uuid("asset_id").notNull(),
+    versionId: uuid("version_id").notNull(),
     position: integer("position").notNull(),
+    /**
+     * Spec 114: the pinned version's title, description and refs, kept because Sefaria answers only the current version's. All
+     * null on a pin made while Social stored the asset (its version's manifest has them); `refs` null when they are not known.
+     */
+    title: text("title"),
+    description: text("description"),
+    refs: text("refs").array(),
     createdAt: createdAt(),
   },
   (t) => [
