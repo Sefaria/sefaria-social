@@ -261,6 +261,11 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
           void teardown();
           step({ type: "removed" });
           report("av.leave", { durationS: seconds(), peakParticipants: peak, reason: "removed" });
+        } else if (reason === "elsewhere") {
+          // Spec 115 AC-005: reconnecting would push the newer connection out, and it would do the same to this one.
+          void teardown();
+          step({ type: "movedElsewhere" });
+          report("av.leave", { durationS: seconds(), peakParticipants: peak, reason: "elsewhere" });
         } else if (reason === "room-closed") {
           void teardown();
           step({ type: "roomClosed" });

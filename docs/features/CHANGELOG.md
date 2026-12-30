@@ -3,6 +3,7 @@
 One line per change to the feature atlas (`docs/features/features.json`): a feature built, verified, retired, or corrected.
 Newest first. Corrections made by a script in `docs/features/tools/` name the script.
 
+- 2026-12-30 — SESS-087 "A call that moved to another window or device ends here": built (spec 115 T-001). When the same person joins the call somewhere else, this one ends with "You joined this call in another window or device." and Rejoin; until now both reconnected in turns and pushed each other out.
 - 2026-12-28 — OPS-112 "A Labs story in Ready is an approved spec, built without another approval": built (spec 096). The owner is questioned on the stories in Planning and approves one by moving it to Ready; the agent moves it to Building, writes its spec and plan, and builds and lands it on dev.
 - 2026-12-28 — OPS-111 "A spec is built to completion by skills, two hooks and CI, with no approval step": built (spec 095), ported from Sefaria/torah-wiki. OPS-080 to OPS-091, OPS-096 to OPS-103 and OPS-107 to OPS-110 are retired with the parts they described; OPS-104 changed: a pull request is no longer judged against a work order.
 - 2026-12-22 — OPS-110 "One review at the end lists everything that differs from what was approved": built (spec 094 T-004). `factory report`, the result page and `factory promotion` list each spec change with its reason and text before and after, each task and criterion not built, and each test that lost lines.

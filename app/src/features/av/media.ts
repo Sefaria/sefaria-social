@@ -33,8 +33,8 @@ export interface CallParticipant {
 }
 
 export type ConnectionState = "connected" | "reconnecting" | "disconnected";
-/** Why a connection ended, when the media server says. */
-export type DisconnectReason = "left" | "removed" | "room-closed" | "other";
+/** Why a connection ended, when the media server says. "elsewhere": the same person joined this call in another window or device. */
+export type DisconnectReason = "left" | "removed" | "elsewhere" | "room-closed" | "other";
 
 /** A camera preview for the pre-join step. */
 export interface Preview {
