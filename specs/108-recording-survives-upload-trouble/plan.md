@@ -34,6 +34,7 @@ Three more were found when the build started (30 Dec 2026):
 | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A retried state batch that already landed is answered 409, which AC-006 treats as final, so every outage would end the recording | T-001 makes `putState` accept a batch it already holds; T-002 depends on T-001                                                                                                  |
 | With a 12 minute window, a room card shows "recording" for up to 12 minutes after a recorder's tab crashes, where it was 2       | Accepted: AC-004 asks for the window. A recorder that stops for a reason it can report still calls `finish`, which clears the mark at once                                      |
+| With a 12 minute window, the room would refuse a new recording for up to 12 minutes after a crash                                | T-005: the same leader may start again after 2 silent minutes, which finishes the old one (Akiva's answer, 30 Dec 2026)                                                         |
 | The spec does not class 400 and 401. A wrong choice either stops a healthy recording or retries a hopeless one for 10 minutes    | 401 is retried (the token is fetched again for each attempt); 400 is final with a general message. Both are in `uploader.test.ts`, so the choice is visible and cheap to change |
 | 409 `recording.out_of_order` is not one of AC-006's three reasons                                                                | It gets its own plain message ("the recording could not continue"), reason `refused`; after T-001 it should not occur in practice                                               |
 | "Everything up to HH:MM was saved" could mean time of day or position in the recording                                           | Chosen without asking: time of day in the leader's locale, as the leader reads a clock                                                                                          |
@@ -115,12 +116,16 @@ again. The leader sees the reconnecting line and a second participant does not; 
 is one asset whose chunks are contiguous and whose length and timeline cover the interruption. SHIUR-015 becomes `built`,
 API-049 gets a `changed` line for the 12 minutes, and `CHANGELOG.md` a line.
 
-### T-005 A recording the leader's browser could not finish is in their shiurim with its real length
+### T-005 A recording the leader's browser could not finish is in their shiurim with its real length, and does not block the next one
 
-- Criteria: AC-007
+- Criteria: AC-004, AC-007
 - Depends on: T-001
 - Verify: `npm run test:integration`, `npm run typecheck`, `npm run lint`
 
 Listing one's own shiurim first finishes the caller's own recordings that have been silent for 12 minutes. When processing
 measures a media length greater than the stored `duration_ms`, it is written back, so the shiur is listed with the length that
 was stored and not the time of the last reader move.
+
+Starting a recording finishes the same leader's earlier recording in that room when it has been silent for 2 minutes
+(`RECORDING_RESTART_MS`, one named constant beside `RECORDING_STALE_MS`); a recording that uploaded more recently still answers
+409 `recording.already_running`. A room has one recorder, its owner, so nobody else's recording can be ended this way.
