@@ -206,6 +206,7 @@ describe("what the leader sees while a recording is in trouble (spec 108)", () =
       expect(p.texts("[data-action=dismiss-recording-message]")).toEqual(["Dismiss", "Dismiss"]);
       await p.dismiss();
       expect(p.alerts()).toEqual([]);
+      expect(document.activeElement, "the focus goes to Record").toBe(p.el.querySelector("[data-action=record]"));
       expect(p.controller.view()).toEqual({ kind: "idle" });
 
       await p.start();
@@ -327,6 +328,26 @@ describe("what the leader sees while a recording is in trouble (spec 108)", () =
       expect(buttons()).toEqual([["Record", false]]);
       expect([p.reconnecting(), p.alerts()]).toEqual([[], []]);
       expect(p.apiStart).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-005, 108/AC-007, 108/AC-008
+  it("says why a recording of another room ended by itself, until it is dismissed; that one did not start is said only there", async () => {
+    for (const control of CONTROLS) {
+      const p = await page([control]);
+      await p.start(OTHER_ROOM);
+      await p.says((o) => o.onChange?.("failed", { reason: "connection-lost", savedUntil: null }));
+      expect(p.alerts()).toEqual(["Recording stopped: the connection to Sefaria was lost for too long. Nothing was saved."]);
+      await p.dismiss();
+      expect(p.alerts()).toEqual([]);
+      await p.start(OTHER_ROOM);
+      await p.says((o) => o.onChange?.("stopped", { reason: "length-limit", savedUntil: SAVED_UNTIL }));
+      expect(p.alerts()).toEqual(["Recording stopped: it reached its length limit."]);
+      p.apiStart.mockResolvedValue({ kind: "unavailable" });
+      await p.start(OTHER_ROOM);
+      expect(p.controller.view()).toEqual({ kind: "failed", roomId: OTHER_ROOM, reason: "unavailable" });
+      expect(p.alerts()).toEqual([]);
     }
   });
 });
