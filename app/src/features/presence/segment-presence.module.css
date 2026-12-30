@@ -57,11 +57,51 @@
   color: var(--sefaria-color-text-muted);
 }
 
+/* Centred under the circle in both directions: `translate` does not turn around with the text, so neither does `left`. */
 .followers {
   position: absolute;
   inset-block-start: 100%;
-  inset-inline-start: 50%;
+  left: 50%;
   translate: -50% 1px;
+}
+
+/* Spec 112: they selected words in this verse. A bar under the circle says so without colour; the ring is in the colour of their
+   marks, lifted in the dark as an avatar's is. The bar is a border, which forced colours keep (they paint a background over). */
+.circle[data-highlighting] {
+  --circle-ring: light-dark(var(--circle-tone), color-mix(in srgb, var(--circle-tone) 45%, var(--sefaria-color-text)));
+  margin-block-end: 2px;
+  border-color: var(--circle-ring);
+  background: var(--sefaria-color-surface);
+  color: var(--sefaria-color-text);
+  opacity: 1;
+}
+
+.circle[data-highlighting]::after {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(100% + 2px);
+  inset-inline: 1px;
+  border-block-end: 2px solid var(--sefaria-color-text);
+}
+
+/* Every such circle is light inside, so being away and leading look different here than above. */
+.circle[data-highlighting][data-away] {
+  border-style: dashed;
+}
+
+.circle[data-highlighting][data-leads] {
+  box-shadow:
+    inset 0 0 0 1px var(--sefaria-color-surface),
+    inset 0 0 0 2px var(--circle-ring);
+}
+
+/* The "+N" goes under the bar. */
+.circle[data-highlighting]:has([data-followers]) {
+  margin-block-end: 16px;
+}
+
+.circle[data-highlighting] .followers {
+  translate: -50% 5px;
 }
 
 .popover {

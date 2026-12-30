@@ -176,7 +176,8 @@ describe("the words others select, marked in the reader (spec 112)", () => {
     const { relay, fake, host, s3, s4 } = await inRoom();
     const own = [words(4, { start: 0, end: 6 })];
     fake.select(own);
-    const before = [s3.textContent, s3.querySelector("p")!.innerHTML, host.reader.selection!.get()];
+    const text = s3.querySelector("p")!;
+    const before = [text.textContent, text.innerHTML, host.reader.selection!.get()];
     const dana = relay.peer(ROOM, "6161", "Dana");
     selects(dana, [words(3)]);
     await vi.waitFor(
@@ -184,7 +185,9 @@ describe("the words others select, marked in the reader (spec 112)", () => {
         expect(fake.markedRanges()).toEqual([{ ...words(3), tone: tone("6161"), layer: "social.highlights", drawn: "words" }]),
       { timeout: 1_000 },
     );
-    expect([s3.textContent, s3.querySelector("p")!.innerHTML, host.reader.selection!.get()]).toEqual(before);
+    expect([text.textContent, text.innerHTML, host.reader.selection!.get()]).toEqual(before);
+    // All that is new in the segment is Dana's circle, in the reader's own slot beside the text.
+    await vi.waitFor(() => expect(s3.textContent).toBe(`${HE} 3D`));
     expect(host.reader.selection!.get()).toEqual(own);
     expect(circles(s4)).toEqual([]);
 
