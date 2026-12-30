@@ -3,10 +3,13 @@
 // only opens a room's reader address is in its call; they run the call from the room's side window, leave it there, and a reload
 // does not put them back. The second: the same person coming into the room in another browser ends the first one's call.
 import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
+import { z } from "zod";
 import { STACK } from "./stack/config";
 import { tokenFor, type Persona } from "./stack/tokens";
 
 const API = `http://127.0.0.1:${STACK.apiPort}`;
+/** The created room as the server returns it: only its id is used, in the page's address (R6's id rule). */
+const CreatedRoom = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{8,128}$/) });
 const SIDE = '[data-social-persistent="room"]';
 const JOIN_CALL = `${SIDE} [data-action="join-call"]`;
 const control = (action: "mic" | "camera" | "leave-call") => `${SIDE} [data-room-call-controls] [data-action="${action}"]`;
@@ -55,12 +58,14 @@ async function roomOf(ownerToken: string, memberToken: string, title: string) {
     method: "POST",
     headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" },
     body: JSON.stringify({ title }),
+    signal: AbortSignal.timeout(10_000), // connecting and reading together: the stack is local
   });
   expect(created.status).toBe(201);
-  const room = (await created.json()) as { id: string };
+  const room = CreatedRoom.parse(await created.json());
   const joined = await fetch(`${API}/api/v1/rooms/${room.id}/members`, {
     method: "POST",
     headers: { authorization: `Bearer ${memberToken}` },
+    signal: AbortSignal.timeout(10_000),
   });
   expect(joined.status).toBe(200);
   const ctx = `ctx=social.room.${room.id}`;
