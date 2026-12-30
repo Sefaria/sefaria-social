@@ -5,6 +5,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { ZodType } from "zod";
 import { getRouter } from "~/router";
 import {
   assetHtml,
@@ -306,6 +307,45 @@ describe("spec 114: an asset that cannot be opened", () => {
       ]);
       expect(await pins(), name).toEqual(before);
     }
+  });
+
+  // @ac 114/AC-003 114/AC-004
+  it("answers only what the shiur page takes, to anyone and to the owner, from either source", async () => {
+    const schemas = import.meta.glob<{ shiurSchema: ZodType }>("./features/shiur/shiur-schema.ts");
+    expect(Object.keys(schemas), "the page's schema").toEqual(["./features/shiur/shiur-schema.ts"]);
+    const { shiurSchema } = await schemas["./features/shiur/shiur-schema.ts"]!();
+    const { h, u, create, pin, read, source } = await load();
+    const taken = async (shiurId: string) => {
+      const mine = (await h.call("GET", "/api/v1/shiurim", { token: u })).json as { shiurim: Shiur[] };
+      const own = mine.shiurim.find((s) => s.id === shiurId);
+      return [(await read(shiurId)).json, own].map((answer) => shiurSchema.safeParse(answer).error?.issues ?? "taken");
+    };
+    const BOTH = ["taken", "taken"];
+    expect(await taken(await create(u, "Empty"))).toEqual(BOTH);
+
+    // A recording with no title and no length, and a pin of an older version, which has no refs.
+    const room = (await h.call("POST", "/api/v1/rooms", { token: u, body: { title: "Room" } })).json as { id: string };
+    const [recording] = await h.sql<{ id: string }>(
+      "insert into session_recordings (room_id, owner_user_id, title, status) values ($1, $2, null, 'ready') returning id",
+      [room.id, U],
+    );
+    const made = await h.call("POST", "/api/v1/shiurim", { token: u, body: { title: "Full", recordingId: recording!.id } });
+    const S = shiurOf(made).id;
+    expect((await pin({ assetId: A, versionId: A1 }, S)).status).toBe(200);
+    sefaria.setAsset(fakeAsset(B, [B1], { description: "" }));
+    expect((await pin({ assetId: B }, S)).status).toBe(200);
+    const answer = shiurOf(await read(S)) as unknown as { recordings: unknown[]; assets: { firstRef: string }[] };
+    expect([answer.recordings, answer.assets.map((a) => a.firstRef)]).toMatchObject([
+      [{ title: null, durationMs: null }],
+      ["", "Genesis 1:1-5"],
+    ]);
+    expect(await taken(S)).toEqual(BOTH);
+    sefaria.removeAsset(B);
+    expect(await taken(S), "one is gone").toEqual(BOTH);
+    sefaria.failAssets(ERROR_STATUS);
+    expect(await taken(S), "Sefaria fails").toEqual(BOTH);
+    source("social");
+    expect(await taken(S), "Social is the source").toEqual(BOTH);
   });
 
   // @ac 114/AC-004

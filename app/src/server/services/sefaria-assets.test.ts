@@ -471,3 +471,146 @@ describe("spec 114: many assets, and what is remembered", () => {
     expect(sefaria.assetRequests).toHaveLength(ids.length + 1);
   });
 });
+
+describe("spec 114: a person's profile on Voices", () => {
+  const PERSON = 4242;
+  const B = uuid(2);
+  const AUTHOR = "/profile/test-author";
+  const by = (id: string, profileUrl: string, over: Partial<FakeAsset> = {}): FakeAsset => {
+    const asset = fakeAsset(id, [V1], { visibility: "public", ...over });
+    return { ...asset, author: { ...asset.author, profileUrl } };
+  };
+  const profile = async () => {
+    const m = (await seam()) as Partial<typeof import("./sefaria-assets")>;
+    expect(m.sefariaProfilePath, "sefariaProfilePath").toBeTypeOf("function");
+    return m.sefariaProfilePath!;
+  };
+
+  // @ac 114/AC-006
+  // @feature FEED-082 Posts and profiles use the assets Sefaria stores
+  it("is the author of the person's first public asset, asked for as nobody", async () => {
+    const pathOf = await profile();
+    sefaria.setAsset(by(A, AUTHOR));
+    sefaria.setAsset(by(B, "/profile/another"));
+    sefaria.setUserAssets(PERSON, [A, B]);
+    expect(await pathOf(PERSON)).toBe(AUTHOR);
+    expect(sefaria.assetRequests.map((r) => r.id)).toEqual([A]);
+    const asked = [...sefaria.userRequests, ...sefaria.assetRequests].map((r) => r.headers);
+    expect([sefaria.userRequests.map((r) => r.id), asked.map((x) => [x.authorization, x.cookie])]).toEqual([
+      [String(PERSON)],
+      Array(2).fill([undefined, undefined]),
+    ]);
+  });
+
+  // @ac 114/AC-006
+  // @feature FEED-082 Posts and profiles use the assets Sefaria stores
+  it("is the profile Sefaria names in the list itself, if that is a profile's path", async () => {
+    const pathOf = await profile();
+    sefaria.setUserAssets(PERSON, [], { profileUrl: "/profile/from-the-list" });
+    expect(await pathOf(PERSON)).toBe("/profile/from-the-list");
+    expect(sefaria.assetRequests).toEqual([]);
+
+    sefaria.setAsset(by(A, AUTHOR));
+    const unusable = ["https://evil.example/profile/x", "//evil.example", "/profile/..", "/profile/x?next=y", "", 7, null];
+    for (const [i, profileUrl] of unusable.entries()) {
+      sefaria.setUserAssets(PERSON + 1 + i, [A], { profileUrl });
+      expect(await pathOf(PERSON + 1 + i), String(profileUrl)).toBe(AUTHOR);
+    }
+  });
+
+  // @ac 114/AC-006
+  // @feature FEED-082 Posts and profiles use the assets Sefaria stores
+  it("is unknown when nothing is public, Sefaria fails, or no path is a profile's", async () => {
+    const pathOf = await profile();
+    let person = PERSON;
+    /** Each case is another person, so that no kept answer is used. */
+    const next = (assetIds: string[] = [A]) => {
+      sefaria.setUserAssets(++person, assetIds);
+      return pathOf(person);
+    };
+    sefaria.setAsset(by(A, AUTHOR, { visibility: "unlisted" }));
+    expect([await next([]), await next()], "nothing public").toEqual([null, null]);
+    sefaria.setAsset(by(A, "https://evil.example/profile/x"));
+    expect(await next(), "another site's address").toBeNull();
+    const { resetSefariaAssets } = await import("./sefaria-assets");
+    resetSefariaAssets();
+    sefaria.setAsset(by(A, AUTHOR));
+
+    const row = { id: A, title: "The Seven Days" };
+    const lists: Record<string, FakeAssetFailure> = {
+      "an error": answers({ assets: [row] }, 500),
+      "not found": answers({ error: { code: "asset.not_found" } }, 404),
+      "a redirect": answers({ assets: [row] }, 302, { location: `${sefaria.origin}/api/assets/user/1` }),
+      "not JSON": answers("{"),
+      "no list": answers({ assets: "none" }),
+      "an id that is no id": answers({ assets: [{ ...row, id: "../user/1" }] }),
+      "more than the size limit": answers({ assets: [row], padding: "x".repeat(1024 * 1024) }),
+    };
+    for (const [name, failure] of Object.entries(lists)) {
+      sefaria.failUsers(failure);
+      expect(await next(), name).toBeNull();
+    }
+    expect(sefaria.assetRequests.filter((r) => r.id !== A)).toEqual([]);
+    sefaria.failUsers(null);
+    sefaria.failAssets(answers("boom", 500));
+    expect(await next(), "the asset cannot be asked").toBeNull();
+    sefaria.failAssets(null);
+    expect(await next(), "and now it can").toBe(AUTHOR);
+  });
+
+  // @ac 114/AC-006
+  // @feature FEED-082 Posts and profiles use the assets Sefaria stores
+  it("gives up after 3 seconds for the list and the asset together", async () => {
+    const pathOf = await profile();
+    sefaria.setAsset(by(A, AUTHOR));
+    sefaria.setUserAssets(PERSON, [A]);
+    sefaria.failUsers({ kind: "hold", until: new Promise((done) => setTimeout(done, 2_000)) });
+    sefaria.failAssets({ kind: "hang" });
+    const started = performance.now();
+    expect(await pathOf(PERSON)).toBeNull();
+    expect(performance.now() - started).toBeLessThan(4_500);
+    expect(sefaria.assetRequests, "the asset was asked for").toHaveLength(1);
+  });
+
+  // @ac 114/AC-006
+  // @feature FEED-082 Posts and profiles use the assets Sefaria stores
+  it("is kept for 30 seconds and a failure for 5, for that person only", async () => {
+    const pathOf = await profile();
+    vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+    sefaria.setAsset(by(A, AUTHOR));
+    sefaria.setUserAssets(PERSON, [A]);
+    sefaria.failUsers(answers("boom", 500));
+    expect(await pathOf(PERSON)).toBeNull();
+    sefaria.failUsers(null);
+    vi.setSystemTime(NOW + 4_999);
+    expect(await pathOf(PERSON)).toBeNull();
+    expect(sefaria.userRequests).toHaveLength(1);
+    vi.setSystemTime(NOW + 5_000);
+    expect(await pathOf(PERSON)).toBe(AUTHOR);
+
+    sefaria.setUserAssets(PERSON, []);
+    vi.setSystemTime(NOW + 34_999);
+    expect([await pathOf(PERSON), await pathOf(PERSON + 1)]).toEqual([AUTHOR, null]);
+    vi.setSystemTime(NOW + 35_000);
+    expect(await pathOf(PERSON)).toBeNull();
+    expect(sefaria.userRequests.map((r) => Number(r.id) - PERSON)).toEqual([0, 0, 1, 0]);
+  });
+
+  // @ac 114/AC-006
+  // @feature FEED-082 Posts and profiles use the assets Sefaria stores
+  it("logs a failure by its reason, never whose profile it was", async () => {
+    const pathOf = await profile();
+    sefaria.failUsers(answers("boom", 500));
+    await pathOf(PERSON);
+    sefaria.failUsers(answers({ assets: "none" }));
+    await pathOf(PERSON + 1);
+    const logged = lines.map((l) => {
+      const { msg, reason, status, ...rest } = JSON.parse(l) as Record<string, unknown>;
+      return [msg, reason, status, Object.keys(rest).sort()];
+    });
+    expect(logged).toEqual([
+      ["asset.source_unavailable", "status", 500, ["level", "time"]],
+      ["asset.source_unavailable", "schema", undefined, ["level", "time"]],
+    ]);
+  });
+});
