@@ -269,6 +269,40 @@ describe("spec 052: processing a recording into its asset", () => {
   });
 
   // @feature SHIUR-005 Processing a recording into a seekable asset with a manifest and chapters
+  // @ac 108/AC-007
+  it("lists a recording with its media's length when that is longer than the stored one, and never makes it shorter", async () => {
+    const { h, owner, record, status, jobs } = await setup();
+    const id = await record(WEBM);
+    const shiurLength = async () =>
+      (
+        (await h.call("GET", "/api/v1/shiurim", { token: owner })).json as {
+          shiurim: { recordings: { id: string; durationMs: number }[] }[];
+        }
+      ).shiurim[0]!.recordings[0]!.durationMs;
+    // As the server finishes it by itself: the time of the last reader move, 4 of the media's 6 seconds.
+    await h.sql("update session_recordings set duration_ms = 4000 where id = $1", [id]);
+    await jobs.runPending();
+    const measured = ((await h.call("GET", `/api/v1/assets/${id}/manifest`)).json as { durationMs: number }).durationMs;
+    expect(Math.abs(measured - 6000)).toBeLessThan(250);
+    expect(await shiurLength()).toBe(measured);
+
+    // A run that wrote its files and died before the row was marked: the next one still corrects the length.
+    const requeue = (durationMs: number) =>
+      h.sql(
+        "update session_recordings set process_status = 'queued', process_after = now(), process_attempts = 0, duration_ms = $2 where id = $1",
+        [id, durationMs],
+      );
+    await requeue(4000);
+    await jobs.runPending();
+    expect(await shiurLength()).toBe(measured);
+
+    await requeue(9000);
+    await jobs.runPending();
+    expect((await status(id))?.process_status).toBe("done");
+    expect(await shiurLength(), "a longer stored length stays").toBe(9000);
+  });
+
+  // @feature SHIUR-005 Processing a recording into a seekable asset with a manifest and chapters
   // @ac 052/AC-006
   it("installs ffmpeg in the server image, and starts the worker from the health check", async () => {
     expect(served("GET", MANIFEST), `GET ${MANIFEST} is served`).toBeTypeOf("function");

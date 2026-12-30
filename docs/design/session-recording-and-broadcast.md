@@ -101,8 +101,10 @@ fold the changes after it).
   stopping it.
 - **Encoder:** `MediaRecorder(canvas.captureStream(15) + mixed audio)`, `video/webm;codecs=vp8,opus` (falls back to the first
   supported of `video/webm`, `video/mp4`), 600 kbps video, 64 kbps audio, `timeslice` 5 s. Each `dataavailable` blob is uploaded
-  as the next chunk: `PUT /api/v1/recordings/:id/media/:seq` (octet-stream, ≤ 4 MB). A failed upload retries three times with
-  backoff, then the recording stops with an error and keeps what was stored.
+  as the next chunk: `PUT /api/v1/recordings/:id/media/:seq` (octet-stream, ≤ 4 MB). An upload that fails
+  for a reason that may pass is retried with backoff, in order, until uploads have failed for 10 minutes or more than 60 MB
+  waits; a final refusal (403, 404, 409, 413 …) ends the recording at once. Either way what was stored is kept. The finish is
+  retried the same way (spec 108).
 
 ### 4.5 Lifecycle and data
 
@@ -114,8 +116,9 @@ recording_state_chunks  recording_id → session_recordings (cascade) · seq int
 ```
 
 - `POST /api/v1/rooms/:roomId/recordings` (owner) → `201 { id }`, status `recording`; 409 when the room already has one running.
+  The caller's own running recording there is finished first, as below, once its last upload is `RECORDING_RESTART_MS` old (spec 108).
 - `POST /api/v1/recordings/:id/finish { durationMs }` (the recorder) → `ready`.
-- A recording whose last upload is more than 2 minutes old is finalised on read (`ready` with what arrived; duration from the
+- A recording whose last upload is more than 12 minutes old (spec 108) is finalised on read (`ready` with what arrived; duration from the
   last state message). A recording with no media and no state is deleted then.
 - `GET /api/v1/rooms/:roomId/recordings` (members): newest first. `GET /api/v1/recordings/:id` (members of its room): metadata.
   `GET /api/v1/recordings/:id/state`: the `Recording` v1 document (also the download). `GET /api/v1/recordings/:id/media`: the

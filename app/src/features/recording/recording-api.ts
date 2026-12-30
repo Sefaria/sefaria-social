@@ -35,20 +35,57 @@ export type StartResult =
 export interface RecordingApi {
   /** Spec 054: `transcriptLanguage` is the language the leader chose for the transcript (D10). */
   start(roomId: string, mime?: string, transcriptLanguage?: TranscriptLanguage): Promise<StartResult>;
-  /** Throws on anything but success, so the uploader retries. */
-  putMedia(recordingId: string, seq: number, blob: Blob): Promise<void>;
-  putState(recordingId: string, messages: StreamMessage[]): Promise<void>;
-  finish(recordingId: string, durationMs: number): Promise<void>;
+  /**
+   * The uploads send once and throw unless the server stored it: a RecordingApiError for an answer, anything else when there
+   * was none in time. The uploader decides what is tried again.
+   */
+  putMedia(recordingId: string, seq: number, blob: Blob, limit?: UploadLimit): Promise<void>;
+  putState(recordingId: string, messages: StreamMessage[], limit?: UploadLimit): Promise<void>;
+  finish(recordingId: string, durationMs: number, limit?: UploadLimit): Promise<void>;
+}
+
+/** How long one upload may take, the token included (spec 108): a request that hangs fails like one without an answer. */
+export const UPLOAD_TIMEOUT_MS = 30_000;
+
+export interface UploadLimit {
+  timeoutMs: number;
+  /** Gives the upload up early. */
+  signal: AbortSignal;
 }
 
 export class RecordingApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    /** The server's error code (server/http/errors.ts), when the answer carried one. */
+    readonly code?: string,
+  ) {
     super(`social API answered ${status}`);
     this.name = "RecordingApiError";
   }
 }
 
 const Started = z.object({ id: z.string().min(1) });
+const Refused = z.object({ error: z.object({ code: z.string() }) });
+
+/** `work` within `limit`: past it the request is aborted and this rejects, whatever `work` is waiting for. */
+async function within(limit: UploadLimit | undefined, work: (signal: AbortSignal) => Promise<void>): Promise<void> {
+  const aborter = new AbortController();
+  let giveUp: () => void = () => undefined;
+  const gaveUp = new Promise<never>((_, reject) => {
+    giveUp = () => {
+      aborter.abort();
+      reject(new Error("the upload was given up"));
+    };
+  });
+  const timer = setTimeout(giveUp, limit?.timeoutMs ?? UPLOAD_TIMEOUT_MS);
+  limit?.signal.addEventListener("abort", giveUp, { once: true });
+  try {
+    await Promise.race([work(aborter.signal), gaveUp]);
+  } finally {
+    clearTimeout(timer);
+    limit?.signal.removeEventListener("abort", giveUp);
+  }
+}
 
 export interface RecordingApiOptions {
   apiOrigin: string;
@@ -58,7 +95,7 @@ export interface RecordingApiOptions {
 
 export function createRecordingApi({ apiOrigin, getToken, fetch: f = (...a) => fetch(...a) }: RecordingApiOptions): RecordingApi {
   const base = apiOrigin.replace(/\/+$/, "");
-  const call = async (method: string, path: string, body?: { json: unknown } | { bytes: Blob }) => {
+  const call = async (method: string, path: string, body?: { json: unknown } | { bytes: Blob }, signal?: AbortSignal) => {
     const headers = new Headers({ "x-correlation-id": crypto.randomUUID() });
     const token = await getToken();
     if (token) headers.set("authorization", `Bearer ${token}`);
@@ -70,11 +107,15 @@ export function createRecordingApi({ apiOrigin, getToken, fetch: f = (...a) => f
       headers.set("content-type", "application/octet-stream");
       payload = body.bytes;
     }
-    return f(`${base}${path}`, { method, headers, body: payload });
+    return f(`${base}${path}`, { method, headers, body: payload, signal });
   };
-  const ok = (r: Response) => {
-    if (!r.ok) throw new RecordingApiError(r.status);
-  };
+  const upload = (limit: UploadLimit | undefined, ...[method, path, body]: Parameters<typeof call>) =>
+    within(limit, async (signal) => {
+      const r = await call(method, path, body, signal);
+      if (r.ok) return;
+      const refused = Refused.safeParse(await r.json().catch(() => null));
+      throw new RecordingApiError(r.status, refused.data?.error.code);
+    });
   const id = encodeURIComponent;
   return {
     async start(roomId, mime, transcriptLanguage) {
@@ -92,15 +133,12 @@ export function createRecordingApi({ apiOrigin, getToken, fetch: f = (...a) => f
       if (r.status === 503) return { kind: "unavailable" };
       throw new RecordingApiError(r.status);
     },
-    async putMedia(recordingId, seq, blob) {
-      ok(await call("PUT", `/api/v1/recordings/${id(recordingId)}/media/${seq}`, { bytes: blob }));
-    },
-    async putState(recordingId, messages) {
-      ok(await call("POST", `/api/v1/recordings/${id(recordingId)}/state`, { json: { messages } }));
-    },
-    async finish(recordingId, durationMs) {
-      ok(await call("POST", `/api/v1/recordings/${id(recordingId)}/finish`, { json: { durationMs: Math.round(durationMs) } }));
-    },
+    putMedia: (recordingId, seq, blob, limit) =>
+      upload(limit, "PUT", `/api/v1/recordings/${id(recordingId)}/media/${seq}`, { bytes: blob }),
+    putState: (recordingId, messages, limit) =>
+      upload(limit, "POST", `/api/v1/recordings/${id(recordingId)}/state`, { json: { messages } }),
+    finish: (recordingId, durationMs, limit) =>
+      upload(limit, "POST", `/api/v1/recordings/${id(recordingId)}/finish`, { json: { durationMs: Math.round(durationMs) } }),
   };
 }
 

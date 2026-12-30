@@ -800,7 +800,7 @@ export interface paths {
         /** The recording's reader state track as a Recording v1 document (packages/session). Members of its room only. */
         get: operations["getRecordingState"];
         put?: never;
-        /** The recorder appends a batch of state messages (at most 256 KiB). Each must match the session schema and continue the stored seqs (409 recording.out_of_order). */
+        /** The recorder appends a batch of state messages (at most 256 KiB). Each must match the session schema and continue the stored seqs (409 recording.out_of_order); a batch already stored whole is accepted again. */
         post: operations["appendRecordingState"];
         delete?: never;
         options?: never;
@@ -1008,7 +1008,7 @@ export interface paths {
         /** The room's session recordings, newest first (spec 041). Members only. */
         get: operations["listRecordings"];
         put?: never;
-        /** Start recording the room's session (spec 041). The room's owner only; one at a time (409 recording.already_running); 503 recording.unavailable when recordings are off. */
+        /** Start recording the room's session (spec 041). The room's owner only; one at a time (409 recording.already_running), though the caller's own earlier recording is finished first when its uploads have stopped for a while; 503 recording.unavailable when recordings are off. */
         post: operations["startRecording"];
         delete?: never;
         options?: never;

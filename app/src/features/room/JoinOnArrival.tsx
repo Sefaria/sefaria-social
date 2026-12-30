@@ -10,6 +10,9 @@ import { useRoomController } from "~/features/session/use-room-session";
 import { decodeCtx } from "~/lib/ctx";
 import { joinCallsOnArrival } from "./arrive";
 
+// The recording's card (spec 108) is in this chunk: both belong to the persistent mount and load after it (RecordingSlot.tsx).
+export { RecordingCard } from "~/features/recording/RecordingCard";
+
 /** Renders nothing: while the persistent mount is up, coming into a room joins its call (spec 115; ./arrive.ts). */
 export function JoinOnArrival() {
   const host = useHost();

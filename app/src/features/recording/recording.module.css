@@ -24,6 +24,21 @@
   color: var(--sefaria-color-danger);
 }
 
+/* Spec 108: that the recording is reconnecting, and that a limit is near. */
+.notice {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* Spec 108: the card that stands in for a Record control, in the room window's look. Its place is computed (card-place.ts). */
+.card {
+  inset-inline: auto;
+}
+
+.card p {
+  margin: 0;
+}
+
 /* The room's recordings in the lobby and a recording's page (spec 042). */
 .list ul {
   margin: 0;

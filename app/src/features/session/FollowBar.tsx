@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import type { SessionState } from "@sefaria-social/session";
 import { CallButton } from "~/features/av/CallButton";
 import { RecordToggle } from "~/features/recording/RecordButton";
+import { useRecordingController, useRecordingView } from "~/features/recording/use-recording";
 import { useBroadcastController, useHostView } from "~/features/broadcast/use-broadcast";
 import { useHost } from "~/features/host/host-context";
 import { closeSession } from "~/features/room/close";
@@ -58,6 +59,7 @@ export function FollowBar({ roomId }: { roomId: string }) {
   const holdsSpotlight = !!state && state.room.spotlight === state.self.id;
   const owner = !!state && isOwner(state);
   const ending = useEnding(roomId);
+  const recording = useRecordingView(useRecordingController()).kind !== "idle";
 
   return (
     <>
@@ -111,8 +113,9 @@ export function FollowBar({ roomId }: { roomId: string }) {
             </button>
           )}
           <CallButton roomId={roomId} controls />
-          {/* Spec 050 AC-001: the room's owner, while leading, records from here. */}
-          {status === "leading" && state?.self && isOwner(state) && <RecordToggle roomId={roomId} />}
+          {/* Spec 050 AC-001: the room's owner, while leading, records from here. Spec 108: what a recording has to say stays while
+              they do not lead, above all when their network drops and takes the relay with it. */}
+          {owner && (status === "leading" || recording) && <RecordToggle roomId={roomId} leading={status === "leading"} />}
         </div>
         <div className={styles.people}>
           <PresenceList roomId={roomId} onFollow={(id) => controller?.pick(id)} onGo={(ref) => controller?.goTo(roomId, ref)} />

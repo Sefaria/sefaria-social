@@ -26,4 +26,12 @@ side window, leaves it there and reloads; and has the same person come in from a
   resolves), so the journey joins with the microphone off there and records that audio and mute were not checked. Linux (CI)
   checks them; `E2E_CALL_AUDIO=1` forces them on. `e2e/room-call.spec.ts` turns the microphone on and has no such way round, so it
   needs a browser that can capture it.
-- Ports can be moved off a developer's own servers: `E2E_API_PORT`, `E2E_RELAY_PORT`, `E2E_JWKS_PORT`, `E2E_LIVEKIT_PORT`.
+- Ports can be moved off a developer's own servers: `E2E_API_PORT`, `E2E_RELAY_PORT`, `E2E_JWKS_PORT`, `E2E_LIVEKIT_PORT`,
+  `E2E_OUTAGE_API_PORT`.
+
+## A recording through an outage (spec 108)
+
+`e2e/recording-outage.spec.ts` (desktop only) starts an API process of its own (`e2e/stack/api.ts`, port 3420 or
+`E2E_OUTAGE_API_PORT`) over the stack's database, JWKS, relay, LiveKit and asset store, kills it for 25 seconds while a room's call is
+being recorded, and starts it again. The journeys beside it use the stack's own API and notice nothing. The process ends with the
+test, also when the test fails or its worker dies.

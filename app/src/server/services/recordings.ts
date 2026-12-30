@@ -2,7 +2,8 @@
 // browser; the server keeps what is uploaded, in order, and serves it back to the room's members. Every read or write by id
 // first finds the caller's membership of the recording's room: not a member (or no such recording) is recording.not_found, so
 // ids cannot be probed. Only the recorder uploads; the recorder or the room's owner deletes. A recording with no upload for
-// RECORDING_STALE_MS is finalised when it is next read (ready with what arrived, or deleted when nothing did).
+// RECORDING_STALE_MS is finalised when it is next read (ready with what arrived, or deleted when nothing did); the recorder
+// starting again in the room finalises their own after RECORDING_RESTART_MS.
 import { parseStreamMessage, type StreamMessage } from "@sefaria-social/session";
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import type { Identity } from "../auth/identity";
@@ -21,19 +22,20 @@ import { membership } from "./rooms";
 import { upsertDisplay } from "./users";
 import { sweepOrphanAssets } from "./claude-assets";
 import { shiurForRecording } from "./shiurim";
+import { MAX_MEDIA_BYTES } from "../../lib/recording-limits";
 
 /** One media chunk (the recorder's 5-second timeslice) at most. */
 export const MAX_MEDIA_CHUNK_BYTES = 4 * 1024 * 1024;
-/** All media of one recording at most (about two hours at the recorder's bitrate). */
-export const MAX_MEDIA_BYTES = 700 * 1024 * 1024;
 /** One state batch's JSON body at most. */
 export const MAX_STATE_BATCH_BYTES = 256 * 1024;
 /** No upload for this long and a running recording is finalised on its next read. */
-export const RECORDING_STALE_MS = 2 * 60 * 1000;
+export const RECORDING_STALE_MS = 12 * 60 * 1000;
+/** No upload for this long and the recorder's next start in the room finalises it (spec 108 AC-004). */
+export const RECORDING_RESTART_MS = 2 * 60 * 1000;
 /** The `client` the assembled state track names. */
 export const RECORDING_CLIENT = "sefaria-social";
 
-const STALE_INTERVAL = sql.raw(`interval '${RECORDING_STALE_MS / 1000} seconds'`);
+const interval = (ms: number) => sql.raw(`interval '${ms / 1000} seconds'`);
 
 export type RecordingStatus = "recording" | "ready" | "failed";
 
@@ -136,16 +138,26 @@ async function forUpload(tx: Executor, identity: Identity, recordingId: string):
 }
 
 /**
- * Finalise running recordings with no upload for RECORDING_STALE_MS (in this room, or this one recording): ready, with the
- * last state message's `t` as the duration when none was given; a recording with nothing stored is deleted. Returns the rooms
- * whose recording stopped, so the call's metadata can be cleared.
+ * Finalise running recordings with no upload for `silentMs` (in this room, this one recording, one recorder's, or one
+ * recorder's in this room): ready, with the last state message's `t` as the duration when none was given; a recording with
+ * nothing stored is deleted. Returns the rooms whose recording stopped, so the call's metadata can be cleared.
  */
-export async function finaliseStale(scope: { roomId: string } | { recordingId: string }, db: Db = getDb()): Promise<string[]> {
+export async function finaliseStale(
+  scope: { roomId: string } | { recordingId: string } | { ownerUserId: number } | { roomId: string; ownerUserId: number },
+  db: Db = getDb(),
+  silentMs: number = RECORDING_STALE_MS,
+): Promise<string[]> {
   const where = and(
-    "roomId" in scope ? eq(sessionRecordings.roomId, scope.roomId) : eq(sessionRecordings.id, scope.recordingId),
+    "recordingId" in scope ? eq(sessionRecordings.id, scope.recordingId) : undefined,
+    "roomId" in scope ? eq(sessionRecordings.roomId, scope.roomId) : undefined,
+    "ownerUserId" in scope ? eq(sessionRecordings.ownerUserId, scope.ownerUserId) : undefined,
     eq(sessionRecordings.status, "recording"),
-    lt(sessionRecordings.lastUploadAt, sql`now() - ${STALE_INTERVAL}`),
+    lt(sessionRecordings.lastUploadAt, sql`now() - ${interval(silentMs)}`),
   );
+  // Most reads find nothing to finish: one query, no transaction. The statements below check the silence again on the locked
+  // row, so an upload that lands meanwhile keeps its recording running.
+  const [found] = await db.select({ id: sessionRecordings.id }).from(sessionRecordings).where(where).limit(1);
+  if (!found) return [];
   const stopped = await db.transaction(async (tx) => {
     const empty = await tx
       .delete(sessionRecordings)
@@ -187,6 +199,7 @@ export async function startRecording(
   if (m.role !== "owner") throw new ApiError(403, "room.forbidden");
   if (!recordingsEnabled()) throw new ApiError(503, "recording.unavailable");
   await finaliseStale({ roomId }, db); // an abandoned recording does not hold the room
+  await finaliseStale({ roomId, ownerUserId: identity.userId }, db, RECORDING_RESTART_MS); // nor the caller's own, sooner
   const id = await db
     .transaction(async (tx) => {
       await upsertDisplay(tx, identity);
@@ -219,14 +232,41 @@ export async function startRecording(
   return toDto(await visible(db, identity, id), identity);
 }
 
+/** One line for an upload that was refused or failed, so a recording that stopped can be traced (spec 108 AC-009). */
+async function logRefusal<T>(recordingId: string, seq: number, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (e) {
+    const refused = e instanceof ApiError;
+    log.warn("recording.upload_refused", {
+      recording_id: recordingId,
+      seq,
+      status: refused ? e.status : 500,
+      code: refused ? e.code : "internal",
+    });
+    throw e;
+  }
+}
+
 /** Keep media chunk `seq` (AC-002): the recorder, while running, the next seq, within the caps. */
-export async function putMedia(
+export function putMedia(
   identity: Identity,
   recordingId: string,
   seq: number,
   bytes: Uint8Array,
   db: Db = getDb(),
   store: (tx: Executor) => RecordingStore = postgresStore,
+): Promise<void> {
+  return logRefusal(recordingId, seq, () => keepMedia(identity, recordingId, seq, bytes, db, store));
+}
+
+async function keepMedia(
+  identity: Identity,
+  recordingId: string,
+  seq: number,
+  bytes: Uint8Array,
+  db: Db,
+  store: (tx: Executor) => RecordingStore,
 ): Promise<void> {
   if (bytes.byteLength === 0) throw new ApiError(400, "request.invalid");
   if (bytes.byteLength > MAX_MEDIA_CHUNK_BYTES) throw new ApiError(413, "request.too_large");
@@ -258,14 +298,29 @@ export async function putMedia(
 
 /**
  * Keep a batch of state messages (AC-002): each must parse with the session's stream schema (400 otherwise), their seqs must
- * run on by one, and the first must continue the stored ones (409 otherwise). The whole batch is kept or none of it.
+ * run on by one, and the first must continue the stored ones (409 otherwise). A batch already stored whole, message for
+ * message, is answered as stored and not written again: a retry whose first try landed (spec 108 AC-003). The whole batch is
+ * kept or none of it.
  */
-export async function putState(
+export function putState(
   identity: Identity,
   recordingId: string,
   messages: readonly unknown[],
   db: Db = getDb(),
   store: (tx: Executor) => RecordingStore = postgresStore,
+): Promise<{ stored: number }> {
+  const first = (messages[0] as { seq?: unknown } | undefined)?.seq;
+  return logRefusal(recordingId, typeof first === "number" ? first : -1, () =>
+    keepState(identity, recordingId, messages, db, store),
+  );
+}
+
+async function keepState(
+  identity: Identity,
+  recordingId: string,
+  messages: readonly unknown[],
+  db: Db,
+  store: (tx: Executor) => RecordingStore,
 ): Promise<{ stored: number }> {
   const parsed = messages.map((m) => parseStreamMessage(m));
   const valid = parsed.filter((m): m is StreamMessage => m !== null);
@@ -278,8 +333,10 @@ export async function putState(
       .from(recordingStateChunks)
       .where(eq(recordingStateChunks.recordingId, recordingId));
     const first = valid[0]!.seq;
-    if (last?.seq !== null && last?.seq !== undefined && first !== Number(last.seq) + 1)
+    if (last?.seq !== null && last?.seq !== undefined && first !== Number(last.seq) + 1) {
+      if (await store(tx).hasStateBatch(recordingId, first, valid.at(-1)!.seq, valid)) return;
       throw new ApiError(409, "recording.out_of_order");
+    }
     await store(tx).putState(recordingId, first, valid.at(-1)!.seq, valid);
     await tx
       .update(sessionRecordings)
@@ -398,7 +455,7 @@ export async function recordingOf(roomIds: readonly string[], db: Db = getDb()):
       and(
         inArray(sessionRecordings.roomId, [...roomIds]),
         eq(sessionRecordings.status, "recording"),
-        sql`${sessionRecordings.lastUploadAt} >= now() - ${STALE_INTERVAL}`,
+        sql`${sessionRecordings.lastUploadAt} >= now() - ${interval(RECORDING_STALE_MS)}`,
       ),
     );
   return new Set(rows.map((r) => r.roomId));

@@ -166,7 +166,12 @@
         "app/src/api.recordings.int.test.ts"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "108",
+          "date": "2026-12-30"
+        }
+      ]
     },
     {
       "id": "API-050",
@@ -4222,7 +4227,12 @@
         "e2e/recording.spec.ts"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "108",
+          "date": "2026-12-30"
+        }
+      ]
     },
     {
       "id": "SHIUR-006",
@@ -4454,6 +4464,46 @@
         "app/src/features/shiur/shiur-page.test.tsx",
         "app/src/features/replay/RecordingPage.test.tsx",
         "e2e/recording.spec.ts"
+      ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SHIUR-015",
+      "area": "shiur",
+      "name": "A recording keeps going through a short loss of the server, and says exactly why when it has to stop",
+      "description": "While uploads fail for a reason that may pass, the recorder goes on, holds up to 60 MB of chunks in order and retries them for up to ten minutes, and the leader alone sees Recording: reconnecting…; when the server is back the held chunks go up and the recording is one asset that plays through the interruption. When it cannot go on, or reaches a limit (it warns at 90%), it stops, keeps what was stored as a shiur and says exactly why until that is dismissed. The server logs each refused upload by ids and codes only.",
+      "status": "built",
+      "spec": "108",
+      "acs": [
+        "108/AC-001",
+        "108/AC-002",
+        "108/AC-003",
+        "108/AC-004",
+        "108/AC-005",
+        "108/AC-006",
+        "108/AC-007",
+        "108/AC-008",
+        "108/AC-009",
+        "108/AC-010"
+      ],
+      "surfaces": [
+        "recording",
+        "call",
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/api.recording-shiur.int.test.ts",
+        "app/src/features/recording/RecordButton.test.tsx",
+        "app/src/features/recording/RecordingSlot.test.tsx",
+        "app/src/features/recording/card-place.test.ts",
+        "app/src/features/recording/recorder.test.ts",
+        "app/src/features/recording/uploader.test.ts",
+        "app/src/features/room/close.test.ts",
+        "app/src/surface/record-session.test.tsx",
+        "app/src/surface/recording-notices.test.tsx",
+        "e2e/recording-outage.spec.ts"
       ],
       "since": null,
       "changed": []
