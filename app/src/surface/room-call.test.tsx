@@ -1,0 +1,393 @@
+// @vitest-environment jsdom
+// Spec 115: coming into a room joins its call, however the person came in. The fake host plays the reader, the test relay runs
+// the room, a fake rooms API answers and the fake media engine plays LiveKit; what is checked is what the engine was asked to
+// connect with, and what the page shows. A reload is a new page over the same tab storage; another tab is a second page.
+import { act, createElement, type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createFakeHost } from "@sefaria-social/host-contract/fake-host";
+import { callControllerFor } from "~/features/av/call-controller";
+import { createFakeEngine } from "~/features/av/test-media";
+import { RoomsApiContext } from "~/features/api/rooms-api";
+import { FeedCard, type CardItem } from "~/features/feed/FeedCard";
+import { HostContext } from "~/features/host/host-context";
+import { enterRoom } from "~/features/room/enter";
+import { roomControllerFor } from "~/features/session/controller";
+import { installTestRelay } from "~/features/session/test-relay";
+import { render } from "~/features/session/test-surface";
+import { PersistentView } from "./persistent";
+
+const ID = "6f1c2d3e-4b5a-4c6d-8e7f-001122334455";
+const IN_ROOM = `/Genesis.1?ctx=social.room.${ID}`;
+const ME = { id: 4242, name: "Test Learner" };
+const JOIN_CALL = '[data-social-persistent="room"] [data-action="join-call"]';
+const OFF = { mic: false, camera: false };
+
+const teardown: (() => void)[] = [];
+beforeEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
+  const relay = installTestRelay();
+  // The leader is reading, so entering the room does not wait for a place to go to.
+  relay.peer(ID, "5151", "Avi Owner").send({
+    ch: "state",
+    body: { type: "keyframe", seq: 0, t: 0, snapshot: { v: 1, url: "/Genesis.3", nav: null, slices: {} } },
+  });
+  teardown.push(() => relay.restore());
+});
+afterEach(() => {
+  while (teardown.length) teardown.pop()!();
+});
+
+interface PageOptions {
+  role?: "owner" | "member";
+  /** Whether the server offers calls. Default true. */
+  calls?: boolean;
+  viewer?: typeof ME | null;
+}
+
+/** One loaded page: a tab with the surface's persistent mount in it. */
+async function page(url: string, { role = "member", calls: available = true, viewer = ME }: PageOptions = {}) {
+  const fake = createFakeHost({ url, viewer });
+  const engine = createFakeEngine();
+  const loadEngine = vi.fn(async () => engine);
+  const room = {
+    id: ID,
+    title: "Daf Yomi",
+    ownerUserId: role === "owner" ? ME.id : 5151,
+    role,
+    createdAt: "2026-11-23T00:00:00.000Z",
+    updatedAt: "2026-11-23T00:00:00.000Z",
+    calls: { available },
+  };
+  const metadata = btoa(JSON.stringify({ metadata: JSON.stringify({ role }) }));
+  const api = {
+    getRoom: vi.fn(async () => ({ kind: "member" as const, room })),
+    join: vi.fn(async () => ({ kind: "joined" as const, room })),
+    getCallToken: vi.fn(async () => ({
+      kind: "ok" as const,
+      url: "wss://livekit.test",
+      token: `h.${metadata}.s`,
+      expiresAt: "2026-11-24T00:10:00Z",
+    })),
+  };
+  const rooms = roomControllerFor(fake.host);
+  const calls = callControllerFor(fake.host, { api, loadEngine });
+  const wrap = (node: ReactNode) =>
+    createElement(HostContext.Provider, { value: fake.host }, createElement(RoomsApiContext.Provider, { value: api }, node));
+  const mount = await render(wrap(createElement(PersistentView, { host: fake.host })));
+  let open = true;
+  /** The page goes away, as on a reload or when its tab closes. */
+  const close = () => {
+    if (!open) return;
+    open = false;
+    mount.unmount();
+    calls.dispose();
+    rooms.dispose();
+  };
+  teardown.push(close);
+  const $ = <T extends Element = HTMLElement>(sel: string) => mount.el.querySelector<T>(sel);
+  const press = async (sel: string) => {
+    await vi.waitFor(() => expect($(sel), `${sel} is on the page`).not.toBeNull());
+    await act(async () => $(sel)!.click());
+  };
+  const flush = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+  /** What every connection to the call was opened with. */
+  const joined = () => engine.calls.connects.map(({ mic, camera }) => ({ mic, camera }));
+  const inCall = () =>
+    vi.waitFor(() => expect(calls.view(), "in the room's call").toMatchObject({ kind: "in-call", roomId: ID }));
+  const inRoom = () => vi.waitFor(() => expect($('[data-social-persistent="room"]'), "in the room").not.toBeNull());
+  /** A live card of this room, as the feed shows it. */
+  const liveCard = async () => {
+    const item = {
+      kind: "live",
+      room: { id: ID, title: "Daf Yomi", ref: "Genesis 1", heRef: null, participants: [], count: 1 },
+    } as unknown as CardItem;
+    const card = await render(wrap(createElement(FeedCard, { item })));
+    teardown.push(card.unmount);
+    await act(async () => card.el.querySelector<HTMLAnchorElement>("a")!.click());
+  };
+  return { fake, engine, loadEngine, api, rooms, calls, close, $, press, flush, joined, inCall, inRoom, liveCard };
+}
+
+/** A person who went into the room by its card, was in its call and pressed Leave call there. */
+async function leftTheCall(opts: PageOptions = {}) {
+  const p = await page("/Exodus.2", opts);
+  await p.liveCard();
+  await p.inCall();
+  await p.press('[data-social-call="in-call"] [data-action="leave-call"]');
+  expect(p.calls.view()).toEqual({ kind: "off" });
+  return p;
+}
+
+describe("coming into a room joins its call", () => {
+  // The case of 29 December 2026, three ways in: the person is in the room and its side window, with no call and no press left
+  // but Join call.
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-001
+  // @ac 115/AC-002
+  it("by pressing a live card in the feed", async () => {
+    const p = await page("/Exodus.2");
+    await p.liveCard();
+    await p.inRoom();
+    await p.inCall();
+    expect(p.joined()).toEqual([OFF]);
+    expect(p.$(JOIN_CALL)).toBeNull();
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-001
+  // @ac 115/AC-002
+  it("by the room's address on a page just loaded", async () => {
+    const p = await page(IN_ROOM);
+    await p.inRoom();
+    await p.inCall();
+    expect(p.joined()).toEqual([OFF]);
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-001
+  // @ac 115/AC-002
+  it("by Enlarge in the mini view, when the call had been lost", async () => {
+    const p = await page("/Exodus.2");
+    await p.liveCard();
+    await p.inCall();
+    await act(async () => p.engine.last().drop("disconnected", "room-closed"));
+    await p.press('[data-action="dismiss-call"]');
+    await p.press('[data-action="minimise"]');
+    expect(p.calls.view()).toEqual({ kind: "off" });
+    await p.press('[data-action="enlarge"]');
+    await p.inRoom();
+    await p.inCall();
+    expect(p.joined()).toEqual([OFF, OFF]);
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-002
+  it("by Forward, back to the room's address", async () => {
+    const p = await page("/Exodus.2");
+    await act(async () => p.fake.host.navigate(IN_ROOM));
+    await p.inCall();
+    await act(async () => p.fake.back());
+    await act(async () => p.calls.leave()); // from the call window, which stays wherever they read
+    await p.flush();
+    expect(p.$('[data-social-persistent="room"]')).toBeNull();
+    await act(async () => p.fake.forward());
+    await p.inRoom();
+    await p.inCall();
+    expect(p.joined()).toEqual([OFF, OFF]);
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-002
+  it("by signing in on the room's address", async () => {
+    const p = await page(IN_ROOM, { viewer: null });
+    await p.flush();
+    expect(p.loadEngine).not.toHaveBeenCalled();
+    await act(async () => p.fake.setViewer(ME));
+    await p.inCall();
+    expect(p.joined()).toEqual([OFF]);
+  });
+});
+
+describe("the microphone and camera on coming in", () => {
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-003
+  it("the owner's press starts with their last choice", async () => {
+    localStorage.setItem("social.callDevices", JSON.stringify({ mic: true, camera: true }));
+    const p = await page("/Exodus.2", { role: "owner" });
+    await p.liveCard();
+    await p.inCall();
+    expect(p.joined()).toEqual([{ mic: true, camera: true }]);
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-003
+  it("a member starts with both off, whatever this browser remembers", async () => {
+    localStorage.setItem("social.callDevices", JSON.stringify({ mic: true, camera: true }));
+    const p = await page("/Exodus.2");
+    await p.liveCard();
+    await p.inCall();
+    expect(p.joined()).toEqual([OFF]);
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-003
+  it.each([
+    ["with a last choice of both on", JSON.stringify({ mic: true, camera: true })],
+    ["the first time, when a press would turn the microphone on", ""],
+  ])("an address alone turns nothing on for the owner, %s", async (_when, remembered) => {
+    localStorage.setItem("social.callDevices", remembered);
+    const p = await page(IN_ROOM, { role: "owner" });
+    await p.inCall();
+    expect(p.joined()).toEqual([OFF]);
+  });
+});
+
+describe("a reload in the room", () => {
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-007
+  it("takes the owner back into the call with the microphone and camera as they were", async () => {
+    localStorage.setItem("social.callDevices", JSON.stringify({ mic: true, camera: false }));
+    const before = await page("/Exodus.2", { role: "owner" });
+    await before.liveCard();
+    await before.inCall();
+    await act(async () => before.calls.setMic(false));
+    await act(async () => before.calls.setCamera(true));
+    // What the browser remembers for the next room is not what counts here: it can be older, or another tab's.
+    localStorage.setItem("social.callDevices", JSON.stringify({ mic: true, camera: false }));
+    before.close();
+
+    const after = await page(before.fake.url(), { role: "owner" });
+    await after.inCall();
+    expect(after.joined()).toEqual([{ mic: false, camera: true }]);
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-007
+  it("takes a member back into the call with both off", async () => {
+    const before = await page("/Exodus.2");
+    await before.liveCard();
+    await before.inCall();
+    await act(async () => before.calls.setMic(true));
+    before.close();
+
+    const after = await page(before.fake.url());
+    await after.inCall();
+    expect(after.joined()).toEqual([OFF]);
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-007
+  it("ignores a stored record it cannot read", async () => {
+    sessionStorage.setItem("social.roomCalls", JSON.stringify({ [ID]: { state: "in", mic: "yes", camera: 1 } }));
+    const p = await page(IN_ROOM, { role: "owner" });
+    await p.inCall();
+    expect(p.joined()).toEqual([OFF]);
+  });
+});
+
+describe("someone who left the call", () => {
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-004
+  it("is not put back while they stay in the room, and is joined when they leave the room and come in again", async () => {
+    const p = await leftTheCall();
+    await p.press('[data-action="minimise"]');
+    await p.press('[data-action="enlarge"]');
+    await p.inRoom();
+    await vi.waitFor(() => expect(p.$(JOIN_CALL), "Join call stays for them").not.toBeNull());
+    expect(p.joined()).toHaveLength(1);
+
+    await p.press('[data-action="leave-session"]');
+    await vi.waitFor(() => expect(p.rooms.view().kind).toBe("idle"));
+    await p.liveCard();
+    await p.inRoom();
+    await p.inCall();
+    expect(p.joined()).toHaveLength(2);
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-004
+  it("is not put back by a reload, and Join call keeps its device step", async () => {
+    const before = await leftTheCall();
+    before.close();
+    const after = await page(before.fake.url());
+    await after.press(JOIN_CALL);
+    await vi.waitFor(() => expect(after.$('[data-social-call="prejoin"]')).not.toBeNull());
+    expect(after.joined()).toEqual([]);
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-004
+  it.each(["removed", "elsewhere"] as const)("counts a call that ended as %s as left", async (reason) => {
+    const before = await page("/Exodus.2");
+    await before.liveCard();
+    await before.inCall();
+    await act(async () => before.engine.last().drop("disconnected", reason));
+    before.close();
+    const after = await page(before.fake.url());
+    await vi.waitFor(() => expect(after.$(JOIN_CALL)).not.toBeNull());
+    await after.flush();
+    expect(after.loadEngine).not.toHaveBeenCalled();
+  });
+});
+
+describe("one connection per person", () => {
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-005
+  it("coming into the room again does not join a second time", async () => {
+    const p = await page("/Exodus.2");
+    await p.liveCard();
+    await p.inCall();
+    await p.press('[data-action="minimise"]');
+    await p.press('[data-action="enlarge"]');
+    await p.inRoom();
+    await p.flush();
+    expect(p.engine.connections).toHaveLength(1);
+    expect(p.engine.last().disconnected).toBe(false);
+  });
+
+  // Guards spec 049's own entry against the new one; it holds before this change too, so it carries no criterion's tag.
+  it("Join and Enter, which connect by themselves, still connect once and with their own choice", async () => {
+    const p = await page("/Exodus.2", { role: "owner" });
+    localStorage.setItem("social.callDevices", JSON.stringify({ mic: false, camera: true }));
+    // The devices are still being listed when the room opens: the call is not connecting yet, only on its way.
+    let listed = () => {};
+    const list = p.engine.listDevices;
+    p.engine.listDevices = vi.fn(async () => {
+      await new Promise<void>((resolve) => (listed = resolve));
+      return list();
+    });
+    await act(async () => enterRoom({ roomId: ID, owner: true, calls: true, rooms: p.rooms, call: p.calls }));
+    await p.inRoom();
+    await vi.waitFor(() => expect(p.api.getRoom).toHaveBeenCalled());
+    await act(async () => void (await new Promise((r) => setTimeout(r, 400)))); // past the question to other tabs
+    expect(p.engine.listDevices, "the entry on its way is not started again").toHaveBeenCalledTimes(1);
+    await act(async () => listed());
+    await p.inCall();
+    expect(p.joined()).toEqual([{ mic: false, camera: true }]);
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-005
+  it("a second tab stays out of a call the first tab is in, and offers Join call; another person's tab does not count", async () => {
+    const answers: unknown[] = [];
+    const ear = new BroadcastChannel("social.call");
+    ear.onmessage = (e: MessageEvent) => answers.push(e.data);
+    teardown.push(() => ear.close());
+    const first = await page(IN_ROOM);
+    await first.inCall();
+
+    answers.length = 0;
+    const second = await page(IN_ROOM);
+    await vi.waitFor(() => expect(answers, "the first tab answered").toHaveLength(2)); // the question and its answer
+    await vi.waitFor(() => expect(second.$(JOIN_CALL)).not.toBeNull());
+    await second.flush();
+    expect(second.loadEngine).not.toHaveBeenCalled();
+    expect(first.calls.view().kind).toBe("in-call");
+
+    const other = await page(IN_ROOM, { viewer: { id: 7777, name: "Someone else" } });
+    await other.inCall();
+    expect(other.joined()).toEqual([OFF]);
+  });
+});
+
+describe("without calls", () => {
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-006
+  it("people come into the room as before and nothing about a call loads, where the same press joins one with calls", async () => {
+    const off = await page("/Exodus.2", { calls: false });
+    await off.liveCard();
+    await off.inRoom();
+    await vi.waitFor(() => expect(off.api.getRoom).toHaveBeenCalled());
+    await off.flush();
+    expect(off.loadEngine).not.toHaveBeenCalled();
+    expect(off.api.getCallToken).not.toHaveBeenCalled();
+    expect(off.$("[data-social-call]")).toBeNull();
+    expect(off.$('[data-action="join-call"]')).toBeNull();
+    off.close();
+
+    const on = await page("/Exodus.2");
+    await on.liveCard();
+    await on.inCall();
+  });
+});
