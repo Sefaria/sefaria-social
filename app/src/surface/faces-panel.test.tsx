@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-// Spec 110: the faces float over an enlarged shared screen, can be hidden to a pill and moved to any corner. The persistent mount runs the real call
-// panel on the fake media engine, as in screen-stage.test.tsx. jsdom has no modal dialogs, fullscreen or layout: `showModal`,
-// `close` and the fullscreen element are stood in for, and where the panel really sits is a browser's to show.
+// Spec 110: the faces float over an enlarged shared screen, can be hidden to a pill and moved to any corner. The persistent
+// mount runs the real call panel on the fake media engine, as in screen-stage.test.tsx. jsdom has no modal dialogs, fullscreen
+// or layout: `showModal`, `close` and the fullscreen element are stood in for, the boxes a drag needs are stubbed, and where the
+// panel really sits is a browser's to show (e2e/screen-share.spec.ts).
 // @feature SESS-086 The faces stay in view over an enlarged shared screen, and can be tucked away
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -419,6 +420,14 @@ describe("the faces over an enlarged screen (spec 110)", () => {
     expect(t.$(MENU)).not.toBeNull();
     await drag(handle, 0, 0);
     expect(t.$(MENU)).toBeNull();
+    // the focus was in the menu; not every browser gives it to a pressed button (Safari does not)
+    expect(document.activeElement).toBe(handle);
+    // a drag closes an open menu too
+    await drag(handle, 0, 0);
+    await drag(handle, -700, 0);
+    expect(t.$(MENU)).toBeNull();
+    expect(document.activeElement).toBe(handle);
+    expect(t.$(FACES)?.getAttribute("data-corner")).toBe("bottom-start");
   });
 
   // @ac 110/AC-005
@@ -536,6 +545,8 @@ describe("the faces over an enlarged screen (spec 110)", () => {
     expect(t.$(FACES)?.getAttribute("data-corner")).toBe("top-end");
     await t.press(HANDLE);
     expect(t.$(MENU)?.getAttribute("aria-label")).toBe("הזזת הפנים");
+    // in a short dialog the faces scroll, and browsers make what scrolls a stop of its own: it has a name too
+    expect(t.$(`${FACES} [data-faces-tiles]`)?.getAttribute("aria-label")).toBe("פנים");
   });
 
   it("names the panel and its buttons in Hebrew", async () => {
