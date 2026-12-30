@@ -89,7 +89,7 @@ package's README describe 1.4. A decision record lists the reader's fallback for
 
 The fake offers both members as the reader's merged code behaves at the pinned commit (`reader-next/src/lib/surfaces/`).
 Segments drawn by `renderSegments` carry a language, a version key and text. Handles for tests: `select(parts | null)`,
-`markedRanges()` with how each mark is drawn, `show({ lang, versionKey })`, and `highlightsSupported: false` for a host
+`markedRanges()` with how each mark is drawn, `show({ lang, version })`, and `highlightsSupported: false` for a host
 without the two members. In a browser it also follows a real selection inside its own segments. The harness gets Genesis 11
 and 12 with real words in Hebrew and English, and those handles on its window.
 
