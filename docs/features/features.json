@@ -1276,6 +1276,24 @@
       "changed": []
     },
     {
+      "id": "HOST-013",
+      "area": "host",
+      "name": "SurfaceHost 1.4: the viewer's selection, and marks on words inside segments",
+      "description": "",
+      "status": "planned",
+      "spec": "112",
+      "acs": [],
+      "surfaces": [
+        "presence",
+        "host-integration",
+        "session"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "IDENT-006",
       "area": "ident",
       "name": "Sefaria identity token verified on every API call",
@@ -4110,6 +4128,24 @@
         "app/src/surface/room-call-controls.test.tsx",
         "e2e/room-call.spec.ts"
       ],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-090",
+      "area": "sess",
+      "name": "In a room, the words one learner selects are highlighted for everyone, with that learner's circle beside the verse",
+      "description": "",
+      "status": "planned",
+      "spec": "112",
+      "acs": [],
+      "surfaces": [
+        "presence",
+        "host-integration",
+        "session"
+      ],
+      "depends_on": {},
+      "tests": [],
       "since": null,
       "changed": []
     },
