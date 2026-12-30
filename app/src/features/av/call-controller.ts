@@ -107,6 +107,8 @@ export interface CallController {
    * call). Leaves any other call first; nothing happens if the viewer is already in this room's call, or on their way into it.
    */
   enter(roomId: string, choice: CallChoice): Promise<void>;
+  /** The room whose call the person is on their way into, before it connects (`enter` lists the devices first); null: none. */
+  entering(): string | null;
   /** Spec 115: what this tab knows of the person and this room's call (in it, or left it), also after a reload. */
   record(roomId: string): RoomCallRecord | null;
   /** Spec 115: the person is out of these rooms; what they did with the call there no longer counts. */
@@ -656,6 +658,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       await joined(roomId, devices);
     },
 
+    entering: () => entering?.roomId ?? null,
     record: callRecord,
     forget: forgetCalls,
 
