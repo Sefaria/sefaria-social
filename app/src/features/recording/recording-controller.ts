@@ -1,11 +1,12 @@
 // The recording controller (spec 041; design docs/design/session-recording-and-broadcast.md 4). One per host, like the call
 // controller: the owner starts a recording of a room from the lobby or the call window, and it keeps running across every
-// navigation until they stop it or an upload fails for good.
+// navigation until they stop it, it reaches a limit, or its uploads end for good (spec 108: ten minutes without the server, or
+// a refusal).
 //
 //   start(roomId) → POST rooms/:id/recordings → mixer (the leader's own microphone, re-fed on every change; spec 051) +
 //   compositor (the leader's own camera tile, else the room's title card) + the room's outgoing reader view with the
 //   `social.overlay` slice (camera on, where the talking head is) → recorder
-//   stop() → recorder.stop (last chunk, final keyframe, finish) → idle
+//   stop() → recorder.stop (last chunk, final keyframe, finish) → idle; the recorder does the same by itself at a limit
 //
 // Reports carry durations and error kinds only: never ids, names or tokens.
 import type { SurfaceHost } from "@sefaria-social/host-contract";
@@ -208,6 +209,14 @@ export function createRecordingController(deps: RecordingDeps): RecordingControl
     active = null;
   }
 
+  /** The recorder has finished: by stop(), or by itself at a limit. The second call for one recorder does nothing. */
+  function finished(recorder: SessionRecorder) {
+    if (active?.recorder !== recorder) return;
+    release();
+    report("recording.stop", { durationS: Math.round(recorder.elapsed() / 1000) });
+    set({ kind: "idle" });
+  }
+
   const controller: RecordingController = {
     view: () => view,
     subscribe(cb) {
@@ -254,14 +263,17 @@ export function createRecordingController(deps: RecordingDeps): RecordingControl
           noCall: () => strings().noCall,
           someone: () => strings().someone,
         });
-        const recorder = (deps.createRecorder ?? createSessionRecorder)({
+        const recorder: SessionRecorder = (deps.createRecorder ?? createSessionRecorder)({
           api,
           recordingId: id,
           reader: withOverlay(deps.reader(), () => overlayNow(call), overlaySources(call)),
           mixer,
           compositor,
+          timeOfDay: now,
           onChange(status) {
             if (gen !== generation) return;
+            if (status === "stopping" && view.kind === "recording") set({ kind: "stopping", roomId });
+            if (status === "stopped") finished(recorder);
             if (status === "failed") {
               release();
               set({ kind: "failed", roomId, reason: "upload" });
@@ -296,10 +308,7 @@ export function createRecordingController(deps: RecordingDeps): RecordingControl
       set({ kind: "stopping", roomId });
       await recorder.stop();
       if (gen !== generation) return;
-      if (recorder.status() === "failed") return; // onChange already said so
-      release();
-      report("recording.stop", { durationS: Math.round(recorder.elapsed() / 1000) });
-      set({ kind: "idle" });
+      if (recorder.status() !== "failed") finished(recorder); // onChange already said that it failed
     },
 
     pause() {
