@@ -154,7 +154,8 @@
   outline-offset: 1px;
 }
 
-/* The menu scrolls when the dialog is very short, which would clip a ring outside its item. */
+/* Both lie where the panel's edge or a scrolling menu would crowd or clip a ring outside them. */
+.tiles:focus-visible,
 .menu button:focus-visible {
   outline: 2px solid var(--sefaria-color-focus);
   outline-offset: -2px;

@@ -22,6 +22,6 @@ The enlarged screen (spec 101) and the faces over it (spec 110): `screen-stage.t
 `FacesPanel.tsx` lies over the share's row of that dialog, inside the element that goes full screen, and draws the window's own
 tiles (`<Tiles faces>`: at most four, no shared screens, none of the window's controls) or, hidden, the pill's avatars
 (`PillFaces`). Whether the faces are hidden and in which corner they sit (`faces-panel.ts`) is React state in `useScreenStage`:
-it lasts for the call, through a reconnect, and is not stored. The panel's handle moves it: dragged (`use-faces-drag.ts`, snapped
-by `window-geometry.ts` over the share's row) or from a menu of the four corners. `video-visibility.ts` is the one owner of whose video the call
-receives: the union of the window's tiles, the enlarged screen's participant and the faces.
+it lasts for the call, through a reconnect, and is not stored. The panel's handle moves it: dragged (`use-faces-drag.ts`,
+snapped by `window-geometry.ts` over the share's row) or from a menu of the four corners. `video-visibility.ts` is the one owner
+of whose video the call receives: the union of the window's tiles, the enlarged screen's participant and the faces.

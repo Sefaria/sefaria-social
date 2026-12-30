@@ -49,7 +49,13 @@ export function FacesPanel({
     onChange({ ...state, corner: to });
     setStatus(t.facesMoved(t.windowWhere[toPhysical(to, dir)]));
   };
-  const drag = useFacesDrag({ panel, area, dir, onStart: () => setMenu(false), onDrop: move });
+  /** The focus was in the menu; the handle takes it back, since not every browser focuses a pressed button. */
+  const closeMenu = () => {
+    if (!menu) return;
+    handle.current?.focus();
+    setMenu(false);
+  };
+  const drag = useFacesDrag({ panel, area, dir, onStart: closeMenu, onDrop: move });
   const toggle = () => {
     pressed.current = true;
     setMenu(false);
@@ -86,7 +92,9 @@ export function FacesPanel({
               aria-expanded={menu}
               {...drag.handlers}
               onClick={(e) => {
-                if (!drag.endsDrag(e.detail)) setMenu((open) => !open);
+                if (drag.endsDrag(e.detail)) return;
+                if (menu) closeMenu();
+                else setMenu(true);
               }}
             >
               <GripIcon />
@@ -97,7 +105,8 @@ export function FacesPanel({
             </button>
           </div>
           {/* Mounted only while the faces show, so hidden faces ask for no video. */}
-          <div className={styles.tiles}>
+          {/* When it scrolls, a browser may make it a stop for the keyboard, so it has a name and a ring. */}
+          <div className={styles.tiles} role="group" aria-label={t.faces} data-faces-tiles="">
             <Tiles controller={controller} participants={participants} faces />
           </div>
           {menu && (
