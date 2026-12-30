@@ -249,12 +249,35 @@ const READER_MARKUP = /\[\s*(?:data-ref|data-decorations)\b|\[\s*role\s*=\s*["']
 const READER_ATTRIBUTES = new Set(["data-ref", "data-decorations"]);
 const ATTRIBUTE_CALLS = new Set(["getAttribute", "hasAttribute"]);
 const READER_DATASET = new Set(["ref", "decorations"]);
+/** The page's own selection and ranges, by any use of these names (spec 112 AC-007), or as a string that is one of them. */
+const PAGE_SELECTION = new Set(["getSelection", "createRange", "selectionchange", "onselectionchange"]);
+/** Constructors that make a range or a highlight of the page's text. */
+const PAGE_RANGES = new Set(["Range", "Highlight"]);
+
+/** The last name of `a`, `x.a` or `x["a"]`. */
+function lastName(node: ts.Node): string | null {
+  if (ts.isIdentifier(node)) return node.text;
+  if (ts.isPropertyAccessExpression(node)) return node.name.text;
+  if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) return node.argumentExpression.text;
+  return null;
+}
+
+/** Does this node read the page's selection, or its highlight registry (`CSS.highlights`)? */
+function usesPageSelection(node: ts.Node): boolean {
+  if (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) return PAGE_SELECTION.has(node.text);
+  if (ts.isNewExpression(node)) return PAGE_RANGES.has(lastName(node.expression) ?? "");
+  if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node))
+    return lastName(node) === "highlights" && lastName(node.expression) === "CSS";
+  return false;
+}
 
 /**
  * (e) Social reaches the reader's segments only through `host.reader.segments` (SurfaceHost 1.3), never by reading the reader's
  * markup. Under app/src (tests aside) it reports: any string or template that holds a selector naming `data-ref`,
  * `data-decorations` or `role="group"`, wherever it is written (in the query, or in a constant the query uses); reading those
- * attributes by name (`getAttribute("data-ref")`); and `dataset.ref` / `dataset.decorations`.
+ * attributes by name (`getAttribute("data-ref")`); and `dataset.ref` / `dataset.decorations`. Since 1.4 also the page's own
+ * selection and highlights, which the reader reports and draws: `getSelection`, `selectionchange`, `createRange`, `new Range`,
+ * `CSS.highlights` and `new Highlight`, and no other way to them (a bounded list, not a proof).
  */
 export function checkReaderMarkup(repoRoot: string): Violation[] {
   const out: Violation[] = [];
@@ -271,8 +294,18 @@ export function checkReaderMarkup(repoRoot: string): Violation[] {
         message: `${rel}:${line} reads the reader's segment markup (${what}). Social talks to the reader only through the SurfaceHost contract. Fix: draw beside a segment with host.reader.segments.layer(...) (SurfaceHost 1.3, docs/CONTRACT.md); the reader owns its markup.`,
       });
     };
+    const reportSelection = (node: ts.Node) => {
+      const line = lineOf(sf, node);
+      out.push({
+        rule: "reader-markup",
+        file: rel,
+        line,
+        message: `${rel}:${line} uses the page's own selection or highlights (${node.getText(sf)}). Social talks to the reader only through the SurfaceHost contract. Fix: read what is selected from host.reader.selection and mark words with host.reader.segments.ranges(...) (SurfaceHost 1.4, docs/CONTRACT.md).`,
+      });
+    };
     const visit = (node: ts.Node) => {
-      if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) {
+      if (usesPageSelection(node)) reportSelection(node);
+      else if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) {
         const text = node.getText(sf);
         if (READER_MARKUP.test(text)) {
           report(node, text);
