@@ -113,7 +113,7 @@ describe("call state machine", () => {
         { ok: false, state: STATES[pair.split("/")[0] as View["kind"]], reason: expect.any(String) },
       ]),
     );
-    expect(FORBIDDEN_PAIRS.length).toBe(6 * 15 - 25);
+    expect(FORBIDDEN_PAIRS.length).toBe(m.CALL_KINDS.length * m.CALL_EVENT_TYPES.length - 25);
     expect(results).toEqual(expected);
   });
 
