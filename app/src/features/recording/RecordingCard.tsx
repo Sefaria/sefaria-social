@@ -2,12 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useChromeInsets } from "~/features/av/insets";
 import type { Area, Box, Dir } from "~/features/av/window-geometry";
 import { useInterfaceLang } from "~/features/host/host-context";
-import room from "~/features/session/room-window.module.css";
 import { cardPlace } from "./card-place";
 import type { RecordingController } from "./recording-controller";
 import { RecordingNotices, saying, type Saying } from "./RecordButton";
 import { useHasNoticePlace, useRecordingController, useRecordingView, useSeconds } from "./use-recording";
 import styles from "./recording.module.css";
+
+/** The room window's styles (features/session/room-window.module.css). */
+type RoomStyles = Readonly<Record<string, string | undefined>>;
 
 /** How long no other place is on the page before the card stands in: a control may only be on its way to another window. */
 const STAND_IN_AFTER_MS = 1_000;
@@ -19,12 +21,12 @@ const REGION_FIRST_MS = 100;
  * 108 AC-002, AC-007): the room closed, its window folded or minimised, another room's control hidden. The card asks only whether
  * there is such a place (use-recording.ts), not why there is none. Nothing while there is nothing to say (R18).
  */
-export function RecordingCard() {
+export function RecordingCard({ room }: { room: RoomStyles }) {
   const controller = useRecordingController();
-  return controller ? <StandIn controller={controller} /> : null;
+  return controller ? <StandIn controller={controller} room={room} /> : null;
 }
 
-function StandIn({ controller }: { controller: RecordingController }) {
+function StandIn({ controller, room }: { controller: RecordingController; room: RoomStyles }) {
   const view = useRecordingView(controller);
   const elsewhere = useHasNoticePlace(controller);
   const [alone, setAlone] = useState(false);
@@ -41,7 +43,7 @@ function StandIn({ controller }: { controller: RecordingController }) {
   const shown = alone && !elsewhere && (says.reconnecting || !!says.warning || !!says.ended);
   const announce = useUnheard(says, shown, elsewhere);
   if (!shown) return null;
-  return <Card announce={announce} controller={controller} says={says} />;
+  return <Card announce={announce} controller={controller} says={says} room={room} />;
 }
 
 /** Which notices the card's live region says: those no other place said before, once the region is there. */
@@ -67,7 +69,15 @@ function useUnheard({ reconnecting, warning }: Saying, shown: boolean, elsewhere
 /** What the card must not cover. */
 const WINDOWS = "[data-room-window], [data-room-closed], [data-call-window], [data-call-strip]";
 
-function Card(props: { controller: RecordingController; says: Saying; announce: { reconnecting: boolean; warning: boolean } }) {
+function Card({
+  room,
+  ...notices
+}: {
+  room: RoomStyles;
+  controller: RecordingController;
+  says: Saying;
+  announce: { reconnecting: boolean; warning: boolean };
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const insets = useChromeInsets();
   const dir: Dir = useInterfaceLang() === "hebrew" ? "rtl" : "ltr";
@@ -105,7 +115,7 @@ function Card(props: { controller: RecordingController; says: Saying; announce: 
   return (
     <div ref={ref} data-recording-card="" className={`${room.window} ${styles.card}`} style={place}>
       <div className={room.actions}>
-        <RecordingNotices {...props} />
+        <RecordingNotices {...notices} />
       </div>
     </div>
   );

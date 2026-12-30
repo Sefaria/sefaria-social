@@ -16,7 +16,7 @@ export interface DeviceChoice {
   permission: Permission;
 }
 
-export type EndReason = "removed" | "room-closed" | "error";
+export type EndReason = "removed" | "elsewhere" | "room-closed" | "error";
 
 export type CallView =
   | { kind: "off" }
@@ -39,6 +39,7 @@ export type CallEvent =
   | { type: "connectionLost"; at: number }
   | { type: "leave" } // the viewer left the call (or the room)
   | { type: "removed" } // the room's owner removed the viewer from the call (spec 039)
+  | { type: "movedElsewhere" } // the same person joined this call in another window or device (spec 115)
   | { type: "roomClosed" }
   | { type: "dismiss" };
 
@@ -59,6 +60,7 @@ export const CALL_EVENT_TYPES: readonly CallEventType[] = [
   "connectionLost",
   "leave",
   "removed",
+  "movedElsewhere",
   "roomClosed",
   "dismiss",
 ];
@@ -103,6 +105,7 @@ export const TRANSITIONS: Table = {
     connectionLost: (s, e) => ({ kind: "reconnecting", roomId: s.roomId, mic: s.mic, camera: s.camera, since: e.at }),
     leave: off,
     removed: (s) => ({ kind: "ended", roomId: s.roomId, reason: "removed" }),
+    movedElsewhere: (s) => ({ kind: "ended", roomId: s.roomId, reason: "elsewhere" }),
     roomClosed: (s) => ({ kind: "ended", roomId: s.roomId, reason: "room-closed" }),
   },
   reconnecting: {
@@ -110,6 +113,7 @@ export const TRANSITIONS: Table = {
     failed: (s) => ({ kind: "ended", roomId: s.roomId, reason: "error" }),
     leave: off,
     removed: (s) => ({ kind: "ended", roomId: s.roomId, reason: "removed" }),
+    movedElsewhere: (s) => ({ kind: "ended", roomId: s.roomId, reason: "elsewhere" }),
     roomClosed: (s) => ({ kind: "ended", roomId: s.roomId, reason: "room-closed" }),
   },
   ended: {

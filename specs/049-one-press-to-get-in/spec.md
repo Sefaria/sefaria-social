@@ -36,7 +36,8 @@ naming the room, and one press for an invitee.
 ## Out of scope
 
 - The session kinds (room, broadcast, recording) and Record in the start dialog, and every ending (spec 050).
-- The "Join call" button stays for someone who left a call and comes back; it keeps its device choice step.
+- The "Join call" button stays for someone who left a call and comes back; it keeps its device choice step. Every other way into
+  a room (a live card, Enlarge, the room's address, a reload) joins its call too: spec 115.
 
 ## Notes for the planner
 

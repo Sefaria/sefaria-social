@@ -286,6 +286,7 @@ const STRINGS = {
     close: "Close",
     callLost: "The call was lost.",
     callRemoved: "You were removed from the call",
+    callElsewhere: "You joined this call in another window or device.",
     callClosed: "The call has ended.",
     permissionDenied:
       "Sefaria cannot use your camera or microphone. Allow access in your browser's site settings (the icon beside the address), then try again. You can still join to listen.",
@@ -785,6 +786,7 @@ const STRINGS = {
     close: "סגירה",
     callLost: "השיחה נותקה.",
     callRemoved: "הוצאת מהשיחה",
+    callElsewhere: "הצטרפת לשיחה הזאת בחלון אחר או במכשיר אחר.",
     callClosed: "השיחה הסתיימה.",
     permissionDenied:
       "ספריא לא יכולה להשתמש במצלמה או במיקרופון שלך. יש לאשר גישה בהגדרות האתר בדפדפן (הסמל ליד הכתובת) ולנסות שוב. אפשר להצטרף גם להאזנה בלבד.",

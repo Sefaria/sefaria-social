@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { lazy, Suspense, useSyncExternalStore } from "react";
 import type { SurfaceHost } from "@sefaria-social/host-contract";
 import { CallSlot } from "~/features/av/CallSlot";
 import { WatchBar } from "~/features/broadcast/WatchBar";
@@ -9,6 +9,15 @@ import { ClosedNotice, FollowBar, MiniView } from "~/features/session/FollowBar"
 import { useLiveRooms, useRoomController } from "~/features/session/use-room-session";
 import { useStrings } from "~/features/shell/use-strings";
 import { decodeCtx } from "~/lib/ctx";
+
+// Spec 115: coming into a room joins its call. Its own chunk, so the entry does not carry it (spec 040's cap); if it cannot be
+// loaded the room works without it, and Join call is there.
+const JoinOnArrival = lazy(() =>
+  import("~/features/room/JoinOnArrival").then(
+    (m) => ({ default: m.JoinOnArrival }),
+    () => ({ default: () => null }),
+  ),
+);
 
 /**
  * The persistent mount's content (routing rules R11, R12, R18). It is independent of the route:
@@ -26,6 +35,9 @@ export function PersistentView({ host }: { host: SurfaceHost }) {
   return (
     <>
       <RoomView host={host} />
+      <Suspense fallback={null}>
+        <JoinOnArrival />
+      </Suspense>
       <ClosedNotice />
       <WatchBar />
       <CallSlot />

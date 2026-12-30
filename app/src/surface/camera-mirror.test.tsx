@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { act, createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeHost } from "@sefaria-social/host-contract/fake-host";
 import { callControllerFor } from "~/features/av/call-controller";
 import type { CallController } from "~/features/av/call-controller";
@@ -23,7 +23,12 @@ import { installTestRelay } from "~/features/session/test-relay";
 import { render } from "~/features/session/test-surface";
 import { PersistentView } from "./persistent";
 
+const ROOM = "6f1c2d3e-4b5a-4c6d-8e7f-001122334455"; // the room of the tests below
 const teardown: (() => void)[] = [];
+beforeEach(() => {
+  // Spec 115: this person left the call and stayed in the room, so coming in does not join them and Join call is there.
+  sessionStorage.setItem("social.roomCalls", JSON.stringify({ [ROOM]: { state: "left", mic: false, camera: false } }));
+});
 afterEach(() => {
   while (teardown.length) teardown.pop()!();
   localStorage.clear();
