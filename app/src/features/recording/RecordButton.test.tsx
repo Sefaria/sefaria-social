@@ -8,9 +8,11 @@ import { HostContext } from "~/features/host/host-context";
 import { click, render } from "~/features/session/test-surface";
 import { RecordButton, RecordToggle } from "./RecordButton";
 import type { RecorderStatus, SessionRecorderOptions } from "./recorder";
+import type { RecordingApi } from "./recording-api";
 import { recordingControllerFor } from "./recording-controller";
 
 const ROOM = "6f1c2d3e-4b5a-4c6d-8e7f-001122334455";
+const OTHER_ROOM = "6f1c2d3e-4b5a-4c6d-8e7f-0011223344bb";
 const SAVED_UNTIL = new Date(2026, 0, 5, 18, 7, 42).getTime();
 const MINUTE = 60_000;
 const teardown: (() => void)[] = [];
@@ -29,9 +31,10 @@ async function page(controls: (typeof RecordButton)[], interfaceLang: "english" 
     status: "recording",
     elapsed: 0,
   };
+  const apiStart = vi.fn<RecordingApi["start"]>(async () => ({ kind: "ok", id: "rec-1" }));
   const controller = recordingControllerFor(fake.host, {
     api: {
-      start: vi.fn(async () => ({ kind: "ok" as const, id: "rec-1" })),
+      start: apiStart,
       putMedia: vi.fn(),
       putState: vi.fn(),
       finish: vi.fn(),
@@ -66,6 +69,7 @@ async function page(controls: (typeof RecordButton)[], interfaceLang: "english" 
   const texts = (selector: string) => [...view.el.querySelectorAll(selector)].map((e) => e.textContent);
   return {
     controller,
+    apiStart,
     reports,
     el: view.el,
     texts,
@@ -74,7 +78,7 @@ async function page(controls: (typeof RecordButton)[], interfaceLang: "english" 
     warning: () => texts("[data-recording-limit-warning]"),
     alerts: () => texts("[role=alert]"),
     dismiss: () => click(view.el.querySelector("[data-action=dismiss-recording-message]")),
-    start: () => act(async () => controller.start(ROOM)),
+    start: (roomId = ROOM) => act(async () => controller.start(roomId)),
     says: (speak: (o: SessionRecorderOptions) => void) => act(async () => speak(recorder.says!)),
     /** Recorded time goes on, and the control's own second passes. */
     recordedFor: async (ms: number) => {
@@ -281,5 +285,48 @@ describe("what the leader sees while a recording is in trouble (spec 108)", () =
       expect(p.alerts()).toEqual([text]);
     }
     expect(p.texts("[data-action=dismiss-recording-message]")).toEqual(["סגירה"]);
+  });
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-004
+  it("says that a recording of this room is already running when the server says so; other start failures keep their text", async () => {
+    const answers = [
+      ["english", "already-recording", "A recording of this room is already running."],
+      ["english", "forbidden", "Recording is not available right now"],
+      ["english", "unavailable", "Recording is not available right now"],
+      ["hebrew", "already-recording", "כבר מתבצעת הקלטה של החדר הזה."],
+    ] as const;
+    for (const control of CONTROLS) {
+      for (const [lang, kind, text] of answers) {
+        const p = await page([control], lang);
+        p.apiStart.mockResolvedValue({ kind });
+        await p.start();
+        expect(p.alerts()).toEqual([text]);
+      }
+    }
+  });
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-002
+  it("shows Stopping…, disabled, while another room's recording is still being saved, then offers Record", async () => {
+    for (const control of CONTROLS) {
+      const p = await page([control]);
+      const buttons = () => [...p.el.querySelectorAll("button")].map((b) => [b.textContent, b.disabled]);
+      await p.start(OTHER_ROOM);
+      expect(buttons(), "recording elsewhere: nothing to offer here").toEqual([]);
+      await act(async () => void p.controller.stop());
+      await p.says((o) => o.onConnection?.("retrying"));
+      expect(buttons()).toEqual([["Stopping…", true]]);
+      expect(p.reconnecting()).toEqual(["Recording: reconnecting…"]);
+
+      await p.start(); // what Record this session does in a new room
+      expect(p.apiStart, "nothing is started or queued").toHaveBeenCalledTimes(1);
+      expect(buttons()).toEqual([["Stopping…", true]]);
+
+      await p.says((o) => o.onChange?.("stopped"));
+      expect(buttons()).toEqual([["Record", false]]);
+      expect([p.reconnecting(), p.alerts()]).toEqual([[], []]);
+      expect(p.apiStart).toHaveBeenCalledTimes(1);
+    }
   });
 });
