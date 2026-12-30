@@ -42,6 +42,11 @@
   font-weight: 400;
 }
 
+.notice {
+  margin: 0;
+  font-size: 14px;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

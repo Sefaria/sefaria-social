@@ -25,10 +25,12 @@ export interface AssetItemData {
   /** The reader with this version beside its first ref, linked to the text (spec 065); null when there is no ref. */
   besideHref?: string | null;
   note?: string;
+  /** Said on the card before anything that opens the asset, and to a screen reader with each of those (spec 114 AC-011). */
+  notice?: string;
 }
 
 /** Opens the reader at the asset's first ref with the asset beside it, linked to the text, in the same tab (spec 065). */
-function OpenBeside({ href, title }: { href: string; title: string }) {
+function OpenBeside({ href, title, describedBy }: { href: string; title: string; describedBy?: string }) {
   const t = useStrings();
   const open = useOpenBeside();
   // spec 070: through the host, never a page load (in a live room the session goes on); a modified click is the browser's
@@ -43,6 +45,7 @@ function OpenBeside({ href, title }: { href: string; title: string }) {
       href={href}
       onClick={onClick}
       aria-label={t.assetOpenBesideLabel(title)}
+      aria-describedby={describedBy}
       data-action="open-beside"
     >
       {t.assetOpenBeside}
@@ -54,6 +57,8 @@ function OpenBeside({ href, title }: { href: string; title: string }) {
 export function AssetItem({ item }: { item: AssetItemData }) {
   const t = useStrings();
   const titleId = useId();
+  const noticeId = useId();
+  const describedBy = item.notice ? noticeId : undefined;
   return (
     <li className={styles.item} data-claude-asset={item.key}>
       <p id={titleId} className={styles.title} dir="auto">
@@ -65,6 +70,11 @@ export function AssetItem({ item }: { item: AssetItemData }) {
           {item.description}
         </p>
       ) : null}
+      {item.notice ? (
+        <p id={noticeId} className={styles.notice} data-asset-notice="">
+          {item.notice}
+        </p>
+      ) : null}
       <div className={styles.actions}>
         <a
           className={`${kit.button} ${kit.primary} ${kit.small}`}
@@ -72,13 +82,28 @@ export function AssetItem({ item }: { item: AssetItemData }) {
           target="_blank"
           rel="noopener noreferrer"
           aria-label={t.assetOpenLabel(item.title)}
+          aria-describedby={describedBy}
           data-action="open-asset"
         >
           {t.assetOpen}
         </a>
-        {item.besideHref ? <OpenBeside href={item.besideHref} title={item.title} /> : null}
+        {item.besideHref ? <OpenBeside href={item.besideHref} title={item.title} describedBy={describedBy} /> : null}
         {item.firstRef ? <ReaderRefLink textRef={item.firstRef}>{item.firstRef}</ReaderRefLink> : null}
       </div>
+    </li>
+  );
+}
+
+/** An asset that cannot be opened, in its place in the list (spec 114): why, and its title where that may be shown. */
+export function UnavailableAssetItem({ title, reason }: { title: string | null; reason: string }) {
+  return (
+    <li className={styles.item} data-asset-unavailable="">
+      {title !== null ? (
+        <p className={styles.title} dir="auto">
+          {title}
+        </p>
+      ) : null}
+      <p className={styles.muted}>{reason}</p>
     </li>
   );
 }
