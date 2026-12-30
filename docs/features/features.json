@@ -3873,7 +3873,7 @@
       "id": "SESS-078",
       "area": "sess",
       "name": "A circle beside the verse each person in the room is reading",
-      "description": "In a room's reader, a 16px circle per member beside the segment they are reading (followers folded into whom they follow as +N, never one's own, three per verse then +N), named for the person, place and followers, hollow when away, ringed for the leader; a click opens a popover with Follow. Nothing on a reader older than 1.3.",
+      "description": "In a room's reader, a 16px circle per member beside the segment they are reading (followers folded into whom they follow as +N, never one's own, three per verse then +N), named for the person, place and followers, hollow when away, ringed for the leader (a member who highlights there comes first, looks different and counts on their own: SESS-090); a click opens a popover with Follow. Nothing on a reader older than 1.3.",
       "status": "built",
       "spec": "068",
       "acs": [
@@ -3895,7 +3895,12 @@
         "e2e/segment-presence.spec.ts"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "112",
+          "date": "2026-12-30"
+        }
+      ]
     },
     {
       "id": "SESS-079",
@@ -4142,10 +4147,20 @@
       "id": "SESS-090",
       "area": "sess",
       "name": "In a room, the words one learner selects are highlighted for everyone, with that learner's circle beside the verse",
-      "description": "",
-      "status": "planned",
+      "description": "In a room's reader, the words a member selects are marked on every other member's page, in that member's colour, once the selection has been still for 300 ms, and unmarked as soon as they clear it, select elsewhere, leave the room's reader or the room, or their connection closes (one that dies without closing goes when the relay notices). A page that shows another language or version marks the whole verse lightly, never other words. Beside each verse they selected is their circle, with a bar under it, named as highlighting there. Only positions are sent, never the words, at most 10 verses at a time, and nothing is kept or recorded. A reader takes at most 400 marks, and circles beside at most 500 verses: past that, the highlights of those who joined last are not drawn, and some marked words have no circle. Followers see and share highlights like anyone. The page does not move, and the viewer's selection and copies stay as they are. Nothing on a reader older than 1.4, or in a broadcast.",
+      "status": "built",
       "spec": "112",
-      "acs": [],
+      "acs": [
+        "112/AC-002",
+        "112/AC-003",
+        "112/AC-004",
+        "112/AC-005",
+        "112/AC-006",
+        "112/AC-007",
+        "112/AC-008",
+        "112/AC-009",
+        "112/AC-011"
+      ],
       "surfaces": [
         "presence",
         "host-integration",
@@ -4166,9 +4181,10 @@
         "packages/relay/src/relay.test.ts",
         "app/src/features/session/selection.test.ts",
         "app/src/features/session/sessions.test.ts",
-        "test/architecture/segments.test.ts"
+        "test/architecture/segments.test.ts",
+        "e2e/shared-highlights.spec.ts"
       ],
-      "since": null,
+      "since": "2026-12-30",
       "changed": []
     },
     {

@@ -134,7 +134,8 @@ segments is null, so it is not sent and ends the one before. The rules for sendi
   changes (AC-007). After a lost connection the current one is sent again with the first status, if it is still allowed.
 - `sel` is in a status only when it changed. The room's `selected` comes back to the sender: when the last one is not what was sent,
   1,200 ms after (longer than the room's one-second window), the whole status is sent again, at most 3 times, so a relay that never
-  answers is not asked for ever. A status without a new selection that the rate limit drops stays lost, as before this spec.
+  answers is not asked for ever. When that moment comes while another selection is settling, nothing is sent and no try is used up: it
+  is looked at again 1,200 ms later. A status without a new selection that the rate limit drops stays lost, as before this spec.
 
 Receiving: `incoming.ts` checks what arrives; a bad selection removes that member's and is reported once. The client's state gets
 `selections`, by member, never the viewer's own, and the same objects while nothing changed. A `selected` for someone not in the list is
