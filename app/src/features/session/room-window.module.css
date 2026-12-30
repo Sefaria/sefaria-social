@@ -230,6 +230,13 @@
   }
 }
 
+/* Spec 108: on a phone, a tall room window leaves the recording card room above it, under the call's strip. */
+@media (max-width: 599px) {
+  .window:has(~ [data-recording-card]) {
+    max-block-size: 45vh;
+  }
+}
+
 /* Spec 050: the owner's confirmation before ending the session for everyone. */
 .confirm {
   display: flex;

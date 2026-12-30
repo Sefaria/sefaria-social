@@ -92,7 +92,7 @@ to `app/src/lib/recording-limits.ts` with the same values. A refused or failed u
 
 ### T-003 The leader sees reconnecting, the limit warning and the exact reason a recording stopped, in English and Hebrew
 
-- Criteria: AC-002, AC-005, AC-006, AC-007, AC-008
+- Criteria: AC-002, AC-004, AC-005, AC-006, AC-007, AC-008
 - Depends on: T-002
 - Verify: `npm test -- RecordButton`, `npm test -- recorder`, `npm run typecheck`, `npm run lint`
 
@@ -102,6 +102,13 @@ to `app/src/lib/recording-limits.ts` with the same values. A refused or failed u
   warning; the stop messages keep `role="alert"` and gain a dismiss button. Nothing changes for other participants.
 - `strings.ts`: English and Hebrew; `recordingUploadFailed` goes. `HH:MM` is the time of day of the last stored chunk.
 - Closing the room during an outage does not wait for the retries: the room closes after a short wait and the upload goes on.
+- A start refused because the room is already being recorded says so in its own words (AC-004).
+- While another room's recording is still stopping, the Record control shows "Stopping…", disabled, with the reconnecting notice, and
+  offers Record again when it ends. Nothing is queued.
+- The notices stay when the leader's own network drops: in the room window while its owner does not lead, and in the call window
+  while the call reconnects or has ended. Why a recording ended by itself is shown in whichever room its leader is.
+- What the recording has to say is always on screen: while no Record control or notice is mounted to say it (the room closed, its
+  window folded or minimised, another room recording), a card in the persistent mount does. Mounted places register themselves.
 
 ### T-004 A browser test records through a loss of the server and gets one asset that plays through it
 

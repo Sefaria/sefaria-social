@@ -501,7 +501,9 @@ describe("recording a session in the owner's browser (spec 041)", () => {
     expect(mixed).toEqual([["mic"], ["mic"]]);
 
     recorders.made[0]!.rec.chunk("chunk 0");
-    await vi.waitFor(() => expect(controller.view()).toEqual({ kind: "failed", roomId: "room-1", reason: "upload" }));
+    await vi.waitFor(() =>
+      expect(controller.view()).toEqual({ kind: "failed", roomId: "room-1", reason: "connection-lost", savedUntil: null }),
+    );
     expect(reports).toEqual(["recording.start", "recording.error"]);
     expect(mediaListeners.size).toBe(0);
     expect(callListeners.size).toBe(0);
@@ -745,7 +747,7 @@ describe("the limits of one recording (spec 108)", () => {
 
   // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
   // @ac 108/AC-008
-  it("lets the controller go when the recorder stopped itself, also with Stop pressed meanwhile", async () => {
+  it("lets the controller go and names the limit when the recorder stopped itself, also with Stop pressed meanwhile", async () => {
     for (const pressStop of [false, true]) {
       const r = await recordingCall();
       await r.controller.start("room-1");
@@ -754,9 +756,9 @@ describe("the limits of one recording (spec 108)", () => {
       r.time.advance(120 * MINUTE - 5_000);
       r.time.tick();
       const stopped = pressStop ? r.controller.stop() : null;
-      await vi.waitFor(() => expect(r.controller.view()).toEqual({ kind: "idle" }));
+      await vi.waitFor(() => expect(r.controller.view()).toEqual({ kind: "stopped", roomId: "room-1", reason: "length-limit" }));
       await stopped;
-      expect(views).toEqual(["stopping", "idle"]);
+      expect(views).toEqual(["stopping", "stopped"]);
       expect(r.api.finished).toEqual([{ id: "rec-1", durationMs: 120 * MINUTE - 5_000 }]);
       await r.controller.start("room-1");
       expect(r.controller.view().kind, "the next recording starts").toBe("recording");

@@ -3,6 +3,7 @@ import type { SurfaceHost } from "@sefaria-social/host-contract";
 import { CallSlot } from "~/features/av/CallSlot";
 import { WatchBar } from "~/features/broadcast/WatchBar";
 import { HostLink } from "~/features/host/HostLink";
+import { RecordingSlot } from "~/features/recording/RecordingSlot";
 import { ReplaySlot } from "~/features/replay/ReplaySlot";
 import { ClosedNotice, FollowBar, MiniView } from "~/features/session/FollowBar";
 import { useLiveRooms, useRoomController } from "~/features/session/use-room-session";
@@ -18,7 +19,8 @@ import { decodeCtx } from "~/lib/ctx";
  * Shiur contexts show only the way back until shiurim are built.
  * The call (spec 034) renders beside these whenever there is one, whatever the route, so it survives every navigation; a
  * recording's replay (spec 042) shares its floating window, one at a time (features/av/window-owner.ts). While watching a
- * broadcast (spec 043, `ctx=social.watch.<id>`), the viewer's bar.
+ * broadcast (spec 043, `ctx=social.watch.<id>`), the viewer's bar. What this browser's recording has to say (spec 108) has a card of
+ * its own while no Record control is on the page to say it.
  */
 export function PersistentView({ host }: { host: SurfaceHost }) {
   return (
@@ -28,6 +30,7 @@ export function PersistentView({ host }: { host: SurfaceHost }) {
       <WatchBar />
       <CallSlot />
       <ReplaySlot />
+      <RecordingSlot />
     </>
   );
 }

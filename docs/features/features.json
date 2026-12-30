@@ -4367,8 +4367,13 @@
       "depends_on": {},
       "tests": [
         "app/src/api.recording-shiur.int.test.ts",
+        "app/src/features/recording/RecordButton.test.tsx",
+        "app/src/features/recording/card-place.test.ts",
         "app/src/features/recording/recorder.test.ts",
-        "app/src/features/recording/uploader.test.ts"
+        "app/src/features/recording/uploader.test.ts",
+        "app/src/features/room/close.test.ts",
+        "app/src/surface/record-session.test.tsx",
+        "app/src/surface/recording-notices.test.tsx"
       ],
       "since": null,
       "changed": []
