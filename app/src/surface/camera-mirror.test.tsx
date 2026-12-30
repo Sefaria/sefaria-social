@@ -87,6 +87,8 @@ describe("your own camera is a mirror (spec 104)", () => {
     teardown.push(() => relay.restore());
     relay.peer(ID, "5151", "Avi Owner");
     Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: vi.fn() }, configurable: true });
+    // Spec 115: this person left the call and stayed in the room, so coming in does not join them and Join call is there.
+    sessionStorage.setItem("social.roomCalls", JSON.stringify({ [ID]: { state: "left", mic: false, camera: false } }));
     const fake = createFakeHost({ url: `/Genesis.1?ctx=social.room.${ID}`, viewer: { id: 4242, name: "Test Learner" } });
     const engine = createFakeEngine();
     const api = {

@@ -24,6 +24,7 @@ import {
   type Preview,
 } from "./media";
 import { documentHostFor } from "~/features/host/document-host";
+import { callRecord, forgetCalls, recordInCall, recordLeft, type RoomCallRecord } from "./call-record";
 import { rememberChoice, rememberDevice, rememberedDevices, type CallChoice } from "./device-memory";
 
 /** Spec 075 AC-003: each remembered device that the browser still lists, and null (the default) for one it does not. */
@@ -103,15 +104,20 @@ export interface CallController {
   open(roomId: string, source?: CallSource): Promise<void>;
   /**
    * Spec 049: straight into a room's call with this microphone and camera, without the pre-join step (entering a room joins its
-   * call). Leaves any other call first; nothing happens if the viewer is already in (or joining) this room's call.
+   * call). Leaves any other call first; nothing happens if the viewer is already in this room's call, or on their way into it.
    */
   enter(roomId: string, choice: CallChoice): Promise<void>;
+  /** Spec 115: what this tab knows of the person and this room's call (in it, or left it), also after a reload. */
+  record(roomId: string): RoomCallRecord | null;
+  /** Spec 115: the person is out of these rooms; what they did with the call there no longer counts. */
+  forget(gone: (roomId: string) => boolean): void;
   /** Joins `key`'s call view only, straight through the pre-join step with every device off (a broadcast's viewer). */
   joinWith(key: string, source: CallSource): Promise<void>;
   mode(): CallMode;
   choose(devices: DeviceChoice): void;
   cancel(): void;
   join(): Promise<void>;
+  /** The person leaves the call. Coming into the room again does not put them back while they stay in it (spec 115 AC-004). */
   leave(): Promise<void>;
   setMic(on: boolean): Promise<void>;
   setCamera(on: boolean): Promise<void>;
@@ -247,6 +253,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
     offMedia.push(
       m.onMutedByHost((source) => {
         if (source === "microphone") {
+          if (!sources.has(roomId)) recordInCall(roomId, { mic: false });
           notice = "muted-by-host";
           emit();
         }
@@ -258,11 +265,13 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
         if (state === "reconnecting") step({ type: "connectionLost", at: Date.now() });
         else if (state === "connected") step({ type: "connected" });
         else if (reason === "removed") {
+          if (!sources.has(roomId)) recordLeft(roomId);
           void teardown();
           step({ type: "removed" });
           report("av.leave", { durationS: seconds(), peakParticipants: peak, reason: "removed" });
         } else if (reason === "elsewhere") {
           // Spec 115 AC-005: reconnecting would push the newer connection out, and it would do the same to this one.
+          if (!sources.has(roomId)) recordLeft(roomId);
           void teardown();
           step({ type: "movedElsewhere" });
           report("av.leave", { durationS: seconds(), peakParticipants: peak, reason: "elsewhere" });
@@ -474,7 +483,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
     if (view.kind === "prejoin") {
       stopPreview();
       step({ type: "cancel" });
-    } else void controller.leave();
+    } else void drop();
   });
 
   /** Spec 075 AC-003: the pre-join step of this room starts from the devices picked last time that the browser still lists. */
@@ -516,6 +525,18 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
     }
   }
 
+  /** Out of the call. Not a choice to leave it by itself: leaving the room or going to another call ends here too. */
+  async function drop(): Promise<void> {
+    if (view.kind === "prejoin") return controller.cancel();
+    if (view.kind !== "connecting" && view.kind !== "in-call" && view.kind !== "reconnecting") return;
+    leaving = true;
+    const done = teardown(); // disconnects before anything else (AC-007)
+    report("av.leave", { durationS: seconds(), peakParticipants: peak });
+    step({ type: "leave" });
+    await done;
+    leaving = false;
+  }
+
   /** From `connecting`: hold the room (a room's call only), connect, and settle. */
   async function joined(roomId: string, devices: DeviceChoice) {
     leaving = false;
@@ -525,6 +546,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
     startedAt = Date.now();
     peak = 0;
     release = sources.has(roomId) ? null : sessions.acquire(roomId, "call");
+    if (!sources.has(roomId)) recordInCall(roomId, { mic: devices.mic, camera: devices.camera });
     const r = await connect(roomId, { mic: devices.mic, camera: devices.camera }, devices);
     if (r === "stale" || controller.view().kind !== "connecting") return;
     if (r === "ok") {
@@ -606,9 +628,10 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
 
     async enter(roomId, choice) {
       if (callRoom(view) === roomId && view.kind !== "ended" && view.kind !== "prejoin") return;
+      if (entering?.roomId === roomId) return;
       if (view.kind === "ended") step({ type: "dismiss" });
       else if (view.kind === "prejoin") controller.cancel();
-      else if (view.kind !== "off") await controller.leave();
+      else if (view.kind !== "off") await drop();
       sources.delete(roomId);
       // Spec 075 AC-003: entering joins directly, with each remembered device the browser still lists. While they are
       // listed the room may be left, or another call started: then this entry is dropped.
@@ -633,10 +656,13 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       await joined(roomId, devices);
     },
 
+    record: callRecord,
+    forget: forgetCalls,
+
     async joinWith(key, source) {
       if (callRoom(view) === key && view.kind !== "ended") return;
       if (view.kind === "ended") step({ type: "dismiss" });
-      else if (view.kind !== "off") await controller.leave();
+      else if (view.kind !== "off") await drop();
       sources.set(key, { ...source, viewer: true });
       // Straight through the pre-join step: nothing to choose, and no device is ever asked for.
       if (!step({ type: "open", roomId: key }) || !step({ type: "join" })) return;
@@ -650,14 +676,9 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
     },
 
     async leave() {
-      if (view.kind === "prejoin") return controller.cancel();
-      if (view.kind !== "connecting" && view.kind !== "in-call" && view.kind !== "reconnecting") return;
-      leaving = true;
-      const done = teardown(); // disconnects before anything else (AC-007)
-      report("av.leave", { durationS: seconds(), peakParticipants: peak });
-      step({ type: "leave" });
-      await done;
-      leaving = false;
+      const roomId = callRoom(view);
+      if (roomId && !sources.has(roomId) && view.kind !== "prejoin" && view.kind !== "ended") recordLeft(roomId);
+      await drop();
     },
 
     async setMic(on) {
@@ -670,6 +691,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       if (view.kind === "in-call" && media) {
         const self = media.participants().find((p) => p.local);
         step({ type: "toggle", mic: self?.mic ?? on });
+        if (controller.mode() === "room") recordInCall(view.roomId, { mic: self?.mic ?? on });
         if (role === "owner") rememberChoice({ mic: self?.mic ?? on }); // spec 049 AC-006
       }
     },
@@ -679,6 +701,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       if (view.kind === "in-call" && media) {
         const self = media.participants().find((p) => p.local);
         step({ type: "toggle", camera: self?.camera ?? on });
+        if (controller.mode() === "room") recordInCall(view.roomId, { camera: self?.camera ?? on });
         if (role === "owner") rememberChoice({ camera: self?.camera ?? on }); // spec 049 AC-006
       }
     },

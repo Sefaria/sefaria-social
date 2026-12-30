@@ -30,6 +30,12 @@ export interface EnlargeOptions {
   fallbackUrl?: string;
 }
 
+/**
+ * What brought the viewer into a room: something they pressed, or only the reader's address (a load, a reload, Back, Forward, a
+ * link, or signing in there).
+ */
+export type EnteredBy = "press" | "address";
+
 export interface RoomController {
   view(): SessionView;
   subscribe(cb: () => void): () => void;
@@ -45,6 +51,8 @@ export interface RoomController {
   leave(roomId: string): void;
   /** Run `cb(roomId)` at the start of every leave, before the room's holds are released (a call ends first, spec 034). */
   onLeave(cb: (roomId: string) => void): () => void;
+  /** Run `cb` each time the viewer has come into a room's context (spec 115: they join its call). */
+  onEntered(cb: (roomId: string, by: EnteredBy) => void): () => void;
   /** Spec 050 AC-002: the room whose session was closed while the viewer was in it (for the notice); null when none. */
   closedRoom(): string | null;
   dismissClosed(): void;
@@ -86,6 +94,7 @@ export function createRoomController(host: SurfaceHost, sessions: RoomSessions =
   let view: SessionView = INITIAL_SESSION;
   const listeners = new Set<() => void>();
   const leaveListeners = new Set<(roomId: string) => void>();
+  const enteredListeners = new Set<(roomId: string, by: EnteredBy) => void>();
   const live = new Map<string, () => void>();
   let contextHold: { roomId: string; release: () => void } | null = null;
   let offClient: (() => void) | null = null;
@@ -176,7 +185,7 @@ export function createRoomController(host: SurfaceHost, sessions: RoomSessions =
     );
   }
 
-  function entered(roomId: string) {
+  function entered(roomId: string, by: EnteredBy) {
     if (enterTimer) clearTimeout(enterTimer);
     enterTimer = null;
     holdContext(roomId);
@@ -185,6 +194,7 @@ export function createRoomController(host: SurfaceHost, sessions: RoomSessions =
     session?.client.followAgain(); // input in the lobby may have paused it; entering means following
     void session?.reader.release(); // R9 step 4: apply the target now that the reader is in the context
     watchClient(roomId);
+    for (const cb of [...enteredListeners]) cb(roomId, by);
   }
 
   function onContext() {
@@ -192,7 +202,7 @@ export function createRoomController(host: SurfaceHost, sessions: RoomSessions =
     const inRoom = ctx?.kind === "room" ? ctx.id : null;
     const current = roomOf(view);
     if (view.kind === "entering") {
-      if (inRoom === view.target.id) entered(inRoom);
+      if (inRoom === view.target.id) entered(inRoom, "press");
       return; // the push may not have landed yet; the timeout abandons an enter that never does
     }
     if (view.kind === "leaving") {
@@ -232,7 +242,7 @@ export function createRoomController(host: SurfaceHost, sessions: RoomSessions =
       // ctx value alone; the stream's keyframe then applies through the open gate.
       holdContext(inRoom);
       step({ type: "enlarge", target: { kind: "room", id: inRoom }, ownPlace: null });
-      entered(inRoom);
+      entered(inRoom, "address");
     }
   }
 
@@ -368,6 +378,10 @@ export function createRoomController(host: SurfaceHost, sessions: RoomSessions =
     onLeave(cb) {
       leaveListeners.add(cb);
       return () => void leaveListeners.delete(cb);
+    },
+    onEntered(cb) {
+      enteredListeners.add(cb);
+      return () => void enteredListeners.delete(cb);
     },
 
     follow(participantId) {

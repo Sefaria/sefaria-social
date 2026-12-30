@@ -3332,7 +3332,7 @@
       "id": "SESS-059",
       "area": "sess",
       "name": "Calls load on demand and survive reading",
-      "description": "No LiveKit code, connection or device request before Join call; the call stays connected through every in-reader navigation; a reload offers Join call and never rejoins by itself.",
+      "description": "No LiveKit code, connection or device request before the viewer joins a call, by Join call or by coming into its room; the call stays connected through every in-reader navigation; a reload offers Join call to someone who had left the call and never rejoins them by itself.",
       "status": "built",
       "spec": "034",
       "acs": [
@@ -3349,7 +3349,12 @@
         "app/src/surface/call.test.tsx"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "115",
+          "date": "2026-12-30"
+        }
+      ]
     },
     {
       "id": "SESS-060",
@@ -3715,7 +3720,12 @@
         "app/src/features/av/call-controller.test.ts"
       ],
       "since": null,
-      "changed": []
+      "changed": [
+        {
+          "spec": "115",
+          "date": "2026-12-30"
+        }
+      ]
     },
     {
       "id": "SESS-074",
@@ -4018,7 +4028,7 @@
       "area": "sess",
       "name": "Coming into a room joins its call",
       "description": "A live card, Enlarge, the room's address, Back or Forward and a reload all join the room's call without another press: the owner with their last choice, or with what they had before a reload, everyone else and anyone who came by an address alone with microphone and camera off. Someone who left the call is not put back while they stay in the room; another tab in the call is not joined twice.",
-      "status": "planned",
+      "status": "built",
       "spec": "115",
       "acs": [
         "115/AC-001",
@@ -4033,7 +4043,9 @@
         "call"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/surface/room-call.test.tsx"
+      ],
       "since": null,
       "changed": []
     },
