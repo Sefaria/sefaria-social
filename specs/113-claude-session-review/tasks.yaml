@@ -1,0 +1,54 @@
+- id: T-001
+  title: A clean Claude session reviews by default, and Codex reviews when named
+  acs: [AC-001, AC-002, AC-003, AC-004, AC-006, AC-010]
+  files:
+    - "factory/review.mjs"
+    - "factory/cli.mjs"
+    - "factory/prompts/claude-review.md"
+    - "factory/test/acceptance-113.test.mjs"
+    - "factory/test/acceptance-088.test.mjs"
+    - "factory/test/review.test.mjs"
+  depends_on: []
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-002
+  title: A Claude review that cannot run says why, with the usage limit as its own reason
+  acs: [AC-005]
+  files:
+    - "factory/review.mjs"
+    - "factory/test/acceptance-113.test.mjs"
+    - "factory/test/review.test.mjs"
+  depends_on: [T-001]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-003
+  title: Each review records its reviewer, one history spans both, and a Claude review lets a task land
+  acs: [AC-007, AC-008]
+  files:
+    - "factory/review.mjs"
+    - "factory/build.mjs"
+    - "factory/test/acceptance-113.test.mjs"
+    - "factory/test/review.test.mjs"
+    - "factory/test/build.test.mjs"
+  depends_on: [T-002]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests"]
+- id: T-004
+  title: The build skill names the clean Claude session, doctor checks it, and the decision is recorded
+  acs: [AC-009, AC-011]
+  files:
+    - ".claude/skills/build-task/SKILL.md"
+    - ".claude/skills/build-spec/SKILL.md"
+    - "factory/doctor.mjs"
+    - "factory/README.md"
+    - "factory/test/acceptance-113.test.mjs"
+    - "factory/test/acceptance-088.test.mjs"
+    - "factory/test/doctor.test.mjs"
+    - "docs/decisions/0018-claude-session-review.md"
+    - "docs/runbooks/working-in-the-factory.md"
+    - "docs/features/features.json"
+    - "docs/features/CHANGELOG.md"
+  depends_on: [T-003]
+  parallel: false
+  verify: ["npm run test:factory", "npm run factory -- doctor --skip-tests", "npm run factory -- atlas"]
+  completes: [OPS-111]

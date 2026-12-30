@@ -1,0 +1,62 @@
+<figure>
+  <svg
+    viewBox="0 0 900 300"
+    width="100%"
+    role="img"
+    aria-label="review run builds the prompt from the base's REVIEW.md and the diff, then starts either a clean Claude session, the default, or Codex when named. The answer is classified, written as evidence and recorded with its reviewer in the review state, which review check and landable read."
+  >
+    <title>The path of one review</title>
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0L10 5L0 10z" fill="currentColor" />
+      </marker>
+    </defs>
+
+    <g fill="none" stroke="currentColor" stroke-width="1.5">
+      <rect x="20" y="100" width="150" height="60" rx="4" />
+      <rect x="230" y="30" width="250" height="84" rx="4" />
+      <rect x="230" y="170" width="250" height="60" rx="4" stroke-dasharray="5 4" />
+      <rect x="540" y="100" width="150" height="60" rx="4" />
+      <rect x="740" y="40" width="150" height="52" rx="4" />
+      <rect x="740" y="170" width="150" height="60" rx="4" />
+    </g>
+
+    <g fill="currentColor" font-size="14" font-family="system-ui, sans-serif" text-anchor="middle">
+      <text x="95" y="126">review run</text>
+      <text x="95" y="144" font-size="12" opacity="0.7">base REVIEW.md + diff</text>
+      <text x="355" y="54">clean Claude session</text>
+      <text x="355" y="72" font-size="12" opacity="0.7">new, nothing saved, cleaned environment</text>
+      <text x="355" y="88" font-size="12" opacity="0.7">tools: Read, Grep, Glob</text>
+      <text x="355" y="104" font-size="12" opacity="0.7">no settings, hooks, skills, CLAUDE.md, MCP</text>
+      <text x="355" y="196">Codex</text>
+      <text x="355" y="214" font-size="12" opacity="0.7">as spec 088: read-only, ephemeral</text>
+      <text x="615" y="126">classify</text>
+      <text x="615" y="144" font-size="12" opacity="0.7">passed, blocking, not run</text>
+      <text x="815" y="62">evidence block</text>
+      <text x="815" y="80" font-size="12" opacity="0.7">names the reviewer</text>
+      <text x="815" y="196">review state</text>
+      <text x="815" y="214" font-size="12" opacity="0.7">reviewer per review</text>
+      <text x="815" y="272" font-size="12" opacity="0.7">read by review check and landable</text>
+    </g>
+
+    <g fill="currentColor" font-size="12" font-family="system-ui, sans-serif" text-anchor="middle" opacity="0.7">
+      <text x="200" y="76">default</text>
+      <text x="196" y="204">--reviewer codex</text>
+    </g>
+
+    <g fill="none" stroke="currentColor" stroke-width="1.5">
+      <path d="M170 118L228 82" marker-end="url(#arrow)" />
+      <path d="M170 142L228 190" stroke-dasharray="5 4" marker-end="url(#arrow)" />
+      <path d="M480 82L538 118" marker-end="url(#arrow)" />
+      <path d="M480 198L538 144" stroke-dasharray="5 4" marker-end="url(#arrow)" />
+      <path d="M690 118L738 78" marker-end="url(#arrow)" />
+      <path d="M690 142L738 188" marker-end="url(#arrow)" />
+      <path d="M815 230V256" marker-end="url(#arrow)" />
+    </g>
+  </svg>
+  <figcaption>
+    One command, two reviewers. The default starts a new headless Claude Code session that is given the diff and the base's
+    <code>REVIEW.md</code> and can only read; Codex runs when named. Everything after the answer is shared, so the blocking, stale
+    and limit rules read one history whoever reviewed.
+  </figcaption>
+</figure>
