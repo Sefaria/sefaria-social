@@ -152,5 +152,11 @@ or adjusts a position.
 | the layer      | `set`, `status`, `subscribe`, `dispose`                            | `segmentRangeLayerSchema`    |
 | `status()`     | a list of the four words above                                     | `segmentRangeStatusesSchema` |
 
+The fake host implements both over the segments a test renders. `renderSegments` also takes `{ ref, texts }`, each text with its `lang`
+and a `version` name; `show({ lang, version? })` changes the one shown. The `versionKey` it reports is a hash of the shown text, one per
+segment as the reader's is: `fakeVersionKey(text)` gives it to a test. `select(parts | null)` makes a selection, and in a browser a real
+one inside those segments counts too; `markedRanges()` lists every mark with its layer and how it is drawn.
+`highlightsSupported: false` builds a 1.3 host.
+
 A browser without the CSS Custom Highlight API gets the whole-segment mark from the reader: decision
 [0017](decisions/0017-highlights-without-the-highlight-api.md).

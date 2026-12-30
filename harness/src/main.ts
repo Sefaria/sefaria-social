@@ -5,8 +5,9 @@
 // Tests configure it before load with `window.__HARNESS_CONFIG__ = { interfaceLang, theme, viewer, … }` (Playwright
 // addInitScript). Sefaria's text API (/api/v3/texts/…) is answered by harness/serve.mjs from recorded fixtures.
 import type { Unmount } from "@sefaria-social/host-contract";
-import { createFakeHost, type Viewer } from "@sefaria-social/host-contract/fake-host";
+import { createFakeHost, type FakeShown, type Viewer } from "@sefaria-social/host-contract/fake-host";
 import { createBrowserFakeHistory } from "./browser-history";
+import { GENESIS } from "./genesis";
 import { loadSurface } from "./load-surface";
 
 declare global {
@@ -25,6 +26,10 @@ declare global {
       sliceScopes?: Record<string, "personal" | "moment">;
       /** false: a contract 1.0 reader, without openBeside (spec 029). */
       besideSupported?: boolean;
+      /** false: a contract 1.3 reader, without the selection and marks on words (spec 112). */
+      highlightsSupported?: boolean;
+      /** The language and version of the verses on this page, from harness/src/genesis.ts (default: Hebrew, "masoretic"). */
+      shows?: FakeShown;
       /** Where to load the surface from (default: this server's own build at /surface/manifest.json); a release's stable manifest in e2e/release.spec.ts. */
       manifestUrl?: string;
       /** The reader's PUBLIC_SOCIAL_ORIGINS: origins the manifest and every file may come from (default: this page's origin). */
@@ -75,7 +80,9 @@ const fake = createFakeHost({
   ...(config.sliceScopes ? { sliceScopes: config.sliceScopes } : {}),
   // contract 1.1 openBeside (spec 029) unless the test asks for a 1.0 reader
   ...(config.besideSupported === false ? { besideSupported: false } : {}),
+  ...(config.highlightsSupported === false ? { highlightsSupported: false } : {}),
 });
+if (config.shows) fake.show(config.shows);
 const { host } = fake;
 // openBeside changes no address in the fake: list the call as soon as it is made (spec 029)
 if (host.openBeside) {
@@ -117,14 +124,10 @@ function renderReaderPane() {
  * A few verses of Genesis on every reader page, rendered as the reader renders segments (spec 068: contract 1.3 decorations
  * need segments to sit beside). Rendered once and kept, like the reader's loaded sections; hidden on social's pages.
  */
-const HARNESS_SEGMENTS = [
-  ...Array.from({ length: 9 }, (_, i) => `Genesis 11:${i + 1}`),
-  ...Array.from({ length: 9 }, (_, i) => `Genesis 12:${i + 1}`),
-];
 function renderSegments(show: boolean) {
   const column = $<HTMLElement>("[data-harness=segments]");
   column.hidden = !show;
-  if (show && !column.childElementCount) fake.renderSegments(HARNESS_SEGMENTS, column);
+  if (show && !column.childElementCount) fake.renderSegments(GENESIS, column);
 }
 
 function wireControls() {

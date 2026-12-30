@@ -1279,18 +1279,25 @@
       "id": "HOST-013",
       "area": "host",
       "name": "SurfaceHost 1.4: the viewer's selection, and marks on words inside segments",
-      "description": "",
-      "status": "planned",
+      "description": "The pinned contract is SurfaceHost 1.4: reader.selection reports what the viewer selected in segment text as positions, never words, and reader.segments.ranges marks words, or the whole segment lightly where the reader shows another language or version. Every value is checked with a schema. The fake host offers both as the reader does, with select(), markedRanges(), show() and highlightsSupported: false for a 1.3 reader, and the harness shows Genesis 11 and 12 in Hebrew and English.",
+      "status": "built",
       "spec": "112",
-      "acs": [],
+      "acs": [
+        "112/AC-001",
+        "112/AC-010"
+      ],
       "surfaces": [
         "presence",
         "host-integration",
         "session"
       ],
       "depends_on": {},
-      "tests": ["packages/host-contract/src/schemas.test.ts", "packages/host-contract/src/pin.test.ts"],
-      "since": null,
+      "tests": [
+        "packages/host-contract/src/schemas.test.ts",
+        "packages/host-contract/src/pin.test.ts",
+        "packages/host-contract/src/fake-host.test.ts"
+      ],
+      "since": "2026-12-30",
       "changed": []
     },
     {
