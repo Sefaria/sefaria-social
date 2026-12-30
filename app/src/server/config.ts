@@ -6,7 +6,7 @@ import { z } from "zod";
 /** Coolify substitutes "" for a variable not set on the app: an empty value means unset (spec 040). */
 const emptyIsUnset = (v: unknown) => (v === "" ? undefined : v);
 
-const Variables = z.object({
+const Env = z.object({
   /** Postgres connection string, for example postgres://user:pass@host:5432/sefaria_social. */
   DATABASE_URL: z.string().min(1).default("postgres://localhost:5432/sefaria_social"),
   /** Django's published keys: https://<sefaria origin>/.well-known/sefaria-social-jwks.json */
@@ -93,7 +93,7 @@ const Variables = z.object({
 });
 
 /** The two grants sign the same text, so with one secret each content host would accept the other's. */
-const Env = Variables.refine((c) => !c.SEFARIA_ASSETS_GRANT_SECRET || c.SEFARIA_ASSETS_GRANT_SECRET !== c.ASSET_CONTENT_SECRET, {
+const Checked = Env.refine((c) => !c.SEFARIA_ASSETS_GRANT_SECRET || c.SEFARIA_ASSETS_GRANT_SECRET !== c.ASSET_CONTENT_SECRET, {
   path: ["SEFARIA_ASSETS_GRANT_SECRET"],
 });
 
@@ -104,7 +104,7 @@ let cached: Config | undefined;
 /** The validated configuration. Throws (without echoing values) when a variable is malformed. */
 export function getConfig(): Config {
   if (cached) return cached;
-  const parsed = Env.safeParse(process.env);
+  const parsed = Checked.safeParse(process.env);
   if (!parsed.success) {
     const names = [...new Set(parsed.error.issues.map((i) => String(i.path[0])))].join(", ");
     throw new Error(`Invalid server configuration: ${names}. See docs/runbooks/server.md for the variables.`);
