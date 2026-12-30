@@ -182,7 +182,7 @@ describe("the leader's own network drops while they record (spec 108)", () => {
     expect(p.$("[data-social-call] [data-action=stop-recording]")).toBeNull();
     expect(p.texts("[data-recording-announcement]")).toEqual([RECONNECTING]);
 
-    await act(async () => call.drop("disconnected", "other"));
+    await act(async () => call.drop("disconnected", "removed"));
     await vi.waitFor(() => expect(p.$("[data-social-call=ended]")).not.toBeNull());
     expect(p.texts("[data-social-call=ended] [data-recording-reconnecting]")).toEqual([RECONNECTING]);
     await p.says((o) => o.onChange?.("failed", { reason: "connection-lost", savedUntil: null }));
