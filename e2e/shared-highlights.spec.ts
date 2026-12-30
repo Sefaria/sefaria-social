@@ -4,7 +4,7 @@
 //
 // What each page draws is written down by the page itself, once a frame (`watchMarks`), so a time is the difference between two
 // moments the pages noted, not how fast the test asks. One slow moment of a busy machine must not fail a journey, and code that is
-// too slow is slow every time: so each time limit is held by the fastest of three rounds, and what happens by every round.
+// too slow is slow every time: so each time limit is held by the median of three rounds, and what happens by every round.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { STACK } from "./stack/config";
 import { tokenFor, type Persona } from "./stack/tokens";
@@ -29,7 +29,7 @@ interface Drawn {
 interface Notes {
   /** Everything this page has drawn, whenever it changed. */
   drawn: (Drawn & { at: number })[];
-  /** When the page's own selection last changed. */
+  /** When the words selected on this page last changed. */
   selectedAt: number;
 }
 type Harness = Window & {
@@ -41,7 +41,13 @@ type Harness = Window & {
 function watchMarks() {
   const notes: Notes = { drawn: [], selectedAt: 0 };
   (window as unknown as Harness).__notes = notes;
-  document.addEventListener("selectionchange", () => (notes.selectedAt = Date.now()));
+  // The browser can fire for a selection that is the same: that is no change.
+  let selection = "";
+  document.addEventListener("selectionchange", () => {
+    const now = getSelection()?.toString() ?? "";
+    if (now !== selection) notes.selectedAt = Date.now();
+    selection = now;
+  });
   const NAME = "surface-mark-";
   let last = JSON.stringify({ words: [], verses: [] });
   const look = () => {
@@ -92,15 +98,16 @@ async function learner(
       ...more,
     },
   );
-  const page = await context.newPage();
-  /** Every message on the page's sockets, both ways. */
+  /** Every message on this person's sockets, both ways, whichever page they have open. */
   const frames: string[] = [];
-  page.on("websocket", (socket) => {
-    const keep = ({ payload }: { payload: string | Buffer }) => void frames.push(payload.toString());
-    socket.on("framesent", keep);
-    socket.on("framereceived", keep);
-  });
-  return { context, page, token, frames };
+  context.on("page", (opened) =>
+    opened.on("websocket", (socket) => {
+      const keep = ({ payload }: { payload: string | Buffer }) => void frames.push(payload.toString());
+      socket.on("framesent", keep);
+      socket.on("framereceived", keep);
+    }),
+  );
+  return { context, page: await context.newPage(), token, frames };
 }
 type Learner = Awaited<ReturnType<typeof learner>>;
 
@@ -208,6 +215,8 @@ const drawn = async (page: Page) => {
 };
 /** When the page began to draw what it draws now. */
 const drawnAt = async (page: Page) => (await notes(page)).at(-1)?.at ?? NaN;
+/** The middle one of three. */
+const median = (times: number[]) => [...times].sort((a, b) => a - b)[1];
 const NOTHING = { words: [], verses: [] };
 
 const highlighters = (page: Page) => page.locator("button[data-circle][data-highlighting]");
@@ -272,11 +281,13 @@ test.describe("shared highlights in a room", () => {
     const shown: number[] = [];
     const positions: Position[] = [];
     const chosen = whole.split(" ");
+    const phrases: { ref: string; words: string }[] = [];
     for (const { ref, from, to } of rounds) {
       const words = await wordsOf(leader.page, ref, from, to);
       await selectWords(leader.page, ref, from, to);
       expect(await selected(leader.page)).toBe(words);
       chosen.push(...words.split(" "));
+      phrases.push({ ref, words });
       const start = from ? (await wordsOf(leader.page, ref, 0, from - 1)).length + 1 : 0;
       positions.push({ ref, lang: "he", start, end: start + words.length });
 
@@ -290,13 +301,14 @@ test.describe("shared highlights in a room", () => {
       }
       expect(await now()).toEqual(before);
     }
-    expect(Math.min(...shown), `shown after ${shown.join(", ")} ms`).toBeLessThanOrEqual(LIMIT_MS);
+    expect(median(shown), `shown after ${shown.join(", ")} ms`).toBeLessThanOrEqual(LIMIT_MS);
+    // Never before the 300 ms were over. No allowance for frames: a drawing is noted when it is seen, which can only be later.
+    expect(Math.min(...shown), `shown after ${shown.join(", ")} ms`).toBeGreaterThanOrEqual(0);
 
     // In Dana's colour: that of the ring of her circle.
     const ring = await other.page
       .locator('[data-circle="7711"][data-highlighting]')
       .evaluate((b) => (b as HTMLElement).style.getPropertyValue("--circle-tone"));
-    expect((await notes(other.page)).flatMap((d) => d.words.map((w) => w.tone))).toEqual(rounds.map(() => ring));
 
     // Clearing: a click elsewhere in the text.
     const gone: number[] = [];
@@ -310,30 +322,58 @@ test.describe("shared highlights in a room", () => {
       await selectWords(leader.page, ref, from, to);
       await expect.poll(async () => (await drawn(other.page)).words.map(([at]) => at)).toEqual([ref]);
     }
-    expect(Math.min(...gone), `gone after ${gone.join(", ")} ms`).toBeLessThanOrEqual(LIMIT_MS);
+    expect(median(gone), `gone after ${gone.join(", ")} ms`).toBeLessThanOrEqual(LIMIT_MS);
 
-    // Out of the room's reader, to the room's own page, which shows no text: the highlight goes, and Dana stays in the room.
-    await leader.page.locator("[data-action=show-room-window]").click();
-    await leader.page.locator("[data-action=minimise]").click();
-    await expect(leader.page.locator("[data-harness=location]")).toHaveText(`/social/r/${room}`);
-    await expect.poll(() => drawn(other.page)).toEqual(NOTHING);
-    await expect(other.page.locator('[data-circle="7711"][data-highlighting]')).toHaveCount(0);
-    await other.page.locator("[data-action=show-room-window]").click();
-    await expect(other.page.locator('[data-participant="7711"]')).toHaveCount(1);
-    await fold(other.page);
+    // Going out of the room's reader to the room's own page, which shows no text, and closing the page. Both are timed from just
+    // before the test asks for them, on the same computer's clock: a little too long, never too short.
+    const left: number[] = [];
+    const closed: number[] = [];
+    const words = await wordsOf(other.page, V3, 0, 1);
+    const highlighted = async () => {
+      await selectWords(leader.page, V3, 0, 1);
+      await expect.poll(() => drawn(other.page)).toEqual({ words: [[V3, words]], verses: [] });
+      await expect(other.page.locator('[data-circle="7711"][data-highlighting]')).toHaveCount(1);
+    };
+    for (let round = 0; round < 3; round++) {
+      await highlighted();
+      await leader.page.locator("[data-action=show-room-window]").click();
+      const leaving = Date.now();
+      await leader.page.locator("[data-action=minimise]").click();
+      await expect.poll(() => drawn(other.page)).toEqual(NOTHING);
+      left.push((await drawnAt(other.page)) - leaving);
+      await expect(leader.page.locator("[data-harness=location]")).toHaveText(`/social/r/${room}`);
+      await expect(other.page.locator('[data-circle="7711"][data-highlighting]')).toHaveCount(0);
+      // Dana is still in the room.
+      await other.page.locator("[data-action=show-room-window]").click();
+      await expect(other.page.locator('[data-participant="7711"]')).toHaveCount(1);
+      await fold(other.page);
 
-    // Back in, she selects again, and closes the page.
-    await leader.page.locator("[data-action=enter]").click();
-    await expect(leader.page.locator("[data-harness=ctx]")).toHaveText(`social.room.${room}`);
-    await fold(leader.page);
-    await selectWords(leader.page, V3, 0, 1);
-    const last = await wordsOf(leader.page, V3, 0, 1);
-    await expect.poll(() => drawn(other.page)).toEqual({ words: [[V3, last]], verses: [] });
-    await expect(other.page.locator('[data-circle="7711"][data-highlighting]')).toHaveCount(1);
-    await leader.context.close();
-    await expect.poll(() => drawn(other.page)).toEqual(NOTHING);
-    await expect(other.page.locator('[data-circle="7711"]')).toHaveCount(0);
+      await leader.page.locator("[data-action=enter]").click();
+      await expect(leader.page.locator("[data-harness=ctx]")).toHaveText(`social.room.${room}`);
+      await fold(leader.page);
+      await highlighted();
+      const closing = Date.now();
+      await leader.page.close();
+      await expect.poll(() => drawn(other.page)).toEqual(NOTHING);
+      closed.push((await drawnAt(other.page)) - closing);
+      await expect(other.page.locator('[data-circle="7711"]')).toHaveCount(0);
+
+      leader.page = await leader.context.newPage();
+      await leader.page.goto(`/Genesis.12?ctx=social.room.${room}`);
+      await fold(leader.page);
+    }
+    expect(median(left), `gone after leaving: ${left.join(", ")} ms`).toBeLessThanOrEqual(LIMIT_MS);
+    expect(median(closed), `gone after closing: ${closed.join(", ")} ms`).toBeLessThanOrEqual(LIMIT_MS);
     expect(await now()).toEqual(before);
+
+    // At every moment Avi's page drew nothing, or words of one of the rounds in Dana's colour. (A stall in the middle of a selection
+    // lets a shorter one through on the way: that is right, and still words of that round.)
+    const history = (await notes(other.page)).map((d) => d.words);
+    expect(history.filter((marks) => marks.length > 1)).toEqual([]);
+    expect(
+      history.flat().filter(({ ref, text }) => !text.trim() || !phrases.some((p) => p.ref === ref && p.words.includes(text))),
+    ).toEqual([]);
+    expect([...new Set(history.flat().map((mark) => mark.tone))]).toEqual([ring]);
 
     // Miriam, who reads in English, never saw a word marked, at any moment.
     expect((await notes(english.page)).flatMap((d) => d.words)).toEqual([]);
@@ -346,8 +386,7 @@ test.describe("shared highlights in a room", () => {
     for (const { frames } of [leader, other, english])
       expect(frames.filter((f) => chosen.some((word) => f.includes(word)))).toEqual([]);
 
-    await other.context.close();
-    await english.context.close();
+    for (const { context } of [leader, other, english]) await context.close();
   });
 
   // @ac 112/AC-011
