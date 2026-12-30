@@ -171,7 +171,7 @@ describe("enlarging a shared screen (spec 101)", () => {
     // the same track on the tile and in the dialog
     expect(t.call.attached.filter((a) => a.participantId === "u:5151" && a.source === "screen")).toHaveLength(2);
     const inDialog = [...dialog!.querySelectorAll("button[data-action]")].map((b) => b.getAttribute("data-action"));
-    expect(inDialog).toEqual(["screen-back", "mic", "camera", "screen", "devices", "leave-call"]);
+    expect(inDialog).toEqual(["screen-back", "move-faces", "hide-faces", "mic", "camera", "screen", "devices", "leave-call"]);
     expect(dialog?.contains(document.activeElement)).toBe(true);
   });
 

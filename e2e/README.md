@@ -24,5 +24,6 @@ side window, leaves it there and reloads; and has the same person come in from a
 
 - On macOS, Chromium launched from a sandboxed tool cannot capture its fake microphone (`getUserMedia({ audio })` never
   resolves), so the journey joins with the microphone off there and records that audio and mute were not checked. Linux (CI)
-  checks them; `E2E_CALL_AUDIO=1` forces them on.
+  checks them; `E2E_CALL_AUDIO=1` forces them on. `e2e/room-call.spec.ts` turns the microphone on and has no such way round, so it
+  needs a browser that can capture it.
 - Ports can be moved off a developer's own servers: `E2E_API_PORT`, `E2E_RELAY_PORT`, `E2E_JWKS_PORT`, `E2E_LIVEKIT_PORT`.

@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
-// Spec 048 AC-007, the call's side: clicking another person's tile follows them in the room. The tiles are rendered with a
-// fake call controller (no media), so only the click is under test.
+// The call's tiles on their own: photos and initials (spec 106), the click that follows a person (spec 048 AC-007), and the faces
+// over an enlarged screen (spec 110). A fake controller stands in for the call: without media, except on the fake engine's call
+// where the test reads which people's video is asked for.
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { click, render } from "~/features/session/test-surface";
 import type { CallController } from "./call-controller";
+import { CallWindowSize } from "./CallWindow";
 import type { CallParticipant } from "./media";
 import { Pill } from "./Pill";
+import { ScreenStageContext } from "./screen-stage-context";
+import { createFakeEngine } from "./test-media";
 import { Tiles } from "./Tiles";
+import { setStageVisible } from "./video-visibility";
 
 const teardown: (() => void)[] = [];
 afterEach(() => {
@@ -107,5 +112,86 @@ describe("call tiles (spec 048)", () => {
     expect(tile("u:4242")).toBeNull();
     await click(tile("u:5151"));
     expect(onPick.mock.calls).toEqual([["u:5151"]]);
+  });
+});
+
+describe("the tiles of the faces panel (spec 110)", () => {
+  const me = person("u:4242", "Avi Cohen", true);
+  const dana = { ...person("u:5151", "Dana Levi"), camera: true, screen: true };
+  const ruth = { ...person("u:6161", "Ruth Bar"), camera: true, speaking: true };
+
+  /** An owner's controller on a connected fake call, so everything a tile can offer the owner is on offer. */
+  const onCall = async () => {
+    const engine = createFakeEngine();
+    await engine.connect({
+      url: "wss://call.test",
+      token: "test",
+      mic: true,
+      camera: true,
+      audioDeviceId: null,
+      videoDeviceId: null,
+    });
+    const media = engine.last();
+    const controller = { media: () => media, role: () => "owner" } as unknown as CallController;
+    return { controller, told: () => [...media.visible] };
+  };
+
+  // @feature SESS-086 The faces stay in view over an enlarged shared screen, and can be tucked away
+  // @ac 110/AC-003
+  it("draws four faces in the call window's order and counts the rest, whatever the window's size", async () => {
+    const others = [person("u:7171", "Eli"), person("u:8181", "Noa"), person("u:9191", "Tal")];
+    const participants = [dana, ruth, me, ...others];
+    for (const size of ["large", "pill", "strip"] as const) {
+      const { controller, told } = await onCall();
+      const tiles = createElement(Tiles, { controller, participants, faces: true });
+      const view = await render(createElement(CallWindowSize.Provider, { value: size }, tiles));
+      teardown.push(view.unmount);
+      const faces = [...view.el.querySelectorAll("[data-participant]")].map((el) => el.getAttribute("data-participant"));
+      expect(faces, size).toEqual(["u:4242", "u:5151", "u:6161", "u:7171"]);
+      expect(view.el.querySelector("[data-more-participants]")?.textContent, size).toBe("+2");
+      expect(told(), size).toEqual(["u:5151", "u:6161", "u:7171"]);
+    }
+  });
+
+  // @feature SESS-086 The faces stay in view over an enlarged shared screen, and can be tucked away
+  // @ac 110/AC-003
+  it("draws no tile of the shared screen, and none of the call window's controls on a face", async () => {
+    const { controller } = await onCall();
+    const tiles = createElement(Tiles, { controller, participants: [me, dana, ruth], faces: true, onPick: () => {} });
+    const view = await render(createElement(ScreenStageContext.Provider, { value: { enlarge: () => {} } }, tiles));
+    teardown.push(view.unmount);
+    expect(view.el.querySelectorAll("[data-participant-screen]")).toHaveLength(0);
+    expect([...view.el.querySelectorAll("button")].map((b) => b.dataset.action)).toEqual([]);
+    expect(view.el.querySelector('[data-participant="u:5151"] video')?.getAttribute("aria-label")).toBe("Dana Levi");
+    expect(view.el.querySelector('[data-participant="u:6161"]')?.getAttribute("data-speaking")).toBe("true");
+  });
+
+  // @feature SESS-086 The faces stay in view over an enlarged shared screen, and can be tucked away
+  // @ac 110/AC-006
+  it("receives video for the faces while they show, and only the window's tiles and the share's once they are gone", async () => {
+    const { controller, told } = await onCall();
+    const eli = person("u:7171", "Eli");
+    const inWindow = await render(createElement(Tiles, { controller, participants: [me, eli] }));
+    teardown.push(inWindow.unmount);
+    const faces = await render(createElement(Tiles, { controller, participants: [me, ruth], faces: true }));
+    teardown.push(faces.unmount);
+    setStageVisible(controller.media()!, "u:5151");
+    expect(told().sort()).toEqual(["u:5151", "u:6161", "u:7171"]);
+    faces.unmount();
+    expect(told().sort()).toEqual(["u:5151", "u:7171"]);
+    inWindow.unmount();
+    expect(told()).toEqual(["u:5151"]);
+  });
+
+  // @feature SESS-086 The faces stay in view over an enlarged shared screen, and can be tucked away
+  // @ac 110/AC-006
+  it("keeps the faces' video when the call window folds and draws no tiles", async () => {
+    const { controller, told } = await onCall();
+    const inWindow = await render(createElement(Tiles, { controller, participants: [me, dana, ruth] }));
+    teardown.push(inWindow.unmount);
+    const faces = await render(createElement(Tiles, { controller, participants: [me, dana, ruth], faces: true }));
+    teardown.push(faces.unmount);
+    inWindow.unmount();
+    expect(told()).toEqual(["u:5151", "u:6161"]);
   });
 });
