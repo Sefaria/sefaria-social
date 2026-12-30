@@ -48,6 +48,7 @@ export type ErrorCode =
   | "asset.refs_unavailable"
   | "asset.not_verified"
   | "asset.source_unavailable"
+  | "asset.moved"
   | "shiur.not_found"
   | "auth.mcp_not_allowed"
   | "internal";
@@ -101,6 +102,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   "asset.refs_unavailable": "Sefaria cannot check the asset's refs right now. Nothing was saved; try again shortly.",
   "asset.not_verified": "Publishing an asset needs a verified profile.",
   "asset.source_unavailable": "Sefaria cannot give this asset right now. Nothing was saved; try again shortly.",
+  "asset.moved": "Assets are now kept in Sefaria. Save and manage them on your Voices profile.",
   "shiur.not_found": "Shiur not found.",
   "auth.mcp_not_allowed": "A token issued through the Sefaria connector can only save assets.",
   internal: "Something went wrong.",

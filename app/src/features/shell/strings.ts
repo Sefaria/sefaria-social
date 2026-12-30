@@ -463,6 +463,8 @@ const STRINGS = {
     // spec 114
     assetNotNow: "This asset cannot be opened right now.",
     assetOutsideContent: "This page loads content from outside Sefaria.",
+    assetsOnVoices: (name: string) => `See ${name}'s assets on Voices`,
+    myAssetsOnVoices: "Your assets are on Voices",
     assetsHeading: "Claude assets",
     assetsNone: "No published assets yet.",
     myAssetsHeading: "Your assets",
@@ -940,6 +942,8 @@ const STRINGS = {
     // spec 114
     assetNotNow: "לא ניתן לפתוח את הנכס הזה כרגע.",
     assetOutsideContent: "הדף הזה טוען תוכן מחוץ לספריא.",
+    assetsOnVoices: (name: string) => `לנכסים של ${name} ב־Voices`,
+    myAssetsOnVoices: "הנכסים שלך נמצאים ב־Voices",
     assetsHeading: "נכסי Claude",
     assetsNone: "עדיין אין נכסים שפורסמו.",
     myAssetsHeading: "הנכסים שלך",

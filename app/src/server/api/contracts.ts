@@ -1320,7 +1320,14 @@ export const PublicClaudeAsset = z.object({
   contentUrl: z.url(),
   publishedAt: Iso,
 });
-export const ProfileClaudeAssets = z.object({ assets: z.array(PublicClaudeAsset) });
+export const ProfileClaudeAssets = z.object({
+  assets: z.array(PublicClaudeAsset),
+  /**
+   * Spec 114: present only while Sefaria stores the assets, and then `assets` is empty: the person's assets on Voices, null when
+   * their address there is not known, and the address that opens the signed-in person's own.
+   */
+  voices: z.object({ profileUrl: z.url().nullable(), ownProfileUrl: z.url() }).optional(),
+});
 
 const ClaudeAssetParams = z.object({ assetId: z.uuid() });
 const ContentParams = z.object({ versionId: z.uuid() });
@@ -1350,12 +1357,12 @@ export const saveClaudeAsset = defineEndpoint({
   method: "POST",
   path: "/api/v1/claude-assets",
   summary:
-    "Save an HTML file as a Claude asset or a new version (spec 060). The manifest in the file is the source of its title and refs; Sefaria checks every ref. dryRun checks without storing.",
+    "Save an HTML file as a Claude asset or a new version (spec 060). The manifest in the file is the source of its title and refs; Sefaria checks every ref. dryRun checks without storing. 410 asset.moved when Sefaria stores the assets (spec 114).",
   tags: ["claude-assets"],
   mcp: true,
   body: ClaudeAssetInput,
   maxBodyBytes: CLAUDE_ASSET_BODY_BYTES,
-  errors: [404, 429, 503],
+  errors: [404, 410, 429, 503],
   responses: saveResponses,
 });
 
@@ -1364,11 +1371,11 @@ export const importClaudeAsset = defineEndpoint({
   method: "POST",
   path: "/api/v1/claude-assets/import",
   summary:
-    "Fetch a raw HTML file once from a public https URL and save it like an upload (spec 060 AC-007). Claude links are refused with the two working routes named.",
+    "Fetch a raw HTML file once from a public https URL and save it like an upload (spec 060 AC-007). Claude links are refused with the two working routes named. 410 asset.moved when Sefaria stores the assets (spec 114).",
   tags: ["claude-assets"],
   mcp: true,
   body: ClaudeAssetImportInput,
-  errors: [404, 429, 503],
+  errors: [404, 410, 429, 503],
   responses: saveResponses,
 });
 
@@ -1388,10 +1395,11 @@ export const deleteClaudeAsset = defineEndpoint({
   operationId: "deleteClaudeAsset",
   method: "DELETE",
   path: "/api/v1/claude-assets/{assetId}",
-  summary: "Delete one of the caller's assets with its versions and files (spec 060).",
+  summary:
+    "Delete one of the caller's assets with its versions and files (spec 060). 410 asset.moved when Sefaria stores the assets (spec 114).",
   tags: ["claude-assets"],
   params: ClaudeAssetParams,
-  errors: [404],
+  errors: [404, 410],
   responses: { 204: { description: "Deleted." } },
 });
 
@@ -1425,11 +1433,12 @@ export const publishClaudeAsset = defineEndpoint({
   operationId: "publishClaudeAsset",
   method: "POST",
   path: "/api/v1/claude-assets/{assetId}/publish",
-  summary: "Publish a version (the current one by default) to the segments it covers; needs a verified profile (spec 062).",
+  summary:
+    "Publish a version (the current one by default) to the segments it covers; needs a verified profile (spec 062). 410 asset.moved when Sefaria stores the assets (spec 114).",
   tags: ["claude-assets"],
   params: ClaudeAssetParams,
   body: PublishInput,
-  errors: [403, 404],
+  errors: [403, 404, 410],
   responses: { 200: { description: "The asset, with its published version.", schema: ClaudeAsset } },
 });
 
@@ -1437,10 +1446,10 @@ export const unpublishClaudeAsset = defineEndpoint({
   operationId: "unpublishClaudeAsset",
   method: "POST",
   path: "/api/v1/claude-assets/{assetId}/unpublish",
-  summary: "Take an asset off the segments it covers (spec 062).",
+  summary: "Take an asset off the segments it covers (spec 062). 410 asset.moved when Sefaria stores the assets (spec 114).",
   tags: ["claude-assets"],
   params: ClaudeAssetParams,
-  errors: [404],
+  errors: [404, 410],
   responses: { 200: { description: "The asset, with no published version.", schema: ClaudeAsset } },
 });
 
@@ -1460,7 +1469,8 @@ export const getProfileClaudeAssets = defineEndpoint({
   operationId: "getProfileClaudeAssets",
   method: "GET",
   path: "/api/v1/profiles/{profileId}/claude-assets",
-  summary: "A person's published, not hidden Claude assets, newest first (spec 063). Public.",
+  summary:
+    "A person's published, not hidden Claude assets, newest first (spec 063); when Sefaria stores the assets, none, and where they are on Voices (spec 114). Public.",
   tags: ["claude-assets", "profiles"],
   access: "public",
   params: z.object({ profileId: z.uuid() }),

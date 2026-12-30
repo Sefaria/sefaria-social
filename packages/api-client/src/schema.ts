@@ -180,7 +180,7 @@ export interface paths {
         /** The caller's own Claude assets, newest first, hidden ones marked (spec 060). */
         get: operations["listMyClaudeAssets"];
         put?: never;
-        /** Save an HTML file as a Claude asset or a new version (spec 060). The manifest in the file is the source of its title and refs; Sefaria checks every ref. dryRun checks without storing. */
+        /** Save an HTML file as a Claude asset or a new version (spec 060). The manifest in the file is the source of its title and refs; Sefaria checks every ref. dryRun checks without storing. 410 asset.moved when Sefaria stores the assets (spec 114). */
         post: operations["saveClaudeAsset"];
         delete?: never;
         options?: never;
@@ -199,7 +199,7 @@ export interface paths {
         get: operations["getClaudeAsset"];
         put?: never;
         post?: never;
-        /** Delete one of the caller's assets with its versions and files (spec 060). */
+        /** Delete one of the caller's assets with its versions and files (spec 060). 410 asset.moved when Sefaria stores the assets (spec 114). */
         delete: operations["deleteClaudeAsset"];
         options?: never;
         head?: never;
@@ -215,7 +215,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Publish a version (the current one by default) to the segments it covers; needs a verified profile (spec 062). */
+        /** Publish a version (the current one by default) to the segments it covers; needs a verified profile (spec 062). 410 asset.moved when Sefaria stores the assets (spec 114). */
         post: operations["publishClaudeAsset"];
         delete?: never;
         options?: never;
@@ -232,7 +232,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Take an asset off the segments it covers (spec 062). */
+        /** Take an asset off the segments it covers (spec 062). 410 asset.moved when Sefaria stores the assets (spec 114). */
         post: operations["unpublishClaudeAsset"];
         delete?: never;
         options?: never;
@@ -283,7 +283,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Fetch a raw HTML file once from a public https URL and save it like an upload (spec 060 AC-007). Claude links are refused with the two working routes named. */
+        /** Fetch a raw HTML file once from a public https URL and save it like an upload (spec 060 AC-007). Claude links are refused with the two working routes named. 410 asset.moved when Sefaria stores the assets (spec 114). */
         post: operations["importClaudeAsset"];
         delete?: never;
         options?: never;
@@ -641,7 +641,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A person's published, not hidden Claude assets, newest first (spec 063). Public. */
+        /** A person's published, not hidden Claude assets, newest first (spec 063); when Sefaria stores the assets, none, and where they are on Voices (spec 114). Public. */
         get: operations["getProfileClaudeAssets"];
         put?: never;
         post?: never;
@@ -2094,6 +2094,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description Error. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description The request body is larger than 12 MiB (request.too_large). */
             413: {
                 headers: {
@@ -2273,6 +2282,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description Error. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description A dependency is unavailable (auth.unavailable, webhook.unavailable). */
             503: {
                 headers: {
@@ -2392,6 +2410,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description Error. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description The request body is larger than 64 KiB (request.too_large). */
             413: {
                 headers: {
@@ -2497,6 +2524,15 @@ export interface operations {
             };
             /** @description Not found, or not visible to this caller (for example room.not_found). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error. */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2795,6 +2831,15 @@ export interface operations {
             };
             /** @description Not found, or not visible to this caller (for example room.not_found). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error. */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4567,6 +4612,11 @@ export interface operations {
                             /** Format: uuid */
                             versionId: string;
                         }[];
+                        voices?: {
+                            /** Format: uri */
+                            ownProfileUrl: string;
+                            profileUrl: string | null;
+                        };
                     };
                 };
             };

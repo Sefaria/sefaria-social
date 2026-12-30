@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getRouter } from "~/router";
+import type { EndpointSpec } from "~/server/http/endpoint";
 import { assetHtml, fakeAsset, startFakeSefaria, type FakeSefaria } from "../../test/integration/fake-sefaria";
 
 type Saved = { asset: { id: string }; version: { id: string } };
@@ -136,7 +137,8 @@ describe("spec 114: Social's own asset writes are closed", () => {
   it("closes every endpoint of Social's assets that writes, whatever is added later", async () => {
     const { h, u } = await load();
     const { ENDPOINTS } = await import("./server/api/contracts");
-    const writes = ENDPOINTS.filter((e) => e.path.startsWith(ASSETS) && e.method !== "GET");
+    const all: readonly EndpointSpec[] = ENDPOINTS;
+    const writes = all.filter((e) => e.path.startsWith(ASSETS) && e.method !== "GET");
     const answers: string[] = [];
     for (const e of writes)
       answers.push(
