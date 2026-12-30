@@ -115,7 +115,7 @@ recording_state_chunks  recording_id → session_recordings (cascade) · seq int
 
 - `POST /api/v1/rooms/:roomId/recordings` (owner) → `201 { id }`, status `recording`; 409 when the room already has one running.
 - `POST /api/v1/recordings/:id/finish { durationMs }` (the recorder) → `ready`.
-- A recording whose last upload is more than 2 minutes old is finalised on read (`ready` with what arrived; duration from the
+- A recording whose last upload is more than 12 minutes old (spec 108) is finalised on read (`ready` with what arrived; duration from the
   last state message). A recording with no media and no state is deleted then.
 - `GET /api/v1/rooms/:roomId/recordings` (members): newest first. `GET /api/v1/recordings/:id` (members of its room): metadata.
   `GET /api/v1/recordings/:id/state`: the `Recording` v1 document (also the download). `GET /api/v1/recordings/:id/media`: the
