@@ -53,6 +53,7 @@ export function FacesPanel({
   const toggle = () => {
     pressed.current = true;
     setMenu(false);
+    drag.cancel(); // hiding removes the handle, which would not hear the pointer let go
     onChange({ ...state, collapsed: !collapsed });
   };
   return (

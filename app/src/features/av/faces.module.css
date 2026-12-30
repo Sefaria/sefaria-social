@@ -136,24 +136,6 @@
 }
 
 .button {
-  margin-inline-start: var(--sefaria-space-1);
-}
-
-.bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sefaria-space-1);
-  margin-block-end: var(--sefaria-space-1);
-}
-
-.title {
-  flex: 1;
-  padding-inline: var(--sefaria-space-1);
-  color: var(--sefaria-color-text-muted);
-}
-
-.button {
   min-inline-size: 24px;
   min-block-size: 28px;
   padding-inline: var(--sefaria-space-2);

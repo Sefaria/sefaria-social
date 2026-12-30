@@ -97,5 +97,5 @@ export function useFacesDrag({
     return was && detail > 0;
   };
 
-  return { offset, handlers, endsDrag };
+  return { offset, handlers, endsDrag, cancel: stop };
 }
