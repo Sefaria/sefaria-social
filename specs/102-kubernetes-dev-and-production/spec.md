@@ -2,7 +2,7 @@
 id: "102"
 title: Social runs on Kubernetes in the dev cluster and the production cluster, deployed by branch
 status: proposed
-features: [OPS-105, OPS-106, OPS-107]
+features: [OPS-113, OPS-114, OPS-115]
 owner: "@Sefaria/sefaria-social-owners"
 surfaces: []
 risk: high
@@ -55,9 +55,10 @@ compose runs.
 
 ## Out of scope
 
-- Applying anything: this repository authors and tests the manifests and the deploy workflow file. Copying them into the
-  infrastructure repository, sealing the secrets, DNS, certificates, the registry repositories, workload identity and the
-  dispatch token are human steps, listed in the setup checklist (AC-011). No agent writes to the infrastructure repository.
+- Applying anything from this repository: it authors and tests the manifests and the deploy workflow file. Copying them into
+  the infrastructure repository, sealing the secrets, DNS, certificates, the registry repositories, workload identity and the
+  dispatch token happen outside it and are listed in the setup checklist (AC-011). An agent prepares those as pull requests
+  only when the owner asks for it; a person approves and merges them.
 - The relay on Cloudflare. Each environment runs the relay as compose does (the Worker in workerd, one pod); a relay restart
   empties live rooms and people rejoin.
 - A cloud bucket for recordings and more than one server replica (spec 051's open item). The server keeps one replica while
