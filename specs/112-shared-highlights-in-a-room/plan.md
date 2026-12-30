@@ -106,6 +106,10 @@ same ref and language, every ref a valid place, `lang`, `versionKey` and positio
 sent. Leaving, or a closed connection, removes it. The protocol's version stays: an older client ignores both. One case runs on
 the real relay (`packages/relay/src/relay.test.ts`, `npm run test:relay`).
 
+A client drops a frame over 16 KB, and a few full selections would make the list larger than that. So the list's entries carry
+`sel` only while the list stays within the frame; each selection that does not fit follows the list as a `selected` of its own.
+A list still replaces everything a client held: an entry without `sel` has none until a `selected` says otherwise.
+
 ### T-005 A still selection is sent, only from the room's reader
 
 - Criteria: AC-002, AC-007, AC-008, AC-009, AC-011
