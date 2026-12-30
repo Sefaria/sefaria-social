@@ -308,12 +308,19 @@ describe("spec 114: npm run export-assets", () => {
   // @ac 114/AC-009
   it("writes the same bytes twice when nothing changed between", async () => {
     expect(existsSync(EXPORT), "app/scripts/export-assets.ts").toBe(true);
-    const { h, first } = await load();
+    const { h } = await load();
     const [one, two] = [newFolder(), newFolder()];
+    /** Put the rows of both tables in this order on the disk, which is the order Postgres gives them in when not asked for one. */
+    const stored = async (order: "asc" | "desc") => {
+      await h.sql(`create index export_test_a on assets (id ${order})`);
+      await h.sql(`create index export_test_v on asset_versions (asset_id ${order}, n ${order})`);
+      await h.sql("cluster assets using export_test_a");
+      await h.sql("cluster asset_versions using export_test_v");
+      await h.sql("drop index export_test_a, export_test_v");
+    };
+    await stored("asc");
     expect((await run([one])).status).toBe(0);
-    // The same rows in another order in the tables, and an operator in another time zone.
-    await h.sql("update assets set hidden = hidden where id = (select min(id::text)::uuid from assets)");
-    await h.sql("update asset_versions set n = n where id = $1", [first.version.id]);
+    await stored("desc"); // and an operator in another time zone
     expect((await run([two], { TZ: "Asia/Jerusalem" })).status).toBe(0);
     expect(tree(two)).toEqual(tree(one));
     expect(Object.keys(tree(one))).toHaveLength(5);
