@@ -2,7 +2,7 @@
 // Spec 075: choosing the microphone, camera and speaker, and keeping the choice. The persistent mount runs the real call panel
 // and controller; the fake media engine plays the browser's devices.
 import { act, createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeHost } from "@sefaria-social/host-contract/fake-host";
 import { callControllerFor } from "~/features/av/call-controller";
 import { MediaPermissionError } from "~/features/av/media";
@@ -28,6 +28,10 @@ const room = {
 const DEVICES_KEY = "social.callDeviceIds";
 
 const teardown: (() => void)[] = [];
+beforeEach(() => {
+  // Spec 115: this person left the call and stayed in the room, so coming in does not join them and Join call is there.
+  sessionStorage.setItem("social.roomCalls", JSON.stringify({ [ID]: { state: "left", mic: false, camera: false } }));
+});
 afterEach(() => {
   while (teardown.length) teardown.pop()!();
   localStorage.clear();

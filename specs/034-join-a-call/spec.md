@@ -23,8 +23,8 @@ not download the media code at all.
   transition
 - AC-002 WHEN a viewer is in a room (its lobby, or the reader with `ctx=social.room.<id>`) and the room says calls are available
   THE SYSTEM SHALL show a "Join call" button in the lobby and in the follow bar; WHEN calls are not available it SHALL show none
-- AC-003 WHEN a page loads and the viewer has not clicked "Join call" THE SYSTEM SHALL not load the LiveKit client code, connect
-  to LiveKit, or ask for camera or microphone access
+- AC-003 WHEN a page loads and the viewer has neither clicked "Join call" nor come into a room that joins its call (specs 049, 115)
+  THE SYSTEM SHALL not load the LiveKit client code, connect to LiveKit, or ask for camera or microphone access
 - AC-004 WHEN the viewer clicks "Join call" THE SYSTEM SHALL show a pre-join step with microphone and camera both off, device
   choosers, and a camera preview once the viewer turns the camera on; "Join" connects with exactly the choices made there
 - AC-005 WHEN the browser denies camera or microphone access THE SYSTEM SHALL say how to allow it, still let the viewer join to
@@ -37,8 +37,9 @@ not download the media code at all.
   first call before joining
 - AC-009 WHILE in a call, WHEN the viewer navigates inside the reader (another ref, enlarge, minimise, any `/social` page) THE
   SYSTEM SHALL keep the call connected without a new join
-- AC-010 WHEN the page is loaded cold with `ctx=social.room.<id>` THE SYSTEM SHALL reconnect the room (R11) and offer "Join call",
-  and SHALL NOT join the call or ask for devices by itself
+- AC-010 WHEN the page is loaded cold with `ctx=social.room.<id>` THE SYSTEM SHALL reconnect the room (R11); a viewer who had
+  left its call is offered "Join call", and THE SYSTEM SHALL NOT join them or ask for devices by itself; anyone else joins as spec
+  115 says
 - AC-011 WHEN the connection to LiveKit drops THE SYSTEM SHALL show that it is reconnecting, reconnect with a fresh token, and
   after 30 seconds without success end the call with a "Rejoin" button
 - AC-012 WHEN the viewer joins, leaves, reconnects or hits an error THE SYSTEM SHALL report `av.join`, `av.leave`

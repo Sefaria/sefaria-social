@@ -48,6 +48,8 @@ async function inCall(lang?: "hebrew") {
   teardown.push(() => relay.restore());
   relay.peer(ID, "5151", "Avi Owner");
   Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: vi.fn() }, configurable: true });
+  // Spec 115: this person left the call and stayed in the room, so coming in does not join them and Join call is there.
+  sessionStorage.setItem("social.roomCalls", JSON.stringify({ [ID]: { state: "left", mic: false, camera: false } }));
   const fake = createFakeHost({
     url: `/Genesis.1?${CTX}`,
     viewer: { id: 4242, name: "Test Learner" },
@@ -169,7 +171,7 @@ describe("enlarging a shared screen (spec 101)", () => {
     // the same track on the tile and in the dialog
     expect(t.call.attached.filter((a) => a.participantId === "u:5151" && a.source === "screen")).toHaveLength(2);
     const inDialog = [...dialog!.querySelectorAll("button[data-action]")].map((b) => b.getAttribute("data-action"));
-    expect(inDialog).toEqual(["screen-back", "mic", "camera", "screen", "devices", "leave-call"]);
+    expect(inDialog).toEqual(["screen-back", "move-faces", "hide-faces", "mic", "camera", "screen", "devices", "leave-call"]);
     expect(dialog?.contains(document.activeElement)).toBe(true);
   });
 
