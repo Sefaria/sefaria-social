@@ -114,11 +114,10 @@ export async function seedEveryTable(sql: Sql, a: number, b: number, unrelated: 
       "insert into asset_refs (asset_id, version_id, segment_ref, section_ref, source_ref, position) values ($1, $2, 'Genesis 1:1', 'Genesis 1', 'Genesis 1:1', 0)",
       [asset!.id, version!.id],
     );
-    await sql("insert into shiur_assets (shiur_id, asset_id, version_id, position) values ($1, $2, $3, 0)", [
-      shiur!.id,
-      asset!.id,
-      version!.id,
-    ]);
+    await sql(
+      "insert into shiur_assets (shiur_id, asset_id, version_id, position, title, description, refs) values ($1, $2, $3, 0, 'Seed asset', 'Seed', '{Genesis 1:1}')",
+      [shiur!.id, asset!.id, version!.id],
+    );
     for (const t of [
       "assets",
       "asset_versions",

@@ -1482,6 +1482,17 @@ export const ShiurAsset = z.object({
   contentUrl: z.url(),
   /** The open-network URL for this shiur (spec 061), signed and short-lived; null when the server has no content secret. */
   shiurUrl: z.url().nullable(),
+  /** Spec 114: the pinned version names addresses outside Sefaria. Absent when it names none, or nobody has said. */
+  outsideContent: z.literal(true).optional(),
+});
+
+/** Spec 114: a pinned asset that cannot be opened: `gone` for good, with no title, or not available from Sefaria right now. */
+export const UnavailableShiurAsset = z.object({
+  assetId: z.uuid(),
+  versionId: z.uuid(),
+  position: z.int().nonnegative(),
+  reason: z.enum(["gone", "source_unavailable"]),
+  title: z.string().nullable(),
 });
 
 export const Shiur = z.object({
@@ -1491,6 +1502,8 @@ export const Shiur = z.object({
   owner: z.object({ name: z.string(), profileId: z.uuid().nullable() }),
   recordings: z.array(z.object({ id: z.uuid(), title: z.string().nullable(), startedAt: Iso, durationMs: z.int().nullable() })),
   assets: z.array(ShiurAsset),
+  /** Spec 114: the pinned assets that `assets` leaves out because they cannot be opened. Absent when there are none. */
+  unavailableAssets: z.array(UnavailableShiurAsset).optional(),
   createdAt: Iso,
   updatedAt: Iso,
 });
@@ -1596,11 +1609,12 @@ export const pinShiurAsset = defineEndpoint({
   operationId: "pinShiurAsset",
   method: "POST",
   path: "/api/v1/shiurim/{shiurId}/assets",
-  summary: "Pin a Claude asset's version in the caller's shiur, or move its pin (spec 063).",
+  summary:
+    "Pin a Claude asset's version in the caller's shiur, or move its pin (spec 063). 503 asset.source_unavailable when Sefaria stores the assets and cannot be asked (spec 114).",
   tags: ["shiurim"],
   params: ShiurParams,
   body: PinInput,
-  errors: [404],
+  errors: [404, 503],
   responses: { 200: { description: "The shiur.", schema: Shiur } },
 });
 

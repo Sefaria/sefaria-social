@@ -6,7 +6,7 @@ import { z } from "zod";
 /** Coolify substitutes "" for a variable not set on the app: an empty value means unset (spec 040). */
 const emptyIsUnset = (v: unknown) => (v === "" ? undefined : v);
 
-const Env = z.object({
+const Variables = z.object({
   /** Postgres connection string, for example postgres://user:pass@host:5432/sefaria_social. */
   DATABASE_URL: z.string().min(1).default("postgres://localhost:5432/sefaria_social"),
   /** Django's published keys: https://<sefaria origin>/.well-known/sefaria-social-jwks.json */
@@ -84,12 +84,17 @@ const Env = z.object({
   ASSETS_SOURCE: z.preprocess(emptyIsUnset, z.enum(["social", "sefaria"]).default("social")),
   /**
    * Spec 114: HMAC key shared with Sefaria's asset content host, for a shiur's open-network grants. Not ASSET_CONTENT_SECRET,
-   * which is Social's own. Unset: a shiur gives the plain address, which has the closed policy.
+   * which is Social's own; the same value for both is an invalid configuration. Unset: a shiur gives the plain address, which has the closed policy.
    */
   SEFARIA_ASSETS_GRANT_SECRET: z.preprocess(emptyIsUnset, z.string().min(32).optional()),
   /** Spec 114: the Voices site, where a person's assets are on their profile. */
   VOICES_ORIGIN: z.preprocess(emptyIsUnset, z.url({ protocol: /^https?$/ }).default("https://voices.sefaria.org")),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+});
+
+/** The two grants sign the same text, so with one secret each content host would accept the other's. */
+const Env = Variables.refine((c) => !c.SEFARIA_ASSETS_GRANT_SECRET || c.SEFARIA_ASSETS_GRANT_SECRET !== c.ASSET_CONTENT_SECRET, {
+  path: ["SEFARIA_ASSETS_GRANT_SECRET"],
 });
 
 export type Config = z.infer<typeof Env>;

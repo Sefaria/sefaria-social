@@ -326,7 +326,11 @@
         "api"
       ],
       "depends_on": {},
-      "tests": ["app/src/server/config.test.ts", "app/src/server/services/sefaria-assets.test.ts"],
+      "tests": [
+        "app/src/api.sefaria-pins.int.test.ts",
+        "app/src/server/config.test.ts",
+        "app/src/server/services/sefaria-assets.test.ts"
+      ],
       "since": null,
       "changed": []
     },
@@ -4416,7 +4420,11 @@
         "shiur"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/api.sefaria-pins.int.test.ts",
+        "app/src/server/config.test.ts",
+        "app/src/server/services/asset-content.test.ts"
+      ],
       "since": null,
       "changed": []
     }

@@ -1095,7 +1095,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Pin a Claude asset's version in the caller's shiur, or move its pin (spec 063). */
+        /** Pin a Claude asset's version in the caller's shiur, or move its pin (spec 063). 503 asset.source_unavailable when Sefaria stores the assets and cannot be asked (spec 114). */
         post: operations["pinShiurAsset"];
         delete?: never;
         options?: never;
@@ -7019,6 +7019,8 @@ export interface operations {
                                 description: string;
                                 firstRef: string;
                                 n: number;
+                                /** @constant */
+                                outsideContent?: true;
                                 position: number;
                                 refs: string[];
                                 shiurUrl: string | null;
@@ -7043,6 +7045,16 @@ export interface operations {
                                 title: string | null;
                             }[];
                             title: string;
+                            unavailableAssets?: {
+                                /** Format: uuid */
+                                assetId: string;
+                                position: number;
+                                /** @enum {string} */
+                                reason: "gone" | "source_unavailable";
+                                title: string | null;
+                                /** Format: uuid */
+                                versionId: string;
+                            }[];
                             /** Format: date-time */
                             updatedAt: string;
                             /** @enum {string} */
@@ -7105,6 +7117,8 @@ export interface operations {
                             description: string;
                             firstRef: string;
                             n: number;
+                            /** @constant */
+                            outsideContent?: true;
                             position: number;
                             refs: string[];
                             shiurUrl: string | null;
@@ -7129,6 +7143,16 @@ export interface operations {
                             title: string | null;
                         }[];
                         title: string;
+                        unavailableAssets?: {
+                            /** Format: uuid */
+                            assetId: string;
+                            position: number;
+                            /** @enum {string} */
+                            reason: "gone" | "source_unavailable";
+                            title: string | null;
+                            /** Format: uuid */
+                            versionId: string;
+                        }[];
                         /** Format: date-time */
                         updatedAt: string;
                         /** @enum {string} */
@@ -7209,6 +7233,8 @@ export interface operations {
                             description: string;
                             firstRef: string;
                             n: number;
+                            /** @constant */
+                            outsideContent?: true;
                             position: number;
                             refs: string[];
                             shiurUrl: string | null;
@@ -7233,6 +7259,16 @@ export interface operations {
                             title: string | null;
                         }[];
                         title: string;
+                        unavailableAssets?: {
+                            /** Format: uuid */
+                            assetId: string;
+                            position: number;
+                            /** @enum {string} */
+                            reason: "gone" | "source_unavailable";
+                            title: string | null;
+                            /** Format: uuid */
+                            versionId: string;
+                        }[];
                         /** Format: date-time */
                         updatedAt: string;
                         /** @enum {string} */
@@ -7294,6 +7330,8 @@ export interface operations {
                             description: string;
                             firstRef: string;
                             n: number;
+                            /** @constant */
+                            outsideContent?: true;
                             position: number;
                             refs: string[];
                             shiurUrl: string | null;
@@ -7318,6 +7356,16 @@ export interface operations {
                             title: string | null;
                         }[];
                         title: string;
+                        unavailableAssets?: {
+                            /** Format: uuid */
+                            assetId: string;
+                            position: number;
+                            /** @enum {string} */
+                            reason: "gone" | "source_unavailable";
+                            title: string | null;
+                            /** Format: uuid */
+                            versionId: string;
+                        }[];
                         /** Format: date-time */
                         updatedAt: string;
                         /** @enum {string} */
@@ -7389,6 +7437,8 @@ export interface operations {
                             description: string;
                             firstRef: string;
                             n: number;
+                            /** @constant */
+                            outsideContent?: true;
                             position: number;
                             refs: string[];
                             shiurUrl: string | null;
@@ -7413,6 +7463,16 @@ export interface operations {
                             title: string | null;
                         }[];
                         title: string;
+                        unavailableAssets?: {
+                            /** Format: uuid */
+                            assetId: string;
+                            position: number;
+                            /** @enum {string} */
+                            reason: "gone" | "source_unavailable";
+                            title: string | null;
+                            /** Format: uuid */
+                            versionId: string;
+                        }[];
                         /** Format: date-time */
                         updatedAt: string;
                         /** @enum {string} */
@@ -7494,6 +7554,8 @@ export interface operations {
                             description: string;
                             firstRef: string;
                             n: number;
+                            /** @constant */
+                            outsideContent?: true;
                             position: number;
                             refs: string[];
                             shiurUrl: string | null;
@@ -7518,6 +7580,16 @@ export interface operations {
                             title: string | null;
                         }[];
                         title: string;
+                        unavailableAssets?: {
+                            /** Format: uuid */
+                            assetId: string;
+                            position: number;
+                            /** @enum {string} */
+                            reason: "gone" | "source_unavailable";
+                            title: string | null;
+                            /** Format: uuid */
+                            versionId: string;
+                        }[];
                         /** Format: date-time */
                         updatedAt: string;
                         /** @enum {string} */
