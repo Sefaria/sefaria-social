@@ -144,7 +144,7 @@ describe("fake host: decorations beside segments (spec 068)", () => {
       fake.host.reader as { segments?: { layer(id: string, o: unknown): { set(r: string[]): void; dispose(): void } } }
     ).segments;
     expect(segments, "fake host has reader.segments").toBeDefined();
-    expect(fake.host.contract.minor).toBe(3);
+    expect(fake.host.contract.minor).toBe(4);
     const [a, b] = fake.renderSegments!(["Genesis 12:3", "Genesis 12:4"]);
     const cleanups: string[] = [];
     const layer = segments!.layer("social.presence", {

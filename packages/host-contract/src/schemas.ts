@@ -90,7 +90,40 @@ export const segmentLayerIdSchema = z
   .regex(/^social\.[a-z0-9_.-]+$/, "a layer id: social.<name>");
 // eslint-disable-next-line no-control-regex -- refuses control characters on purpose
 const SEGMENT_REF_RE = /^[^\u0000-\u001f\u007f-\u009f]{1,200}$/;
-export const segmentRefsSchema = z.array(z.string().regex(SEGMENT_REF_RE, "a segment ref")).max(500);
+const segmentRefSchema = z.string().regex(SEGMENT_REF_RE, "a segment ref");
+export const segmentRefsSchema = z.array(segmentRefSchema).max(500);
+
+/**
+ * SurfaceHost 1.4 `reader.selection` and `reader.segments.ranges` (spec 112). A part is a run of characters in one segment's text,
+ * in one version: positions, never words, and no other field is kept. The limits are the contract's; the reader applies the same to
+ * the marks it is sent. Whether a part matches what a reader shows is the reader's to say: social never computes a position.
+ */
+const segmentRangeShape = {
+  ref: segmentRefSchema,
+  lang: z.string().regex(/^[A-Za-z0-9-]{1,16}$/, "a language"),
+  versionKey: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/, "a version key"),
+  start: z.number().int().nonnegative(),
+  end: z.number().int().max(100_000),
+};
+const startsBeforeEnd = (r: { start: number; end: number }) => r.start < r.end;
+export const segmentRangeSchema = z.object(segmentRangeShape).refine(startsBeforeEnd, "start is before end");
+
+/** `host.reader.selection.get()`: null, or 1 to 50 parts in reading order. */
+export const segmentSelectionSchema = z.array(segmentRangeSchema).min(1).max(50).readonly().nullable();
+
+export const segmentRangeMarkSchema = z
+  .object({ ...segmentRangeShape, tone: z.string().regex(/^#[0-9a-f]{6}$/i, "a tone: #rrggbb") })
+  .refine(startsBeforeEnd, "start is before end");
+
+/** What social hands a range layer's `set`. */
+export const segmentRangeMarksSchema = z.array(segmentRangeMarkSchema).max(400);
+
+/** A range layer's id: the rule of a decoration layer's, in a set of its own (the two may share a name). */
+export const segmentRangeLayerIdSchema = segmentLayerIdSchema;
+
+/** What `segments.ranges(id)` returns, checked before use, and what its `status()` answers. */
+export const segmentRangeLayerSchema = z.object({ set: fn, status: fn, subscribe: fn, dispose: fn });
+export const segmentRangeStatusesSchema = z.array(z.enum(["words", "segment", "absent", "refused"])).readonly();
 
 export const surfaceHostShapeSchema = z.object({
   contract: contractVersionSchema,
@@ -103,8 +136,13 @@ export const surfaceHostShapeSchema = z.object({
     state: z.object({ getSnapshot: fn, applySnapshot: fn, subscribe: fn, onLocalInput: fn }),
     commands: z.object({ current: fn, go: fn, href: fn, canonicalize: fn }),
     context: z.object({ get: fn, subscribe: fn }),
-    /** Since contract 1.3 (spec 068); an older reader lacks it (no decorations beside segments). */
-    segments: z.object({ layer: fn }).optional(),
+    /**
+     * Since contract 1.3 (spec 068); an older reader lacks it (no decorations beside segments). `ranges` since 1.4 (spec 112); an
+     * older reader lacks it (no marks on words).
+     */
+    segments: z.object({ layer: fn, ranges: fn.optional() }).optional(),
+    /** Since contract 1.4 (spec 112); an older reader lacks it (no selection is shared). */
+    selection: z.object({ get: fn, subscribe: fn }).optional(),
   }),
   viewer: z.object({ get: fn, subscribe: fn, identityToken: fn, requestSignIn: fn }),
   ui: z.object({

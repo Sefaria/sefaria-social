@@ -31,6 +31,23 @@ describe("pinned contract", () => {
     expect(res.stderr).toMatch(/pinned\/surface-host\.v1\.ts does not match the hash .* Fix: /);
   });
 
+  // @feature HOST-013 SurfaceHost 1.4: the viewer's selection, and marks on words inside segments
+  // @ac 112/AC-001
+  it("carries 1.4's two optional members, from a reader commit recorded with its hashes", () => {
+    const text = readFileSync(path.join(PKG, "pinned", "surface-host.v1.ts"), "utf8");
+    const between = (from: string, to: string) => text.split(from)[1]?.split(to)[0] ?? "";
+    expect(between("export interface SurfaceHost {", "\n  viewer: {"), "SurfaceHost.reader reports the selection").toContain(
+      "\n    selection?: SegmentSelectionApi;",
+    );
+    expect(between("export interface SegmentDecorations {", "\n}"), "SegmentDecorations marks ranges of words").toContain(
+      "\n  ranges?(id: string): SegmentRangeLayer;",
+    );
+    const source = JSON.parse(readFileSync(path.join(PKG, "pinned", "SOURCE.json"), "utf8")) as { commit: string };
+    expect(source.commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(source.commit, "not the commit 1.3 was pinned from").not.toBe("dbc4dfd4d7749feaee29556928cb0bbc9ceb1218");
+    expect(runCheck(PKG).stdout).toContain("pinned contract: PASS");
+  });
+
   // @feature HOST-002 Fake host for tests and the harness
   // @ac 001/AC-004
   it("stops the fake host compiling when the pinned contract removes or renames a member", () => {
