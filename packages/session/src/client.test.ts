@@ -17,8 +17,8 @@ import type {
   StreamWriter,
   TransportStatus,
 } from "./core/types";
-import type { AnyEnvelope, LeadershipMode, Participant, ParticipantId } from "./protocol";
-import { createSessionClient, type SessionClientOptions, type StreamFactories } from "./client";
+import type { AnyEnvelope, LeadershipMode, Participant, ParticipantId, Selection, SelectionPart } from "./protocol";
+import { createSessionClient, type SessionClientOptions, type SessionState, type StreamFactories } from "./client";
 
 // The core's stream module is another task's; these tests inject their own streams, so only the import has to resolve.
 vi.mock("./core/stream", () => ({
@@ -804,5 +804,355 @@ describe("places (spec 067)", () => {
     t.deliver({ ch: "presence", body: { type: "typing", id: "reader1" } } as unknown as AnyEnvelope);
     expect(client.getState()).toBe(before);
     expect(report.mock.calls).toEqual([]);
+  });
+});
+
+describe("selections (spec 112)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const part = (over: Partial<SelectionPart> = {}): SelectionPart => ({
+    ref: "Genesis 12:3",
+    lang: "he",
+    versionKey: "k1",
+    start: 4,
+    end: 9,
+    ...over,
+  });
+  const words = [part()];
+  const others = [part({ ref: "Genesis 12:4", versionKey: "k2" })];
+
+  /** The reader's side: what is selected now, and telling whoever listens. */
+  function fakeSource() {
+    let now: unknown = null;
+    const cbs = new Set<() => void>();
+    return {
+      source: {
+        get: () => now as Selection | null,
+        subscribe: (cb: () => void) => (cbs.add(cb), () => void cbs.delete(cb)),
+      },
+      select(next: unknown) {
+        now = next;
+        for (const cb of [...cbs]) cb();
+      },
+      listeners: () => cbs.size,
+    };
+  }
+  /** What each status said of the selection, those that said nothing left out. */
+  const sels = (sent: AnyEnvelope[]) =>
+    sent.flatMap((e) => (e.ch === "presence" && e.body.type === "status" && "sel" in e.body ? [e.body.sel] : []));
+  const selected = (id: string, sel: unknown) =>
+    ({ ch: "presence", body: { type: "selected", id, sel } }) as unknown as AnyEnvelope;
+
+  function inRoom(extra: Partial<SessionClientOptions> = {}) {
+    vi.useFakeTimers();
+    const r = fakeSource();
+    const s = setup("open", { selection: r.source, ...extra });
+    s.t.deliver(people(me, reader1, reader2));
+    s.t.deliver(roomMsg(null, 1));
+    return { ...s, select: r.select, listeners: r.listeners };
+  }
+  /** A selection that has been still long enough, and that the room has said it holds. */
+  function sharing(extra: Partial<SessionClientOptions> = {}) {
+    const s = inRoom(extra);
+    s.select(words);
+    vi.advanceTimersByTime(300);
+    s.t.deliver(selected("me", words));
+    return s;
+  }
+
+  describe("sending", () => {
+    // @feature SESS-090 In a room, the words one learner selects are highlighted for everyone, with that learner's circle beside the verse
+    // @ac 112/AC-002
+    it("sends a selection once it has been still for 300 ms, as positions and never the words", () => {
+      const { t, select } = inRoom();
+      select([part({ end: 5 })]);
+      vi.advanceTimersByTime(200);
+      select([{ ...part(), text: "and I will bless", words: ["bless"] }]);
+      vi.advanceTimersByTime(299);
+      expect(sels(t.sent)).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(sels(t.sent)).toEqual([[{ ref: "Genesis 12:3", lang: "he", versionKey: "k1", start: 4, end: 9 }]]);
+      expect(JSON.stringify(t.sent)).not.toContain("bless");
+    });
+
+    // @ac 112/AC-002
+    it("clears at once, and sends nothing for a selection that changes back within the wait", () => {
+      const { t, select } = sharing();
+      select(others);
+      vi.advanceTimersByTime(299);
+      select([part()]);
+      vi.advanceTimersByTime(5_000);
+      expect(sels(t.sent)).toEqual([words]);
+      select(null);
+      expect(sels(t.sent)).toEqual([words, null]);
+      // made and cleared within the wait: never told
+      select(others);
+      vi.advanceTimersByTime(200);
+      select(null);
+      vi.advanceTimersByTime(5_000);
+      expect(sels(t.sent)).toEqual([words, null]);
+    });
+
+    // @ac 112/AC-002
+    it("says nothing of the selection in a status that is about something else", () => {
+      const { t, client } = sharing();
+      client.follow("reader1");
+      const last = t.sent.at(-1);
+      expect(sels(t.sent)).toEqual([words]);
+      expect(last).toEqual({ ch: "presence", body: { type: "status", following: "reader1", away: false } });
+    });
+
+    // @ac 112/AC-007
+    // @ac 112/AC-006
+    it("clears at once when the member may no longer share, and drops what was waiting", () => {
+      let allowed = true;
+      const { t, select, client } = sharing({ canPublish: () => allowed });
+      select(others);
+      allowed = false;
+      client.refresh();
+      expect(sels(t.sent)).toEqual([words, null]);
+      vi.advanceTimersByTime(5_000);
+      expect(sels(t.sent)).toEqual([words, null]);
+    });
+
+    // @ac 112/AC-007
+    it("never sends a selection made while the member may not share, not even once they may", () => {
+      let allowed = false;
+      const { t, select, client } = inRoom({ canPublish: () => allowed });
+      select(words);
+      vi.advanceTimersByTime(1_000);
+      allowed = true;
+      client.refresh();
+      vi.advanceTimersByTime(1_000);
+      expect(sels(t.sent)).toEqual([]);
+      select(others); // made in the room's reader
+      vi.advanceTimersByTime(300);
+      expect(sels(t.sent)).toEqual([others]);
+    });
+
+    // @ac 112/AC-007
+    it("clears on moving to a private page, and sends nothing from one", () => {
+      const { a, t, select } = sharing();
+      a.localChange("/search?q=Babel");
+      expect(sels(t.sent)).toEqual([words, null]);
+      select(others);
+      vi.advanceTimersByTime(1_000);
+      expect(sels(t.sent)).toEqual([words, null]);
+    });
+
+    // @ac 112/AC-007
+    it("sends nothing after leaving, and listens to the reader no more", () => {
+      const { t, select, client, listeners } = sharing();
+      expect(listeners()).toBe(1);
+      select(others);
+      client.stop();
+      const sent = t.sent.length;
+      vi.advanceTimersByTime(5_000);
+      expect(t.sent.length).toBe(sent);
+      expect(sels(t.sent)).toEqual([words]);
+      expect(listeners()).toBe(0);
+    });
+
+    // @ac 112/AC-008
+    it("does not send a selection of more than 10 segments, never cuts it, and ends the one before", () => {
+      const { t, select } = sharing();
+      const verses = (n: number) =>
+        Array.from({ length: n }, (_, i) => part({ ref: `Genesis 12:${i + 1}`, versionKey: `k${i}` }));
+      select(verses(11));
+      expect(sels(t.sent)).toEqual([words, null]);
+      // ten segments in two languages are ten segments
+      const both = verses(10).flatMap((p) => [p, { ...p, lang: "en", versionKey: "e" }]);
+      select(both);
+      vi.advanceTimersByTime(300);
+      expect(sels(t.sent)).toEqual([words, null, both]);
+    });
+
+    // @ac 112/AC-011
+    it("shares a follower's own selection", () => {
+      const { t, select, client } = inRoom();
+      t.deliver(roomMsg("reader1", 2));
+      expect(client.getState().status).toBe("live");
+      select(words);
+      vi.advanceTimersByTime(300);
+      expect(sels(t.sent)).toEqual([words]);
+    });
+
+    // @ac 112/AC-006
+    it("sends the current selection again after a lost connection, only while it is allowed", () => {
+      let allowed = true;
+      const { t, client } = sharing({ canPublish: () => allowed });
+      const reopen = () => {
+        t.setStatus("open");
+        t.deliver(people(me));
+        t.deliver(roomMsg(null, 1));
+      };
+      t.setStatus("closed");
+      reopen();
+      expect(sels(t.sent)).toEqual([words, words]);
+
+      t.setStatus("closed");
+      allowed = false;
+      client.refresh();
+      allowed = true; // out of the room's reader and back while the connection was down
+      client.refresh();
+      reopen();
+      vi.advanceTimersByTime(5_000);
+      expect(sels(t.sent)).toEqual([words, words]);
+    });
+
+    // @ac 112/AC-006
+    it("does not send the selection from before a lost connection when another is still being made", () => {
+      const { t, select } = sharing();
+      t.setStatus("closed");
+      select(others);
+      t.setStatus("open");
+      t.deliver(people(me));
+      t.deliver(roomMsg(null, 1));
+      expect(sels(t.sent)).toEqual([words]);
+      vi.advanceTimersByTime(300);
+      expect(sels(t.sent)).toEqual([words, others]);
+    });
+
+    // @ac 112/AC-002
+    it("sends a selection again when the room does not say it holds it, at most 3 times", () => {
+      const { t, select, client } = inRoom();
+      select(words);
+      vi.advanceTimersByTime(300);
+      expect(sels(t.sent)).toEqual([words]);
+      client.follow("reader1"); // the whole status goes again, as it is now
+      vi.advanceTimersByTime(1_199);
+      expect(sels(t.sent)).toEqual([words]);
+      vi.advanceTimersByTime(1);
+      expect(t.sent.at(-1)).toEqual({ ch: "presence", body: { type: "status", following: "reader1", away: false, sel: words } });
+      vi.advanceTimersByTime(60_000);
+      expect(sels(t.sent)).toEqual([words, words, words, words]);
+    });
+
+    // @ac 112/AC-002
+    it("goes by the room's last word: held, it is not sent again; ended by the rate limit, it is, until it is cleared", () => {
+      const { t, select } = sharing();
+      vi.advanceTimersByTime(60_000);
+      expect(sels(t.sent)).toEqual([words]);
+
+      select(others);
+      vi.advanceTimersByTime(300);
+      t.deliver(selected("me", null)); // over the limit: the one before ended, the new one was lost
+      vi.advanceTimersByTime(1_200);
+      expect(sels(t.sent)).toEqual([words, others, others]);
+      t.deliver(selected("me", others));
+      vi.advanceTimersByTime(60_000);
+      expect(sels(t.sent)).toEqual([words, others, others]);
+
+      select(words);
+      vi.advanceTimersByTime(300);
+      select(null);
+      vi.advanceTimersByTime(60_000);
+      expect(sels(t.sent)).toEqual([words, others, others, words, null]);
+    });
+  });
+
+  describe("receiving", () => {
+    const held = (client: { getState(): SessionState }) => [...(client.getState().selections ?? [])];
+
+    // @ac 112/AC-011
+    it("holds each other member's selection, also of one it follows, and never its own", () => {
+      const { t, client } = inRoom();
+      client.follow("reader1");
+      t.deliver(selected("reader1", words));
+      t.deliver(selected("reader2", others));
+      t.deliver(selected("me", words));
+      expect(held(client)).toEqual([
+        ["reader1", words],
+        ["reader2", others],
+      ]);
+      t.deliver(selected("reader1", null));
+      expect(held(client)).toEqual([["reader2", others]]);
+    });
+
+    // @ac 112/AC-011
+    it("keeps the same objects and tells nobody while nothing changed", () => {
+      const { t, client } = inRoom();
+      t.deliver(selected("reader1", words));
+      const { selections } = client.getState();
+      const of = selections?.get("reader1");
+      expect(of).toEqual(words);
+      const cb = vi.fn();
+      client.subscribe(cb);
+      t.deliver(selected("reader1", words));
+      t.deliver(selected("reader2", null));
+      t.deliver(selected("me", words));
+      t.deliver(selected("me", null));
+      expect(cb).toHaveBeenCalledTimes(0);
+      t.deliver(people(me, reader1, reader2)); // the list came again: the list is new, the selections are not
+      expect(client.getState().selections).toBe(selections);
+      t.deliver(selected("reader2", others));
+      expect(client.getState().selections).not.toBe(selections);
+      expect(client.getState().selections.get("reader1")).toBe(of);
+    });
+
+    // @ac 112/AC-006
+    it("keeps selections when a list arrives, and drops those of members no longer in it", () => {
+      const { t, client } = inRoom();
+      t.deliver(selected("reader1", words));
+      t.deliver(selected("reader2", others));
+      t.deliver(people(me, reader2));
+      expect(held(client)).toEqual([["reader2", others]]);
+      t.deliver(people(me, reader1, reader2)); // back, with nothing selected
+      expect(held(client)).toEqual([["reader2", others]]);
+    });
+
+    // @ac 112/AC-006
+    it("drops all of them when its connection is lost and at the session's end", () => {
+      const { t, client } = inRoom();
+      t.deliver(selected("reader1", words));
+      expect(held(client)).toHaveLength(1);
+      t.setStatus("connecting");
+      expect(held(client)).toEqual([]);
+      t.setStatus("open");
+      t.deliver(people(me, reader1));
+      t.deliver(roomMsg(null, 1));
+      t.deliver(selected("reader1", words));
+      expect(held(client)).toHaveLength(1);
+      t.setStatus("open"); // joined again without a word about the loss
+      expect(held(client)).toEqual([]);
+      t.deliver(selected("reader1", words));
+      t.deliver(roomMsg(null, 1, { ended: true }));
+      expect(client.getState().status).toBe("ended");
+      expect(held(client)).toEqual([]);
+    });
+
+    // @ac 112/AC-008
+    it("removes a member's selection when a bad one arrives, and reports it once", () => {
+      const report = vi.fn();
+      const { t, client } = inRoom({ report });
+      t.deliver(selected("reader1", words));
+      t.deliver(selected("reader2", others));
+      expect(held(client)).toHaveLength(2);
+      t.deliver(selected("reader1", [part({ start: 9, end: 4 })]));
+      expect(held(client)).toEqual([["reader2", others]]);
+      t.deliver(selected("reader2", "all of it"));
+      t.deliver(selected("", words));
+      expect(held(client)).toEqual([]);
+      expect(report.mock.calls).toEqual([["room_message_invalid"]]);
+    });
+
+    it("ignores the selection of someone who is not in the list", () => {
+      const { t, client } = inRoom();
+      const before = client.getState();
+      t.deliver(selected("stranger", words));
+      expect(client.getState()).toBe(before);
+    });
+
+    it("without a source, sends no selection, keeps none and reports none, good or bad", () => {
+      const report = vi.fn();
+      const { t, client } = inRoom({ selection: null, report });
+      const before = client.getState();
+      t.deliver(selected("reader1", words));
+      t.deliver(selected("reader1", 5));
+      expect(client.getState()).toBe(before);
+      expect(sels(t.sent)).toEqual([]);
+      expect(report.mock.calls).toEqual([]);
+    });
   });
 });

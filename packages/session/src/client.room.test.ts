@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { createMemoryPair } from "./core/transports/memory";
 import type { ApplyContext, ReaderSnapshot, ReaderStateApi, SnapshotChange, StateTransport } from "./core/types";
-import type { AnyEnvelope, Participant } from "./protocol";
+import type { AnyEnvelope, Participant, Selection } from "./protocol";
 import { createRoom } from "./room";
 import { createSessionClient } from "./client";
 
@@ -55,7 +55,7 @@ function harness() {
   return {
     room,
     advance: (ms: number) => (clock += ms),
-    connect(self: Participant, url: string) {
+    connect(self: Participant, url: string, selection?: { get(): Selection | null; subscribe(cb: () => void): () => void }) {
       const conn = `c${n++}`;
       const [clientEnd, roomEnd] = createMemoryPair<AnyEnvelope>();
       ends.set(conn, roomEnd);
@@ -65,7 +65,7 @@ function harness() {
         if (s === "closed") deliver(room.disconnect(conn));
       });
       const reader = fakeApi(url);
-      const client = createSessionClient({ api: reader.api, transport: clientEnd, self, now: () => clock });
+      const client = createSessionClient({ api: reader.api, transport: clientEnd, self, now: () => clock, selection });
       return { client, reader };
     },
   };
@@ -143,5 +143,41 @@ describe("session client with the real room", () => {
     await settle();
     expect(follower.client.getState().status).toBe("ended");
     expect(leader.client.getState().status).toBe("ended");
+  });
+
+  // Spec 112: the list comes before any `selected`, so ignoring one of someone unlisted loses none.
+  // @feature SESS-090 In a room, the words one learner selects are highlighted for everyone, with that learner's circle beside the verse
+  // @ac 112/AC-011
+  it("gives whoever joins, joins later or comes back the others' selections, both ways", async () => {
+    const h = harness();
+    const reads = (sel: Selection | null) => ({ get: () => sel, subscribe: () => () => undefined });
+    const selecting = (verse: number) => {
+      const sel = [{ ref: `Genesis 12:${verse}`, lang: "he", versionKey: "k", start: 0, end: 4 }];
+      let tell = () => {};
+      const source = { get: () => sel, subscribe: (cb: () => void) => ((tell = cb), () => undefined) };
+      return { sel, source, tell: () => tell() };
+    };
+    const quiet = () => new Promise((r) => setTimeout(r, 320));
+    const one = selecting(3);
+    const two = selecting(4);
+    const leader = h.connect(host, "/Genesis.12", one.source);
+    const follower = h.connect(reader2, "/Genesis.12", two.source);
+    await settle();
+    one.tell();
+    two.tell(); // a follower's, too
+    await quiet();
+    await settle();
+    expect([...(leader.client.getState().selections ?? [])]).toEqual([["reader2", two.sel]]);
+    expect([...(follower.client.getState().selections ?? [])]).toEqual([["reader1", one.sel]]);
+
+    const late = h.connect(guest, "/Genesis.12", reads(null));
+    await settle();
+    expect([...(late.client.getState().selections ?? [])]).toEqual([
+      ["reader1", one.sel],
+      ["reader2", two.sel],
+    ]);
+    follower.client.stop();
+    await settle();
+    expect([...late.client.getState().selections]).toEqual([["reader1", one.sel]]);
   });
 });

@@ -4156,7 +4156,12 @@
         "app/src/features/presence/circles-chunk.test.tsx",
         "app/src/surface/build.contract.test.ts",
         "packages/session/src/room.test.ts",
-        "packages/relay/src/relay.test.ts"
+        "packages/session/src/client.test.ts",
+        "packages/session/src/client.room.test.ts",
+        "packages/relay/src/relay.test.ts",
+        "app/src/features/session/selection.test.ts",
+        "app/src/features/session/sessions.test.ts",
+        "test/architecture/segments.test.ts"
       ],
       "since": null,
       "changed": []
