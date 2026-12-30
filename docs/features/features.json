@@ -3991,6 +3991,69 @@
       "changed": []
     },
     {
+      "id": "SESS-087",
+      "area": "sess",
+      "name": "A call that moved to another window or device ends here",
+      "description": "When the same person joins the call somewhere else, this one ends, says so and offers Rejoin, instead of both reconnecting in turns.",
+      "status": "planned",
+      "spec": "115",
+      "acs": [
+        "115/AC-005"
+      ],
+      "surfaces": [
+        "session",
+        "call"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-088",
+      "area": "sess",
+      "name": "Coming into a room joins its call",
+      "description": "A live card, Enlarge, the room's address, Back or Forward and a reload all join the room's call without another press: the owner with their last choice, or with what they had before a reload, everyone else and anyone who came by an address alone with microphone and camera off. Someone who left the call is not put back while they stay in the room; another tab in the call is not joined twice.",
+      "status": "planned",
+      "spec": "115",
+      "acs": [
+        "115/AC-001",
+        "115/AC-002",
+        "115/AC-003",
+        "115/AC-004",
+        "115/AC-006",
+        "115/AC-007"
+      ],
+      "surfaces": [
+        "session",
+        "call"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
+      "id": "SESS-089",
+      "area": "sess",
+      "name": "The room's side window runs the call",
+      "description": "Microphone, Camera and Leave call in the room's side window while the person is in its call.",
+      "status": "planned",
+      "spec": "115",
+      "acs": [
+        "115/AC-008",
+        "115/AC-009"
+      ],
+      "surfaces": [
+        "session",
+        "call"
+      ],
+      "depends_on": {},
+      "tests": [],
+      "since": null,
+      "changed": []
+    },
+    {
       "id": "SHIUR-001",
       "area": "shiur",
       "name": "Shiur page at /social/s/$shiurId",
