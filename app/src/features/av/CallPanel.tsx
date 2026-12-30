@@ -1,4 +1,5 @@
 import { useStrings } from "~/features/shell/use-strings";
+import type { Strings } from "~/features/shell/strings";
 import { CallFrame } from "./CallFrame";
 import { Controls } from "./Controls";
 import { Pill } from "./Pill";
@@ -7,10 +8,22 @@ import { ScreenStageContext } from "./screen-stage-context";
 import { PreJoin } from "./PreJoin";
 import { Tiles } from "./Tiles";
 import { WindowPrompt } from "./WindowPrompt";
+import type { EndReason } from "./machine";
 import { usePaused } from "./use-paused";
 import { useCallController, useCallView, useParticipants } from "./use-call";
 import { useRoomController } from "~/features/session/use-room-session";
 import styles from "./av.module.css";
+
+// The room's side window loads these from this chunk (./CallSlot.tsx).
+export { RoomCallControls } from "./RoomCallControls";
+
+/** What the panel says when a call ended by something other than Leave. */
+const ENDED: Record<EndReason, (t: Strings) => string> = {
+  removed: (t) => t.callRemoved,
+  elsewhere: (t) => t.callElsewhere,
+  "room-closed": (t) => t.callClosed,
+  error: (t) => t.callLost,
+};
 
 const NO_ROOMS = { pick: () => undefined };
 
@@ -114,10 +127,8 @@ export function CallPanel() {
           )}
           {view.kind === "ended" && (
             <>
-              <p role="status">
-                {view.reason === "removed" ? t.callRemoved : view.reason === "room-closed" ? t.callClosed : t.callLost}
-              </p>
-              {view.reason === "error" && !viewer && (
+              <p role="status">{ENDED[view.reason](t)}</p>
+              {(view.reason === "error" || view.reason === "elsewhere") && !viewer && (
                 <button type="button" data-action="rejoin" onClick={() => void controller.open(view.roomId)}>
                   {t.rejoin}
                 </button>

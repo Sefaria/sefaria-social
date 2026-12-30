@@ -9,18 +9,21 @@ import styles from "./av.module.css";
 /**
  * Microphone, camera, screen share (where the browser has it), Devices (spec 075) and Leave call (spec 034 AC-006, AC-007). A
  * broadcast's viewer (spec 043) publishes nothing: the speaker's Devices and Leave only. Record is a room's owner's, in a
- * room's call.
+ * room's call. `short` is the three that a room's side window shows (./RoomCallControls.tsx), without the bar around them:
+ * Microphone, Camera and Leave call, and only Leave call while the call is reconnecting.
  */
 export function Controls({
   controller,
   mic,
   camera,
   screen,
+  short = false,
 }: {
   controller: CallController;
   mic: boolean;
   camera: boolean;
   screen: boolean;
+  short?: boolean;
 }) {
   const t = useStrings();
   const roomId = callRoom(controller.view());
@@ -37,17 +40,8 @@ export function Controls({
       <span className={styles.label}>{t.leaveCall}</span>
     </button>
   );
-  // Spec 075: the devices are chosen in the call itself (the pre-join step has its own choosers).
-  const inCall = controller.view().kind === "in-call";
-  if (mode === "viewer")
-    return (
-      <div className={styles.controls}>
-        {inCall && <DeviceMenu controller={controller} viewer />}
-        {leave}
-      </div>
-    );
-  return (
-    <div className={styles.controls}>
+  const toggles = (
+    <>
       <button
         type="button"
         data-action="mic"
@@ -70,6 +64,27 @@ export function Controls({
         <CameraIcon off={!camera} />
         <span className={styles.label}>{t.camera}</span>
       </button>
+    </>
+  );
+  if (short)
+    return (
+      <>
+        {controller.view().kind !== "reconnecting" && toggles}
+        {leave}
+      </>
+    );
+  // Spec 075: the devices are chosen in the call itself (the pre-join step has its own choosers).
+  const inCall = controller.view().kind === "in-call";
+  if (mode === "viewer")
+    return (
+      <div className={styles.controls}>
+        {inCall && <DeviceMenu controller={controller} viewer />}
+        {leave}
+      </div>
+    );
+  return (
+    <div className={styles.controls}>
+      {toggles}
       {controller.canShareScreen() && (
         <button
           type="button"

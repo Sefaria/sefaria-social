@@ -65,6 +65,8 @@ async function setup(url: string, opts: { available?: boolean; canShareScreen?: 
   });
   Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia }, configurable: true });
 
+  // Spec 115: this person left the call and stayed in the room, so coming in does not join them and Join call is there.
+  sessionStorage.setItem("social.roomCalls", JSON.stringify({ [ID]: { state: "left", mic: false, camera: false } }));
   const fake = createFakeHost({ url, viewer: { id: 4242, name: "Test Learner" } });
   const engine = createFakeEngine({ canShareScreen: opts.canShareScreen ?? true });
   const loadEngine = vi.fn(async () => engine);

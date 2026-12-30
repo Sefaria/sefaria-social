@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>The room's side window while in its call</title>
+  <style>
+    section {
+      inline-size: 340px;
+      padding: var(--sefaria-space-4);
+      border: 1px solid var(--sefaria-color-border);
+      border-radius: var(--sefaria-radius-lg);
+      background: var(--sefaria-color-surface);
+      color: var(--sefaria-color-text);
+      font-family: var(--sefaria-font-ui);
+    }
+    div {
+      display: flex;
+      gap: var(--sefaria-space-2);
+    }
+    button {
+      border-radius: var(--sefaria-radius-pill);
+      border: 1px solid var(--sefaria-color-border-strong);
+    }
+  </style>
+  <section aria-label="Room: Daf Yomi">
+    <h2>Daf Yomi</h2>
+    <p>Following Avi</p>
+    <!-- the call's own controls; Join call stands here instead when the person is not in the call -->
+    <div role="group" aria-label="Video call">
+      <button aria-pressed="false">Microphone</button>
+      <button aria-pressed="false">Camera</button>
+      <button>Leave call</button>
+    </div>
+    <p>Who is here</p>
+    <div><a href="#">Back to the room</a><button>Leave</button><button>Minimise</button></div>
+  </section>
+</html>
