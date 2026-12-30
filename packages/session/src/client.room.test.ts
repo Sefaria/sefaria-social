@@ -2,7 +2,7 @@
  * The session client end to end against the real room (./room.ts) and the core's real stream writer and reader, over memory transports.
  * The reader APIs are fakes (no router): each records what was applied and lets the test make local changes.
  */
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { createMemoryPair } from "./core/transports/memory";
 import type { ApplyContext, ReaderSnapshot, ReaderStateApi, SnapshotChange, StateTransport } from "./core/types";
 import type { AnyEnvelope, Participant, Selection } from "./protocol";
@@ -81,6 +81,9 @@ const guest: Participant = { id: "guest", isHost: false, canLead: true };
 const reader2: Participant = { id: "reader2", name: "Reader Two", isHost: false, canLead: true };
 
 describe("session client with the real room", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   it("a follower lands on the host's state, follows, breaks away and follows again", async () => {
     const h = harness();
     const leader = h.connect(host, "/Genesis.1");
@@ -179,5 +182,30 @@ describe("session client with the real room", () => {
     follower.client.stop();
     await settle();
     expect([...late.client.getState().selections]).toEqual([["reader1", one.sel]]);
+  });
+
+  // @ac 112/AC-002
+  it("sends a selection again that the room lost, without a word, over its rate limit", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    const pass = async (ms: number) => {
+      h.advance(ms);
+      await vi.advanceTimersByTimeAsync(ms);
+    };
+    const sel = [{ ref: "Genesis 12:3", lang: "he", versionKey: "k", start: 0, end: 4 }];
+    let tell = () => {};
+    const source = { get: () => sel, subscribe: (cb: () => void) => ((tell = cb), () => undefined) };
+    const leader = h.connect(host, "/Genesis.12", source);
+    const other = h.connect(reader2, "/Genesis.12", { get: () => null, subscribe: () => () => undefined });
+    await pass(1_000);
+    tell();
+    await pass(250);
+    for (let i = 0; i < 5; i++) leader.client.raiseHand();
+    await pass(50);
+    expect(h.room.snapshot().participants.map((p) => p.sel)).toEqual([undefined, undefined]);
+    await pass(1_199);
+    expect([...(other.client.getState().selections ?? [])]).toEqual([]);
+    await pass(1);
+    expect([...(other.client.getState().selections ?? [])]).toEqual([["reader1", sel]]);
   });
 });
