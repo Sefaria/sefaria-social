@@ -1,0 +1,74 @@
+<figure>
+  <svg
+    viewBox="0 0 900 400"
+    width="100%"
+    role="img"
+    aria-label="Every unmuted microphone in the call reaches the leader's browser, where the mixer joins them into one audio track beside the leader's own camera; the recording goes to the server and becomes the replay and the transcript. The server tells the call it is being recorded, so every participant sees the badge and the notice. A pause empties the mixer and takes the badge away."
+  >
+    <title>Whose voice is recorded, and who is told</title>
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0L10 5L0 10z" fill="currentColor" />
+      </marker>
+    </defs>
+
+    <g fill="none" stroke="currentColor" stroke-width="1.5">
+      <rect x="20" y="40" width="150" height="46" rx="4" />
+      <rect x="20" y="110" width="150" height="46" rx="4" />
+      <rect x="20" y="180" width="150" height="46" rx="4" stroke-dasharray="5 4" />
+      <rect x="230" y="92" width="130" height="82" rx="4" />
+      <rect x="420" y="30" width="200" height="206" rx="4" />
+      <rect x="440" y="74" width="160" height="46" rx="4" />
+      <rect x="440" y="134" width="160" height="46" rx="4" />
+      <rect x="440" y="186" width="160" height="40" rx="4" />
+      <rect x="690" y="60" width="190" height="52" rx="4" />
+      <rect x="690" y="150" width="190" height="64" rx="4" />
+      <rect x="230" y="300" width="390" height="70" rx="4" />
+    </g>
+
+    <g fill="currentColor" font-size="14" font-family="system-ui, sans-serif" text-anchor="middle">
+      <text x="95" y="60">Avi</text>
+      <text x="95" y="77" font-size="12" opacity="0.7">microphone on</text>
+      <text x="95" y="130">Eli</text>
+      <text x="95" y="147" font-size="12" opacity="0.7">joined mid-recording</text>
+      <text x="95" y="200">Ruth</text>
+      <text x="95" y="217" font-size="12" opacity="0.7">muted: not in the mix</text>
+      <text x="295" y="128">the call</text>
+      <text x="295" y="146" font-size="12" opacity="0.7">LiveKit</text>
+      <text x="520" y="54">Dana's browser (the leader)</text>
+      <text x="520" y="94">mixer</text>
+      <text x="520" y="111" font-size="12" opacity="0.7">Dana + every unmuted voice</text>
+      <text x="520" y="154">Dana's camera only</text>
+      <text x="520" y="171" font-size="12" opacity="0.7">video unchanged</text>
+      <text x="520" y="211">recorder: one audio track</text>
+      <text x="785" y="82">social server</text>
+      <text x="785" y="100" font-size="12" opacity="0.7">recording, then the asset</text>
+      <text x="785" y="174">replay and transcript</text>
+      <text x="785" y="192" font-size="12" opacity="0.7">every recorded voice,</text>
+      <text x="785" y="206" font-size="12" opacity="0.7">in step with the reader</text>
+      <text x="425" y="326">every participant: Recording badge and the notice</text>
+      <text x="425" y="346" font-size="12" opacity="0.7">
+        "This session is being recorded. Your voice is recorded while your microphone is on."
+      </text>
+      <text x="425" y="362" font-size="12" opacity="0.7">on pause or stop both go, and the mixer is emptied</text>
+    </g>
+
+    <g fill="none" stroke="currentColor" stroke-width="1.5">
+      <path d="M170 63L228 112" marker-end="url(#arrow)" />
+      <path d="M170 133H228" marker-end="url(#arrow)" />
+      <path d="M170 203L228 158" stroke-dasharray="5 4" />
+      <path d="M360 110L438 98" marker-end="url(#arrow)" />
+      <path d="M620 206C660 206 650 100 688 90" marker-end="url(#arrow)" />
+      <path d="M785 112V148" marker-end="url(#arrow)" />
+      <path d="M700 112C660 250 560 270 500 298" stroke-dasharray="5 4" marker-end="url(#arrow)" />
+    </g>
+    <text x="640" y="262" fill="currentColor" font-size="12" font-family="system-ui, sans-serif" opacity="0.7">
+      started, paused, resumed, stopped: the server tells the call
+    </text>
+  </svg>
+  <figcaption>
+    The leader's browser makes the recording, as today. What changes is the mixer: it takes every unmuted microphone in the call,
+    not only the leader's, and follows people as they join, leave, mute and unmute. The server tells the call when the recording
+    starts, pauses, resumes and stops, and that is what shows or removes the badge and the notice for everyone.
+  </figcaption>
+</figure>
