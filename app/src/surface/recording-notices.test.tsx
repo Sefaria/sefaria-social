@@ -30,8 +30,8 @@ afterEach(() => {
 
 const jwt = (metadata: object) => `e30.${btoa(JSON.stringify({ metadata: JSON.stringify(metadata) }))}.sig`;
 
-/** The room's owner, leading in its context, with the persistent mount on the page. */
-async function leader() {
+/** The room's owner, leading in its context, with the persistent mount on the page. With calls they are in the room's call (spec 115). */
+async function leader({ calls: offered = true } = {}) {
   const relay = installTestRelay({ owners: ["4242"] });
   teardown.push(() => relay.restore());
   const { host } = createFakeHost({ url: `/Genesis.1?ctx=social.room.${ID}`, viewer: { id: 4242, name: "Test Leader" } });
@@ -44,7 +44,7 @@ async function leader() {
     role: "owner" as const,
     createdAt: "2026-11-25T00:00:00.000Z",
     updatedAt: "2026-11-25T00:00:00.000Z",
-    calls: { available: true },
+    calls: { available: offered },
   };
   const api = {
     getRoom: vi.fn(async () => ({ kind: "member" as const, room })),
@@ -371,7 +371,7 @@ describe("what a recording has to say where no Record control is (spec 108)", ()
   // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
   // @ac 108/AC-002
   it("shows the card while another room is recording and its control is hidden here, and not for one that never started", async () => {
-    const p = await leader();
+    const p = await leader({ calls: false });
     await p.record(OTHER_ROOM);
     expect(p.$("[data-action=record-toggle]")).toBeNull();
     await p.says((o) => o.onConnection?.("retrying"));
@@ -400,7 +400,7 @@ describe("when the card comes and goes (spec 108)", () => {
   // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
   // @ac 108/AC-002, 108/AC-007, 108/AC-008
   it("shows a card while the room window is folded, only with something to say, and it goes as the window opens", async () => {
-    const p = await leader();
+    const p = await leader({ calls: false });
     await p.record();
     await p.fold();
     expect(p.$("[data-room-window=collapsed] [data-action=record-toggle]"), "a folded window has no children").toBeNull();

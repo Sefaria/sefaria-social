@@ -70,6 +70,8 @@ export interface RecordingController {
   elapsed(): number;
   /** Clear why a recording failed or stopped (the owner read it). */
   dismiss(): void;
+  /** The recording's card could not be loaded (RecordingSlot.tsx): reported once. */
+  cardMissing(): void;
   dispose(): void;
 }
 
@@ -192,6 +194,7 @@ export function createRecordingController(deps: RecordingDeps): RecordingControl
   const listeners = new Set<() => void>();
   let active: { recorder: SessionRecorder; mixer: Mixer; cleanup: () => void } | null = null;
   let generation = 0;
+  let cardReported = false;
 
   const emit = () => [...listeners].forEach((cb) => cb());
   const set = (next: RecordingView) => {
@@ -367,6 +370,11 @@ export function createRecordingController(deps: RecordingDeps): RecordingControl
 
     dismiss() {
       if (view.kind === "failed" || view.kind === "stopped") set({ kind: "idle" });
+    },
+
+    cardMissing() {
+      if (!cardReported) report("recording.error", { kind: "card_load" });
+      cardReported = true;
     },
 
     dispose() {
