@@ -80,8 +80,17 @@ Chosen without asking:
   languages.
 - A selection of more than 10 segments is not shared at all, and any earlier highlight of that member goes. It is not cut to
   the first 10, which would show the others something the member did not select.
-- A highlight takes the colour of the member's avatar (`toneOf`); the reader sets its strength so the text keeps its contrast.
+- A highlight takes its colour from the avatars' palette (`toneOf`), by the member's id in the room. A profile's avatar is
+  coloured by another id, so it can differ from the colour on that member's profile. The reader sets its strength so the text
+  keeps its contrast.
+- A member who selected a verse in two languages is marked in both. A viewer who shows one of them sees the words marked and the
+  verse washed lightly as well.
 - A member with a highlight comes first among the three circles a verse can show, so the highlight can be told whose it is.
+- Beside one verse nobody is shown or counted twice. The number of followers stands only on the circle beside a member's own place,
+  and leaves out a follower who highlights in that verse, since they have a circle of their own there. A highlighting circle
+  elsewhere has no number.
+- A highlighting circle is light inside, so spec 068's hollow circle and light ring would not show on it. There, a member who is away
+  has a dashed ring and the room's leader a second ring.
 - A broadcast's room shares no selections (a broadcast is out of scope).
 - A selection made before the member entered the room's reader, or before they went out of it and back, is not shared until it
   changes (AC-007 read strictly).
@@ -89,5 +98,5 @@ Chosen without asking:
   last change.
 - A reader takes at most 400 marks, and a full room with the largest selections would make about 4,000. The members' highlights are
   drawn in the order they joined, up to the first one that would not fit whole: that member's and those of everyone who joined
-  after them are not drawn until there is room. A member's highlight is never shown in part. It takes at least 20 other members
+  after them are not drawn until there is room. A member's highlight is never shown in part. It takes at least 21 other members
   highlighting at once.

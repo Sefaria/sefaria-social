@@ -64,13 +64,17 @@ interface Options {
   noCircles?: boolean;
 }
 
-function reader(opts: Options = {}) {
+function relayWithLeader() {
   const relay = installTestRelay();
   teardown.push(() => relay.restore());
   relay.peer(ROOM, "5151", "Leader").send({
     ch: "state",
     body: { type: "keyframe", seq: 0, t: 0, snapshot: { v: 1, url: "/Genesis.12", nav: null, slices: {} } },
   });
+  return relay;
+}
+
+function reader(opts: Options = {}, relay = relayWithLeader()) {
   const fake = createFakeHost({
     url: `/Genesis.12?ctx=social.room.${ROOM}`,
     viewer: { id: 4242, name: "Test Learner" },
@@ -106,7 +110,7 @@ async function alone({ strict = false } = {}) {
   const SegmentHighlights = await load();
   const log: string[] = [];
   let opened = 0;
-  const r = reader({
+  const noted: Options = {
     ranges: (real) => (id) => {
       const n = ++opened;
       const layer = real(id);
@@ -123,17 +127,22 @@ async function alone({ strict = false } = {}) {
         },
       };
     },
-  });
-  for (const room of [ROOM, OTHER_ROOM]) teardown.push(roomSessionsFor(r.host).acquire(room, "context"));
+  };
+  const r = reader(noted);
+  const hold = (host: SurfaceHost, room: string) => void teardown.push(roomSessionsFor(host).acquire(room, "context"));
+  for (const room of [ROOM, OTHER_ROOM]) hold(r.host, room);
   let go: (room: string | null) => void = () => undefined;
+  let use: (host: SurfaceHost) => void = () => undefined;
   function Page() {
     const [room, setRoom] = useState<string | null>(ROOM);
+    const [host, setHost] = useState(r.host);
     useEffect(() => {
       go = setRoom;
+      use = setHost;
     }, []);
-    return room ? createElement(SegmentHighlights, { roomId: room }) : null;
+    return createElement(HostContext.Provider, { value: host }, room ? createElement(SegmentHighlights, { roomId: room }) : null);
   }
-  const page: ReactNode = createElement(HostContext.Provider, { value: r.host }, createElement(Page));
+  const page: ReactNode = createElement(Page);
   const view = await render(strict ? createElement(StrictMode, null, page) : page);
   teardown.push(view.unmount);
   await vi.waitFor(() => expect([ROOM, OTHER_ROOM].map((x) => r.relay.open(x))).toEqual([1, 1]));
@@ -143,6 +152,15 @@ async function alone({ strict = false } = {}) {
     log,
     sets: () => log.filter((l) => l.startsWith("set")),
     go: (x: string | null) => act(async () => go(x)),
+    use: (host: SurfaceHost) => act(async () => use(host)),
+    /** Another reader on the same relay, in the same room, whose layers are noted in the same log. */
+    another() {
+      const next = reader(noted, r.relay);
+      hold(next.host, ROOM);
+      return next;
+    },
+    /** What this member is known to have selected in a room: a message has crossed the relay once this says so. */
+    held: (room: string, id: string) => roomSessionsFor(r.host).get(room)?.client.getState().selections.get(id),
   };
 }
 
@@ -150,8 +168,6 @@ const drawn = (fake: { markedRanges(): { ref: string; tone: string; drawn: strin
   fake.markedRanges().map((m) => [m.ref, m.tone, m.drawn]);
 const circles = (seg: Element) => [...seg.querySelectorAll("[data-circle]")].map((b) => b.getAttribute("data-circle"));
 const tone = (id: string) => avatar.toneOf(id);
-/** Long enough for a message to cross the relay and be drawn: for what must not happen. */
-const settled = () => act(async () => void (await new Promise((r) => setTimeout(r, 100))));
 
 describe("the words others select, marked in the reader (spec 112)", () => {
   // @feature SESS-090 In a room, the words one learner selects are highlighted for everyone, with that learner's circle beside the verse
@@ -160,7 +176,8 @@ describe("the words others select, marked in the reader (spec 112)", () => {
     const { relay, fake, host, s3, s4 } = await inRoom();
     const own = [words(4, { start: 0, end: 6 })];
     fake.select(own);
-    const before = [s3.textContent, s3.querySelector("p")!.innerHTML, host.reader.selection!.get()];
+    const text = s3.querySelector("p")!;
+    const before = [text.textContent, text.innerHTML, host.reader.selection!.get()];
     const dana = relay.peer(ROOM, "6161", "Dana");
     selects(dana, [words(3)]);
     await vi.waitFor(
@@ -168,7 +185,9 @@ describe("the words others select, marked in the reader (spec 112)", () => {
         expect(fake.markedRanges()).toEqual([{ ...words(3), tone: tone("6161"), layer: "social.highlights", drawn: "words" }]),
       { timeout: 1_000 },
     );
-    expect([s3.textContent, s3.querySelector("p")!.innerHTML, host.reader.selection!.get()]).toEqual(before);
+    expect([text.textContent, text.innerHTML, host.reader.selection!.get()]).toEqual(before);
+    // All that is new in the segment is Dana's circle, in the reader's own slot beside the text.
+    await vi.waitFor(() => expect(s3.textContent).toBe(`${HE} 3D`));
     expect(host.reader.selection!.get()).toEqual(own);
     expect(circles(s4)).toEqual([]);
 
@@ -289,7 +308,16 @@ describe("the words others select, marked in the reader (spec 112)", () => {
       },
     ],
   ])("draws no words, reports once and keeps circles and room window when the reader's ranges() %s", async (_, ranges) => {
-    const { relay, fake, view, controller, s3, s4 } = await inRoom({ ranges });
+    const opened = vi.fn();
+    const { relay, fake, host, view, controller, s3, s4 } = await inRoom({
+      ranges: (real) => {
+        const made = ranges(real);
+        return (id) => {
+          opened(id);
+          return made(id);
+        };
+      },
+    });
     const dana = relay.peer(ROOM, "6161", "Dana");
     dana.send(status({ at: { ref: "Genesis 12:3" }, sel: [words(3)] }));
     await vi.waitFor(() => expect(circles(s3)).toEqual(["6161"]));
@@ -300,13 +328,20 @@ describe("the words others select, marked in the reader (spec 112)", () => {
     await act(async () => controller.leave(ROOM));
     await vi.waitFor(() => expect(circles(s4)).toEqual([]));
     expect(fake.calls.report).toEqual([{ kind: "error", name: "segment_ranges_invalid" }]);
+
+    // Coming into the room again asks the same reader again, and does not tell it again.
+    const asked = opened.mock.calls.length;
+    await act(async () => host.navigate(`/Genesis.12?ctx=social.room.${ROOM}`));
+    await vi.waitFor(() => expect(circles(s4)).toEqual(["6161"]));
+    expect(opened.mock.calls.length).toBe(asked + 1);
+    expect(fake.calls.report).toEqual([{ kind: "error", name: "segment_ranges_invalid" }]);
   });
 
   // @ac 112/AC-003
   it("takes away what it drew when the reader starts to fail, and asks nothing more of that layer", async () => {
     let failing = false;
     const calls: string[] = [];
-    const { relay, fake } = await inRoom({
+    const { relay, fake, view } = await inRoom({
       ranges: (real) => (id) => {
         const layer = real(id);
         return {
@@ -329,8 +364,11 @@ describe("the words others select, marked in the reader (spec 112)", () => {
     failing = true;
     selects(dana, [words(4)]);
     await vi.waitFor(() => expect(fake.markedRanges()).toEqual([]));
-    selects(dana, [words(3)]);
-    await settled();
+    // The place in the same message shows in the room window: the message has come and was drawn.
+    dana.send(status({ at: { ref: "Genesis 12:7" }, sel: [words(3)] }));
+    await vi.waitFor(() =>
+      expect(view.el.querySelector('[data-participant="6161"] [data-place]')?.textContent).toBe("Genesis 12:7"),
+    );
     expect(calls).toEqual(["set", "set", "dispose"]);
     expect(fake.calls.report).toEqual([{ kind: "error", name: "segment_ranges_invalid" }]);
   });
@@ -343,17 +381,21 @@ describe("the words others select, marked in the reader (spec 112)", () => {
     await vi.waitFor(() => expect(sets()).toEqual(["set 1: 1"]));
     dana.send(status({ at: { ref: "Genesis 12:4" } }));
     dana.send(status({ away: true }));
-    relay.peer(ROOM, "7171", "Noa").send(status({ at: { ref: "Genesis 12:3" } }));
-    await settled();
-    expect(sets()).toEqual(["set 1: 1"]);
+    const noa = relay.peer(ROOM, "7171", "Noa");
+    noa.send(status({ at: { ref: "Genesis 12:3" } }));
+    // Messages come in order: when this one is drawn, those before it have set nothing.
+    selects(noa, [words(4)]);
+    await vi.waitFor(() => expect(sets().at(-1)).toBe("set 1: 2"));
+    expect(sets()).toEqual(["set 1: 1", "set 1: 2"]);
+    noa.leave();
     selects(dana, null);
-    await vi.waitFor(() => expect(sets()).toEqual(["set 1: 1", "set 1: 0"]));
+    await vi.waitFor(() => expect(sets()).toEqual(["set 1: 1", "set 1: 2", "set 1: 1", "set 1: 0"]));
     expect(fake.markedRanges()).toEqual([]);
   });
 
   // @ac 112/AC-003
   it("leaves one layer open when mounted twice, and none, with nothing set, after it is gone", async () => {
-    const { relay, fake, log, go } = await alone({ strict: true });
+    const { relay, fake, log, go, held } = await alone({ strict: true });
     expect(log).toEqual(["open 1", "dispose 1", "open 2"]);
     const dana = relay.peer(ROOM, "6161", "Dana");
     selects(dana, [words(3)]);
@@ -361,17 +403,29 @@ describe("the words others select, marked in the reader (spec 112)", () => {
     await go(null);
     expect(fake.markedRanges()).toEqual([]);
     selects(dana, [words(4)]);
-    await settled();
+    await vi.waitFor(() => expect(held(ROOM, "6161")).toEqual([words(4)]));
     expect(log).toEqual(["open 1", "dispose 1", "open 2", "set 2: 1", "dispose 2"]);
+  });
+
+  // Not tagged as a criterion's proof: it guards what already held before the circles showed highlights.
+  it("closes one reader's layer and opens and sets the next one's when the reader is another", async () => {
+    const { relay, fake, log, use, another } = await alone();
+    selects(relay.peer(ROOM, "6161", "Dana"), [words(3)]);
+    await vi.waitFor(() => expect(fake.markedRanges()).toHaveLength(1));
+    const next = another();
+    await use(next.host);
+    await vi.waitFor(() => expect(drawn(next.fake)).toEqual([["Genesis 12:3", tone("6161"), "words"]]));
+    expect(fake.markedRanges()).toEqual([]);
+    expect(log).toEqual(["open 1", "set 1: 1", "dispose 1", "open 2", "set 2: 1"]);
   });
 
   // @ac 112/AC-006
   it("closes one room's layer before it opens the next one's, which shows that room's marks only", async () => {
-    const { relay, fake, log, go } = await alone();
+    const { relay, fake, log, go, held } = await alone();
     selects(relay.peer(ROOM, "6161", "Dana"), [words(3)]);
     selects(relay.peer(OTHER_ROOM, "7171", "Noa"), [words(4)]);
     await vi.waitFor(() => expect(drawn(fake)).toEqual([["Genesis 12:3", tone("6161"), "words"]]));
-    await settled();
+    await vi.waitFor(() => expect(held(OTHER_ROOM, "7171")).toEqual([words(4)]));
     await go(OTHER_ROOM);
     expect(drawn(fake)).toEqual([["Genesis 12:4", tone("7171"), "words"]]);
     await go(ROOM);

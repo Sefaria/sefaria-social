@@ -5,7 +5,7 @@
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SurfaceHost } from "@sefaria-social/host-contract";
-import { createFakeHost } from "@sefaria-social/host-contract/fake-host";
+import { createFakeHost, fakeVersionKey } from "@sefaria-social/host-contract/fake-host";
 import type * as ControllerModule from "~/features/session/controller";
 import type * as RelayModule from "~/features/session/test-relay";
 import type * as SurfaceModule from "~/features/session/test-surface";
@@ -36,7 +36,14 @@ afterEach(() => {
 type Layer = ReturnType<NonNullable<SurfaceHost["reader"]["segments"]>["layer"]>;
 type LayerOptions = Parameters<NonNullable<SurfaceHost["reader"]["segments"]>["layer"]>[1];
 
-async function inRoom(opts: { segmentsSupported?: boolean; brokenLayer?: (id: string, o: LayerOptions) => Layer } = {}) {
+async function inRoom(
+  opts: {
+    segmentsSupported?: boolean;
+    highlightsSupported?: boolean;
+    interfaceLang?: "hebrew";
+    brokenLayer?: (id: string, o: LayerOptions) => Layer;
+  } = {},
+) {
   const presence = await mods.presence["./SegmentPresence.tsx"]?.();
   expect(presence, "app/src/features/presence/SegmentPresence.tsx exists").toBeDefined();
   const controllerMod = (await mods.controller["../session/controller.ts"]!())!;
@@ -58,6 +65,8 @@ async function inRoom(opts: { segmentsSupported?: boolean; brokenLayer?: (id: st
     url: `/Genesis.12?${CTX}`,
     viewer: { id: 4242, name: "Test Learner" },
     ...(opts.segmentsSupported === false ? { segmentsSupported: false } : {}),
+    ...(opts.highlightsSupported === false ? { highlightsSupported: false } : {}),
+    ...(opts.interfaceLang ? { ui: { interfaceLang: opts.interfaceLang } } : {}),
   });
   const column = document.createElement("main");
   document.body.append(column);
@@ -277,5 +286,161 @@ describe("circles beside verses (spec 068)", () => {
     await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(1));
     controller.leave(ID);
     await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(0));
+  });
+});
+
+describe("circles beside the verses members highlight (spec 112)", () => {
+  /** A selection of the first letters of these verses, in the language given (the fake's verses are their refs, in English). */
+  const sel = (refs: string[], langs = ["en"]) =>
+    refs.flatMap((ref) => langs.map((lang) => ({ ref, lang, versionKey: fakeVersionKey(ref), start: 0, end: 7 })));
+  const says = (over: object) => ({ ch: "presence", body: { type: "status", following: null, away: false, ...over } });
+  const marked = (seg: Element) => circles(seg).map((b) => b.hasAttribute("data-highlighting"));
+  const dialog = () => document.querySelector<HTMLElement>("[data-presence-popover]");
+  const expanded = (seg: Element) => circles(seg).map((b) => b.getAttribute("aria-expanded"));
+  const V3 = "Genesis 12:3";
+  const V4 = "Genesis 12:4";
+  const V7 = "Genesis 12:7";
+
+  // @feature SESS-090 In a room, the words one learner selects are highlighted for everyone, with that learner's circle beside the verse
+  // @ac 112/AC-005
+  it("shows a marked circle, named for what they do, beside each verse a member selected, and their place unmarked", async () => {
+    const { relay, segs } = await inRoom();
+    const dana = relay.peer(ID, "6161", "Dana");
+    dana.send(says({ at: { ref: V7 }, sel: sel([V3, V4], ["en", "he"]) }));
+    await vi.waitFor(() => expect(labels(segs.s3)).toEqual(["Dana, highlighting in Genesis 12:3"]), { timeout: 1_000 });
+    expect([labels(segs.s4), labels(segs.s7)]).toEqual([["Dana, highlighting in Genesis 12:4"], ["Dana, reading Genesis 12:7"]]);
+    expect([marked(segs.s3), marked(segs.s4), marked(segs.s7)]).toEqual([[true], [true], [false]]);
+    // The ring is in the colour of their marks; the circle at their place keeps the one it had.
+    const { toneOf } = await import("~/ui/Avatar");
+    const ring = (seg: Element) => circles(seg)[0]!.style.getPropertyValue("--circle-tone");
+    expect([ring(segs.s3), ring(segs.s7)]).toEqual([toneOf("6161"), ""]);
+
+    // Away, and followed: said as on any circle.
+    relay.peer(ID, "7171", "Noa").send(says({ following: "6161" }));
+    dana.send(says({ away: true, at: { ref: V3 } }));
+    await vi.waitFor(() => expect(labels(segs.s3)).toEqual(["Dana, away, highlighting in Genesis 12:3, 1 following"]));
+    expect(labels(segs.s4)).toEqual(["Dana, away, highlighting in Genesis 12:4"]);
+    expect(labels(segs.s7)).toEqual([]);
+  });
+
+  // @ac 112/AC-005
+  it("names the circle in Hebrew", async () => {
+    const { relay, segs } = await inRoom({ interfaceLang: "hebrew" });
+    relay.peer(ID, "6161", "דנה").send(says({ away: true, at: { ref: V3 }, sel: sel([V3, V4]) }));
+    relay.peer(ID, "7171", "נועה").send(says({ following: "6161" }));
+    await vi.waitFor(() => expect(labels(segs.s3)).toEqual(["דנה, לא ליד המסך, מסמן/ת ב־Genesis 12:3, 1 במעקב"]));
+    expect(labels(segs.s4)).toEqual(["דנה, לא ליד המסך, מסמן/ת ב־Genesis 12:4"]);
+  });
+
+  // @ac 112/AC-005
+  it("opens and closes one of a member's circles without touching another, and follows the person", async () => {
+    const { relay, segs, click, view } = await inRoom();
+    relay.peer(ID, "6161", "Dana").send(says({ at: { ref: V7 }, sel: sel([V3, V4]) }));
+    await vi.waitFor(() => expect([circles(segs.s3).length, circles(segs.s7).length]).toEqual([1, 1]));
+    for (const [seg, ref, open] of [
+      [segs.s4, V4, ["false", "true", "false"]],
+      [segs.s3, V3, ["true", "false", "false"]],
+      [segs.s7, V7, ["false", "false", "true"]],
+    ] as const) {
+      await click(circles(seg)[0]!);
+      expect(document.querySelectorAll("[data-presence-popover]")).toHaveLength(1);
+      expect(dialog()?.querySelectorAll("bdi")[1]?.textContent).toBe(ref);
+      expect([segs.s3, segs.s4, segs.s7].flatMap(expanded)).toEqual(open);
+      dialog()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      expect(document.activeElement).toBe(circles(seg)[0]);
+    }
+    await click(circles(segs.s4)[0]!);
+    await click(dialog()!.querySelector("button[data-action=follow]"));
+    await vi.waitFor(() =>
+      expect(view.el.querySelector('[data-participant="6161"] button[data-action=follow]')?.getAttribute("aria-pressed")).toBe(
+        "true",
+      ),
+    );
+    // Followed, their highlights show as before.
+    expect(labels(segs.s4)).toEqual(["Dana, highlighting in Genesis 12:4"]);
+  });
+
+  // @ac 112/AC-006
+  it("closes the popover for good when the highlight it was opened from goes, and moves focus to no other circle", async () => {
+    const { relay, segs, click } = await inRoom();
+    const dana = relay.peer(ID, "6161", "Dana");
+    dana.send(says({ at: { ref: V7 }, sel: sel([V3]) }));
+    // Someone else stays beside the verse, so the reader's element for it stays too.
+    relay.peer(ID, "7171", "Noa").send(says({ at: { ref: V3 } }));
+    await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(2));
+    await click(circles(segs.s3)[0]!);
+    expect(dialog()?.hasAttribute("open")).toBe(true);
+    dana.send(says({ sel: null }));
+    await vi.waitFor(() => expect(labels(segs.s3)).toEqual(["Noa, reading Genesis 12:3"]));
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+    expect([segs.s3, segs.s7].flatMap(expanded)).toEqual(["false", "false"]);
+    dana.send(says({ sel: sel([V3]) }));
+    await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(2));
+    expect(dialog()).toBeNull();
+  });
+
+  // @ac 112/AC-006
+  it("keeps the circle and its popover when a highlight at the member's own place ends", async () => {
+    const { relay, segs, click } = await inRoom();
+    const dana = relay.peer(ID, "6161", "Dana");
+    dana.send(says({ at: { ref: V3 }, sel: sel([V3]) }));
+    await vi.waitFor(() => expect(marked(segs.s3)).toEqual([true]));
+    const circle = circles(segs.s3)[0]!;
+    await click(circle);
+    dana.send(says({ sel: null }));
+    await vi.waitFor(() => expect(labels(segs.s3)).toEqual(["Dana, reading Genesis 12:3"]));
+    expect(marked(segs.s3)).toEqual([false]);
+    expect(circles(segs.s3)[0]).toBe(circle);
+    expect(dialog()?.hasAttribute("open")).toBe(true);
+  });
+
+  // @ac 112/AC-005
+  it("keeps the focus on a circle that a highlighting one moves down", async () => {
+    const { relay, segs } = await inRoom();
+    relay.peer(ID, "6161", "Dana").send(says({ at: { ref: V3 } }));
+    const noa = relay.peer(ID, "7171", "Noa");
+    noa.send(says({ at: { ref: V3 } }));
+    await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(2));
+    const dana = circles(segs.s3)[0]!;
+    dana.focus();
+    noa.send(says({ sel: sel([V3]) }));
+    await vi.waitFor(() => expect(labels(segs.s3)).toEqual(["Noa, highlighting in Genesis 12:3", "Dana, reading Genesis 12:3"]));
+    expect(document.activeElement).toBe(dana);
+  });
+
+  // @ac 112/AC-006
+  it("takes the circles and marks away when the member clears or leaves, and when the viewer's connection drops", async () => {
+    const { relay, segs } = await inRoom();
+    const all = () => [segs.s3, segs.s4, segs.s7].map(labels);
+    const until = (want: string[][]) => vi.waitFor(() => expect(all()).toEqual(want), { timeout: 1_000 });
+    const highlighting = [["Dana, highlighting in Genesis 12:3"], ["Dana, highlighting in Genesis 12:4"], []];
+    const dana = relay.peer(ID, "6161", "Dana");
+    dana.send(says({ at: { ref: V3 }, sel: sel([V3, V4]) }));
+    await until(highlighting);
+    dana.send(says({ sel: null }));
+    await until([["Dana, reading Genesis 12:3"], [], []]);
+    dana.send(says({ sel: sel([V7]) }));
+    await until([["Dana, reading Genesis 12:3"], [], ["Dana, highlighting in Genesis 12:7"]]);
+    dana.leave();
+    await until([[], [], []]);
+    const noa = relay.peer(ID, "7171", "Noa");
+    noa.send(says({ following: "5151", sel: sel([V4]) }));
+    await until([[], ["Noa, highlighting in Genesis 12:4"], []]);
+    relay.drop(ID, { refuse: true });
+    await until([[], [], []]);
+  });
+
+  // Not tagged as a criterion's proof: it guards what already held before the circles showed highlights.
+  it("draws the circles as before on a reader without the selection and the marks", async () => {
+    const { relay, segs, fake } = await inRoom({ highlightsSupported: false });
+    const dana = relay.peer(ID, "6161", "Dana");
+    dana.send(says({ at: { ref: V3 }, sel: sel([V3, V4]) }));
+    await vi.waitFor(() => expect(labels(segs.s3)).toEqual(["Dana, reading Genesis 12:3"]));
+    relay.peer(ID, "7171", "Noa").send(says({ at: { ref: V7 } }));
+    await vi.waitFor(() => expect(labels(segs.s7)).toEqual(["Noa, reading Genesis 12:7"]));
+    expect([labels(segs.s4), marked(segs.s3)]).toEqual([[], [false]]);
+    expect(fake.calls.report).toEqual([]);
   });
 });
