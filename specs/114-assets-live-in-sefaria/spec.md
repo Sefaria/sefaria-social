@@ -41,26 +41,40 @@ stores, saving cannot move to Sefaria without new assets being missing from shiu
   file against its hash and fail if one is missing or differs; it changes nothing in Social and prints no personal data
 - AC-009 WHEN the export is run twice with no change between THE SYSTEM SHALL write the same content both times, so the copy can
   be repeated until the switch
+- AC-010 WHEN anyone reads a shiur that pins an asset Sefaria stores THE SYSTEM SHALL give the pinned version's content address
+  with a grant that Sefaria's content host accepts for open network access: signed, naming the shiur and the version, and
+  expired after 30 minutes; a post and a profile SHALL never carry a grant, and without the signing secret THE SYSTEM SHALL
+  give the plain address, which has the closed policy
+- AC-011 WHEN Sefaria reports that a pinned version names outside addresses THE SYSTEM SHALL show a short notice on that
+  asset's card in the shiur, before it is opened, that the page loads content from outside Sefaria, in English and Hebrew;
+  WHEN Sefaria reports none, or does not say, THE SYSTEM SHALL show no notice
 
 ## Out of scope
 
 - The import into Sefaria, and everything Sefaria shows (Sefaria-Project, `docs/plans/library-assets.md`).
 - Dropping `assets`, `asset_versions` and `asset_refs` and their files. That is a contract step in a later release, after the
   copy has been checked and the switch has held.
+- Sefaria's half of AC-010 and AC-011: an open policy on its content host for a valid grant, and a report of the outside
+  addresses found in a version's file. Sefaria-Project's pull request 4393 has neither yet, and the switch waits for both.
+- Showing the sidebar by the authors a reader follows.
 - The reader's sidebar and the MCP's `save_asset`, which have their own switches in their own repositories.
 
-## Questions for the owner
+## Decided by the owner
 
-Each has a default that the criteria above assume.
+Akiva, 2026-12-30, for questions this spec first asked:
 
-1. **Do shiurim still need assets with open network access?** Today a shiur's address gives an asset the open policy (decision
-   0015, point 6). Sefaria's content host has only the closed one: no network and no script CDNs. Default: no, a pinned asset
-   gets the closed policy. An existing asset that loads from the network would then stop working in its shiur, so the export
-   should be searched for such assets before the switch.
-2. **Whose blue check counts in the sidebar?** Default: Sefaria's own list of verified authors, set by staff in Django admin.
-   Social's verified profiles are copied to it once and then stop mattering for assets.
-3. **May someone pin another person's unlisted asset?** Today only a published one. Default: yes, because in Sefaria "unlisted"
-   means anyone with the link may open it.
+1. **A shiur's assets keep open network access**, as today (decision 0015, point 6). It may be closed later. The risk taken: a
+   page open in a shiur can send what people do in it to an outside server. The sidebar, posts and profiles stay closed.
+2. **The sidebar starts with verified authors**: Sefaria's own list, set by staff in Django admin, with Social's verified
+   profiles copied to it once. The direction after that is the authors a reader follows, perhaps with a "show everything"
+   option. That is a later spec.
+
+The owner also suggested the notice about outside content (AC-011).
+
+## Question for the owner
+
+1. **May someone pin another person's unlisted asset?** Today only a published one. Default, which AC-001 assumes: yes, because
+   in Sefaria "unlisted" means anyone with the link may open it.
 
 ## Notes for the planner
 
@@ -72,3 +86,8 @@ Each has a default that the criteria above assume.
   columns of their own. Expand first; ids do not change in the copy, so existing pins stay valid.
 - A feed page must not make one request to Sefaria for each card in turn: cache for a short time, and fetch in parallel.
 - Order: this ships with `ASSETS_SOURCE` unset, then the copy runs, then Social, the reader and the MCP switch together.
+- The grant can keep today's form (`services/asset-content.ts`), with a secret that Social and Sefaria share. Sefaria cannot see
+  Social's pins, so a grant stays good until it expires even if the asset is unpinned. The open policy needs a security review.
+- The report of outside addresses comes from reading the file's text, never from running it. A page can build an address while
+  it runs, so no notice is not a promise that a page stays inside Sefaria; the wording must not suggest it. Links a person
+  clicks do not count.

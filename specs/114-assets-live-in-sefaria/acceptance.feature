@@ -85,3 +85,34 @@ Feature: Claude assets live in Sefaria; Social's shiurim, posts and profiles ref
   Scenario: AC-009 the export can be repeated
     When an operator runs the export twice with no change between
     Then both exports have the same content
+
+  @AC-010
+  Scenario: AC-010 an asset in a shiur keeps open network access
+    Given A is pinned in S at version 2
+    When anyone reads S
+    Then A's content address carries a signed grant naming S and version 2 that expires after 30 minutes
+
+  @AC-010
+  Scenario: AC-010 the open policy stays inside the shiur
+    Given A is pinned in S and shown in a post
+    When anyone reads the post
+    Then A's content address there carries no grant
+    When the signing secret is not set and anyone reads S
+    Then A's content address in S carries no grant
+
+  @AC-011
+  Scenario: AC-011 a notice for content from outside Sefaria
+    Given A is pinned in S and Sefaria reports that its pinned version names outside addresses
+    When a person opens S's page in English or in Hebrew
+    Then A's card says in that language that the page loads content from outside Sefaria
+
+  @AC-011
+  Scenario Outline: AC-011 no notice without a report
+    Given A is pinned in S
+    When Sefaria <answers> about outside addresses
+    Then A's card shows no notice
+
+    Examples:
+      | answers      |
+      | reports none |
+      | says nothing |
