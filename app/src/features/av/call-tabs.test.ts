@@ -39,6 +39,12 @@ describe("two tabs asking at the same time", () => {
     expect(await Promise.all([a, b])).toEqual([true, false]);
   });
 
+  it("answers no once this tab has stopped listening", async () => {
+    const t = tab();
+    t.dispose();
+    await expect(t.elsewhere(ROOM)).resolves.toBe(false);
+  });
+
   it("does not hold for another person, or another room", async () => {
     const answers = await Promise.all([
       tab().elsewhere(ROOM),

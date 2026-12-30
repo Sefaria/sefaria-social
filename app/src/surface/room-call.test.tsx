@@ -2,7 +2,7 @@
 // Spec 115: coming into a room joins its call, however the person came in. The fake host plays the reader, the test relay runs
 // the room, a fake rooms API answers and the fake media engine plays LiveKit; what is checked is what the engine was asked to
 // connect with, and what the page shows. A reload is a new page over the same tab storage; another tab is a second page.
-import { act, createElement, type ReactNode } from "react";
+import { act, createElement, StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeHost } from "@sefaria-social/host-contract/fake-host";
 import { callControllerFor } from "~/features/av/call-controller";
@@ -17,6 +17,7 @@ import { render } from "~/features/session/test-surface";
 import { PersistentView } from "./persistent";
 
 const ID = "6f1c2d3e-4b5a-4c6d-8e7f-001122334455";
+const OTHER = "7a2b3c4d-5e6f-4a7b-8c9d-001122334466";
 const IN_ROOM = `/Genesis.1?ctx=social.room.${ID}`;
 const ME = { id: 4242, name: "Test Learner" };
 const JOIN_CALL = '[data-social-persistent="room"] [data-action="join-call"]';
@@ -58,10 +59,12 @@ interface PageOptions {
   /** Whether the server offers calls. Default true. */
   calls?: boolean;
   viewer?: typeof ME | null;
+  /** Rendered as React's development mode does: every effect runs twice. */
+  strict?: boolean;
 }
 
 /** One loaded page: a tab with the surface's persistent mount in it. */
-async function page(url: string, { role = "member", calls: available = true, viewer = ME }: PageOptions = {}) {
+async function page(url: string, { role = "member", calls: available = true, viewer = ME, strict = false }: PageOptions = {}) {
   const fake = createFakeHost({ url, viewer });
   const engine = createFakeEngine();
   const loadEngine = vi.fn(async () => engine);
@@ -89,7 +92,9 @@ async function page(url: string, { role = "member", calls: available = true, vie
   const calls = callControllerFor(fake.host, { api, loadEngine });
   const wrap = (node: ReactNode) =>
     createElement(HostContext.Provider, { value: fake.host }, createElement(RoomsApiContext.Provider, { value: api }, node));
-  const mount = await render(wrap(createElement(PersistentView, { host: fake.host })));
+  const mount = await render(
+    createElement(strict ? StrictMode : "div", null, wrap(createElement(PersistentView, { host: fake.host }))),
+  );
   let open = true;
   /** The page goes away, as on a reload or when its tab closes. */
   const close = () => {
@@ -339,6 +344,58 @@ describe("a microphone that was on before", () => {
   });
 });
 
+describe("a reload when the owner was no longer in the room's call", () => {
+  /** The owner in the room by its card, with their microphone on in its call. */
+  async function micOn() {
+    const p = await page("/Exodus.2", { role: "owner" });
+    await p.liveCard();
+    await p.inCall();
+    await act(async () => p.calls.setMic(true));
+    return p;
+  }
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-003
+  // @ac 115/AC-007
+  it("joins with both off after they went to another room's call and back to this room", async () => {
+    const before = await micOn();
+    await before.press('[data-action="minimise"]');
+    await act(async () => before.calls.enter(OTHER, OFF));
+    await before.press('[data-action="enlarge"]');
+    await before.inRoom();
+    expect(before.calls.view()).toMatchObject({ kind: "in-call", roomId: OTHER });
+    const after = await reload(before, { role: "owner" });
+    await after.inCall();
+    expect(after.joined()).toEqual([OFF]);
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-003
+  // @ac 115/AC-007
+  it("joins with both off after the call ended by itself in the room", async () => {
+    const before = await micOn();
+    await act(async () => before.engine.last().drop("disconnected", "room-closed"));
+    const after = await reload(before, { role: "owner" });
+    await after.inCall();
+    expect(after.joined()).toEqual([OFF]);
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-003
+  // @ac 115/AC-007
+  it("joins with both off after a visit by the room's link that joined no call", async () => {
+    const before = await micOn();
+    before.close();
+    const visit = await page(IN_ROOM, { role: "owner", calls: false });
+    await visit.inRoom();
+    await vi.waitFor(() => expect(visit.api.getRoom).toHaveBeenCalled());
+    await visit.settled();
+    const after = await reload(visit, { role: "owner" });
+    await after.inCall();
+    expect(after.joined()).toEqual([OFF]);
+  });
+});
+
 describe("a call that ended by itself", () => {
   // @feature SESS-088 Coming into a room joins its call
   // @ac 115/AC-002
@@ -388,6 +445,19 @@ describe("a reload in the room", () => {
     const after = await reload(before, { role: "owner" });
     await after.inCall();
     expect(after.joined()).toEqual([{ mic: false, camera: true }]);
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-007
+  it("takes the owner back as they were when effects run twice too", async () => {
+    const before = await page("/Exodus.2", { role: "owner" });
+    await before.liveCard();
+    await before.inCall();
+    await act(async () => before.calls.setMic(true));
+    await act(async () => before.calls.setCamera(true));
+    const after = await reload(before, { role: "owner", strict: true });
+    await after.inCall();
+    expect(after.joined()).toEqual([{ mic: true, camera: true }]);
   });
 
   // @feature SESS-088 Coming into a room joins its call
@@ -553,6 +623,26 @@ describe("one connection per person", () => {
     expect(first.engine.connections).toHaveLength(1);
     expect(second.engine.connections).toHaveLength(0);
     await vi.waitFor(() => expect(second.$(JOIN_CALL)).not.toBeNull());
+  });
+});
+
+describe("an arrival overtaken before the room answered", () => {
+  it("asks the other tabs nothing and joins nothing", async () => {
+    const heard = listenToTabs();
+    const p = await page("/social");
+    const answer = p.api.getRoom.getMockImplementation()!;
+    let answered = () => {};
+    p.api.getRoom.mockImplementation(async () => {
+      await new Promise<void>((resolve) => (answered = resolve));
+      return answer();
+    });
+    await act(async () => p.fake.host.navigate(IN_ROOM));
+    await vi.waitFor(() => expect(p.api.getRoom).toHaveBeenCalled());
+    await act(async () => p.fake.back());
+    await act(async () => answered());
+    await p.settled();
+    expect(heard()).toEqual([]);
+    expect(p.loadEngine).not.toHaveBeenCalled();
   });
 });
 
