@@ -57,6 +57,9 @@ const dana = (over: Partial<Person> = {}) => person("u:5151", "Dana Levi", { cam
 const ruth = (over: Partial<Person> = {}) => person("u:6161", "Ruth Bar", { speaking: true, ...over });
 const VIEWER = "u:4242";
 
+/** The first render of a file can take over the default second on a busy machine; what is awaited is unchanged. */
+const LOADED = { timeout: 5000 };
+
 const DIALOG = "dialog[data-screen-stage]";
 const FACES = `${DIALOG} [data-faces-panel]`;
 const HIDE = `${FACES} button[data-action="hide-faces"]`;
@@ -104,11 +107,11 @@ async function inCall(lang?: "hebrew") {
     await act(async () => (el as HTMLElement).click());
   };
   const join = async () => {
-    await vi.waitFor(() => expect($('[data-action="join-call"]')).not.toBeNull());
+    await vi.waitFor(() => expect($('[data-action="join-call"]')).not.toBeNull(), LOADED);
     await press('[data-action="join-call"]');
-    await vi.waitFor(() => expect($('[data-action="join-now"]')).not.toBeNull());
+    await vi.waitFor(() => expect($('[data-action="join-now"]')).not.toBeNull(), LOADED);
     await press('[data-action="join-now"]');
-    await vi.waitFor(() => expect($('[data-social-call="in-call"]')).not.toBeNull());
+    await vi.waitFor(() => expect($('[data-social-call="in-call"]')).not.toBeNull(), LOADED);
   };
   const remote = (...people: Person[]) => act(async () => engine.last().setRemote(people));
   /** Dana shares her screen, the others are in the call, and the viewer enlarges it. */
@@ -246,6 +249,19 @@ describe("the faces over an enlarged screen (spec 110)", () => {
     await t.press(HIDE);
     await t.press(`${DIALOG} [data-action="leave-call"]`);
     await vi.waitFor(() => expect(t.$("[data-social-call]")).toBeNull());
+    await t.join();
+    await t.enlarge(ruth());
+    expect(t.faces()).toEqual([VIEWER, "u:5151", "u:6161"]);
+  });
+
+  // @ac 110/AC-004
+  it("starts a call joined again after the last one ended with the faces shown", async () => {
+    const t = await inCall();
+    await t.enlarge(ruth());
+    await t.press(HIDE);
+    // removed by the owner: the call window stays, saying so, and the viewer joins again from the room
+    await act(async () => t.call().drop("disconnected", "removed"));
+    expect(t.$('[data-social-call="ended"]')).not.toBeNull();
     await t.join();
     await t.enlarge(ruth());
     expect(t.faces()).toEqual([VIEWER, "u:5151", "u:6161"]);
