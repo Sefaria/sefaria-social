@@ -404,7 +404,7 @@ describe("the words others select, marked in the reader (spec 112)", () => {
     expect(log).toEqual(["open 1", "dispose 1", "open 2", "set 2: 1", "dispose 2"]);
   });
 
-  // @ac 112/AC-006
+  // Not tagged as a criterion's proof: it guards what already held before the circles showed highlights.
   it("closes one reader's layer and opens and sets the next one's when the reader is another", async () => {
     const { relay, fake, log, use, another } = await alone();
     selects(relay.peer(ROOM, "6161", "Dana"), [words(3)]);
