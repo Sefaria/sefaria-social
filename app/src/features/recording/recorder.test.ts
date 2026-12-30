@@ -551,7 +551,7 @@ describe("a recording through a loss of the server (spec 108)", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(r.api.state.map((m) => [m.type, m.seq, m.t])).toEqual([
       ["keyframe", 0, 0],
-      ["change", 1, 100_000],
+      ["keyframe", 1, 100_000], // the writer sends a whole keyframe for the first move after a quiet minute
       ["keyframe", 2, 220_000],
     ]);
     expect(r.api.finished).toEqual([{ id: "rec-1", durationMs: 220_000 }]);
