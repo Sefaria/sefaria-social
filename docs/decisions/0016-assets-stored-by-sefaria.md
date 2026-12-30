@@ -66,11 +66,16 @@ holds unchanged.
 14. **Social's own save, import, publish, unpublish and delete answer 410 `asset.moved`** (this build). Who is calling is checked
     first, as before (401, or 403 for a token that may not use the endpoint); then nothing of the call is read, so the answer is
     the same for a bad body, an unknown asset or a used-up daily limit, and nothing is fetched, counted or stored. Social's copy
-    can still be read, taken down, swept, and deleted with its owner.
+    can still be taken down, swept, and deleted with its owner, and read as point 16 says.
 15. **A profile links to the person's assets on Voices** (this build): `/profile/<slug>?tab=assets` on `VOICES_ORIGIN`. Social knows
     only the person's Sefaria user id, so it asks Sefaria for their public assets and takes the profile's path from that list
     (`profileUrl`, if Sefaria adds it) or from the author of the first asset. Without a path a visitor sees no link. One's own
     page links to `/profile?tab=assets`, which Voices opens for whoever is signed in. The user id is never answered or logged.
+16. **Social's own copy is read only while Sefaria gives the asset.** Until a later release drops the copy, an asset, its file (at a
+    shiur's grant address too) and the list on a ref are answered from it, after asking Sefaria. An asset that is deleted, private
+    or hidden there is 404 `asset.not_found`, and is left out of the list (owner). So is one that Sefaria gives no usable answer
+    for: the safe default (this build). The list asks about the 50 newest assets on the ref, together, and does not fill the
+    place of one left out, so it may be shorter (this build). One's own list, for its signed-in owner, does not ask.
 
 **The sidebar** starts with Sefaria's own list of verified authors (owner).
 
@@ -90,6 +95,11 @@ holds unchanged.
   deleted, Social clears the titles of the assets it has a copy of. For an asset saved only in Sefaria it cannot: Sefaria's answer
   names no user id. That title stays in `posts` and `shiur_assets`, with no user id beside it, and shows only while Sefaria gives no
   usable answer. The way to close it is the same.
+- While Sefaria is down, Social's own copy cannot be read either, though Social has it (point 16). A deletion or a private mark in
+  Sefaria shows in Social's reads within 30 seconds, and in a browser or a cache in between when its kept answer runs out: 60
+  seconds for the list on a ref, 5 minutes for a file.
+- An asset that its author changes from public to unlisted in Sefaria stays in Social's list on a ref, since Sefaria still gives
+  it to anyone with its id. The reader's sidebar switches to Sefaria's list together with Social.
 - A visitor sees no link on the profile of someone with no public asset, or while Sefaria does not answer.
 - Switching back to Social needs the steps in `docs/runbooks/setup-checklist.md` first.
 - Social may sign a grant from an answer up to 30 seconds old, so a valid grant can name an asset that has just been made private,

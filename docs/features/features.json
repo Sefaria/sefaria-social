@@ -320,7 +320,7 @@
       "id": "API-085",
       "area": "api",
       "name": "Social asks Sefaria for assets, off by default, and answers without it",
-      "description": "ASSETS_SOURCE chooses Social's own assets (the default) or Sefaria's; when Sefaria gives no usable answer in time, shiurim and the feed still answer with the kept title, and a new pin or post is refused with 503.",
+      "description": "ASSETS_SOURCE chooses Social's own assets (the default) or Sefaria's; when Sefaria gives no usable answer in time, shiurim and the feed still answer with the kept title, a new pin or post is refused with 503, and Social's own copy of an asset is read only while Sefaria gives that asset.",
       "status": "built",
       "spec": "114",
       "acs": [
@@ -332,6 +332,7 @@
       ],
       "depends_on": {},
       "tests": [
+        "app/src/api.assets-moved-reads.int.test.ts",
         "app/src/api.sefaria-pins.int.test.ts",
         "app/src/api.sefaria-posts.int.test.ts",
         "app/src/features/post/asset-embed.test.tsx",
