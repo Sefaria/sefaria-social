@@ -53,8 +53,10 @@ export interface RoomController {
   onLeave(cb: (roomId: string) => void): () => void;
   /** Run `cb` each time the viewer has come into a room's context (spec 115: they join its call). */
   onEntered(cb: (roomId: string, by: EnteredBy) => void): () => void;
-  /** How they came into the room they are in, for a listener that starts after they did. */
+  /** How they came into the room they are in, for a listener that starts after they did; "address" once `arrived`. */
   enteredBy(): EnteredBy;
+  /** What a press asked for has been done: it does not count again (spec 115 AC-003). */
+  arrived(): void;
   /** Spec 050 AC-002: the room whose session was closed while the viewer was in it (for the notice); null when none. */
   closedRoom(): string | null;
   dismissClosed(): void;
@@ -388,6 +390,7 @@ export function createRoomController(host: SurfaceHost, sessions: RoomSessions =
       return () => void enteredListeners.delete(cb);
     },
     enteredBy: () => enteredBy,
+    arrived: () => void (enteredBy = "address"),
 
     follow(participantId) {
       const roomId = roomOf(view);
