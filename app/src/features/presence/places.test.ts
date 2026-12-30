@@ -191,6 +191,20 @@ describe("circles beside the verses members highlight (spec 112)", () => {
   });
 
   // @ac 112/AC-005
+  it("says whether anyone counted in +N highlights there, and not only reads", async () => {
+    const { circlesBySegment } = await load();
+    const five = ["b", "c", "d", "e", "f"].map((id) => person(id, at("Genesis 12:3")));
+    const hidden = (selected: Parameters<typeof state>[2]) => {
+      const seg = circlesBySegment(state(five, null, selected)).get("Genesis 12:3")!;
+      return [seg.more, seg.moreHighlight];
+    };
+    expect(hidden({})).toEqual([2, false]);
+    // three who highlight are all shown: the two in +N only read
+    expect(hidden({ b: [V(3)], c: [V(3)], f: [V(3)] })).toEqual([2, false]);
+    expect(hidden({ b: [V(3)], c: [V(3)], e: [V(3)], f: [V(3)] })).toEqual([2, true]);
+  });
+
+  // @ac 112/AC-005
   it("lists the verses members read before those they only highlight, so that a full layer loses no reading place", async () => {
     const { circlesBySegment } = await load();
     const map = circlesBySegment(

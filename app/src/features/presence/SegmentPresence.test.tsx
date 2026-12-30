@@ -333,6 +333,30 @@ describe("circles beside the verses members highlight (spec 112)", () => {
   });
 
   // @ac 112/AC-005
+  it.each([
+    { interfaceLang: undefined, one: ["1 more reading here", "1 more here"], two: "2 more here" },
+    { interfaceLang: "hebrew" as const, one: ["עוד אחד/ת קורא/ת כאן", "עוד אחד/ת כאן"], two: "עוד 2 כאן" },
+  ])("does not say that the rest read here when one of them highlights ($interfaceLang)", async ({ interfaceLang, one, two }) => {
+    const { relay, segs } = await inRoom(interfaceLang ? { interfaceLang } : {});
+    const rest = () => segs.s3.querySelector("[data-decorations] [data-more] > span:not([aria-hidden])")?.textContent;
+    const [, , third, fourth] = ["6161", "7171", "8181", "9191"].map((id, i) => {
+      const peer = relay.peer(ID, id, `Reader ${i}`);
+      // the fourth only reads here
+      peer.send(says(i < 3 ? { at: { ref: V7 }, sel: sel([V3]) } : { at: { ref: V3 } }));
+      return peer;
+    });
+    await vi.waitFor(() => expect(rest()).toBe(one[0]));
+    // one who highlights here, and reads somewhere else
+    fourth!.send(says({ at: { ref: V7 }, sel: sel([V3]) }));
+    await vi.waitFor(() => expect(rest()).toBe(one[1]));
+    relay.peer(ID, "1212", "Reader 4").send(says({ at: { ref: V3 } }));
+    await vi.waitFor(() => expect(rest()).toBe(two));
+    third!.send(says({ sel: null }));
+    fourth!.send(says({ sel: null }));
+    await vi.waitFor(() => expect(segs.s3.querySelector("[data-more]")).toBeNull());
+  });
+
+  // @ac 112/AC-005
   it("opens and closes one of a member's circles without touching another, and follows the person", async () => {
     const { relay, segs, click, view } = await inRoom();
     relay.peer(ID, "6161", "Dana").send(says({ at: { ref: V7 }, sel: sel([V3, V4]) }));
