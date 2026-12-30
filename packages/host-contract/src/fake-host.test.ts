@@ -175,14 +175,16 @@ describe("fake host: decorations beside segments (spec 068)", () => {
 
 describe("fake host: the selection, and marks on words (spec 112)", () => {
   const REF = "Genesis 12:3";
-  const HE = { lang: "he", versionKey: "he-1", text: "וַאֲבָֽרְכָה֙ מְבָ֣רְכֶ֔יךָ וּמְקַלֶּלְךָ֖ אָאֹ֑ר" };
-  const HE_OTHER = { lang: "he", versionKey: "he-2", text: "ואברכה מברכיך ומקללך אאר" };
-  const EN = { lang: "en", versionKey: "en-1", text: "And I will bless them that bless thee" };
+  const HE = { lang: "he", version: "vowels", text: "וַאֲבָֽרְכָה֙ מְבָ֣רְכֶ֔יךָ וּמְקַלֶּלְךָ֖ אָאֹ֑ר" };
+  const HE_OTHER = { lang: "he", version: "consonants", text: "ואברכה מברכיך ומקללך אאר" };
+  const EN = { lang: "en", version: "jps", text: "And I will bless them that bless thee" };
   const TONE = "#d04040";
+  /** The key the fake reports for a text; read from the module by `fakeReader`. */
+  let keyOf: typeof import("./fake-host").fakeVersionKey;
   const part = (over: Partial<SegmentRange> = {}): SegmentRange => ({
     ref: REF,
     lang: "en",
-    versionKey: "en-1",
+    versionKey: keyOf(EN.text),
     start: 6,
     end: 16,
     ...over,
@@ -194,9 +196,11 @@ describe("fake host: the selection, and marks on words (spec 112)", () => {
   const column = () => document.body.appendChild(document.createElement("section"));
 
   async function fakeReader() {
-    const { createFakeHost } = await load();
+    const { createFakeHost, fakeVersionKey } = await load();
     const fake = createFakeHost();
     expect(fake.select, "the fake host has select()").toBeDefined();
+    expect(fakeVersionKey, "the module exports fakeVersionKey").toBeDefined();
+    keyOf = fakeVersionKey;
     return { fake, selection: fake.host.reader.selection!, ranges: fake.host.reader.segments!.ranges! };
   }
 
@@ -251,7 +255,7 @@ describe("fake host: the selection, and marks on words (spec 112)", () => {
       ["he", "rtl", HE.text],
       ["en", "ltr", "Genesis 12:4"],
     ]);
-    fake.show({ lang: "he", versionKey: "he-2" });
+    fake.show({ lang: "he", version: "consonants" });
     expect(shown(seg!)).toEqual(["he", "rtl", HE_OTHER.text]);
     fake.show({ lang: "en" });
     expect(shown(seg!)).toEqual(["en", "ltr", EN.text]);
@@ -280,11 +284,11 @@ describe("fake host: the selection, and marks on words (spec 112)", () => {
     // both ends inside a letter's marks
     getSelection()!.setBaseAndExtent(textNode(a!), end - 1, textNode(a!), word + 1);
     await later();
-    expect(selection.get()).toEqual([{ ref: REF, lang: "he", versionKey: "he-1", start: word, end }]);
+    expect(selection.get()).toEqual([{ ref: REF, lang: "he", versionKey: keyOf(HE.text), start: word, end }]);
     expect(heard).toBe(1);
     // a triple click: the end is at the start of what follows
     getSelection()!.setBaseAndExtent(textNode(a!), 0, textNode(b!), 0);
-    expect(selection.get()).toEqual([{ ref: REF, lang: "he", versionKey: "he-1", start: 0, end: HE.text.length }]);
+    expect(selection.get()).toEqual([{ ref: REF, lang: "he", versionKey: keyOf(HE.text), start: 0, end: HE.text.length }]);
     getSelection()!.setBaseAndExtent(textNode(a!), end + 1, textNode(b!), 3);
     expect(selection.get()!.map((p) => [p.ref, p.lang, p.start, p.end])).toEqual([
       [REF, "he", end + 1, HE.text.length],
@@ -295,6 +299,23 @@ describe("fake host: the selection, and marks on words (spec 112)", () => {
     col.remove();
     await later();
     expect([heard, selection.get()]).toEqual([3, null]);
+  });
+
+  // @feature HOST-013 SurfaceHost 1.4: the viewer's selection, and marks on words inside segments
+  // @ac 112/AC-010
+  it("gives each text a key of its own, the same for the same text, and never marks words by another verse's key", async () => {
+    const { fake, selection, ranges } = await fakeReader();
+    const [a] = fake.renderSegments([{ ref: REF, texts: [EN] }], column());
+    const [b] = fake.renderSegments(["Genesis 12:4", { ref: "Genesis 12:5", texts: [HE, EN] }], a!.parentElement!).slice(-1);
+    fake.show({ lang: "en" });
+    getSelection()!.setBaseAndExtent(textNode(a!), 0, textNode(b!), 3);
+    const keys = selection.get()!.map((p) => p.versionKey);
+    expect(keys).toEqual([keyOf(EN.text), keyOf("Genesis 12:4"), keyOf(EN.text)]);
+    expect(keys[0]).not.toBe(keys[1]);
+    expect(keys.filter((k) => !/^[A-Za-z0-9._-]{1,64}$/.test(k))).toEqual([]);
+    const layer = ranges("social.highlights");
+    layer.set([mark({ versionKey: keys[1]! }), mark({ versionKey: keys[2]! })]);
+    expect(layer.status()).toEqual(["segment", "words"]);
   });
 
   // @feature HOST-013 SurfaceHost 1.4: the viewer's selection, and marks on words inside segments
@@ -333,7 +354,7 @@ describe("fake host: the selection, and marks on words (spec 112)", () => {
     const layer = ranges("social.highlights");
     const marks = [
       mark(),
-      mark({ versionKey: "en-2" }),
+      mark({ versionKey: keyOf("other words") }),
       mark({ lang: "he" }),
       mark({ end: EN.text.length + 1 }),
       mark({ ref: "Genesis 12:9" }),
@@ -416,7 +437,7 @@ describe("fake host: the selection, and marks on words (spec 112)", () => {
     const first = ranges("social.highlights");
     const other = ranges("social.other");
     first.set([mark({ start: 1 })]);
-    other.set([mark({ start: 2, versionKey: "en-2" })]);
+    other.set([mark({ start: 2, versionKey: keyOf("other words") })]);
     expect(layers()).toEqual(["social.highlights 1", "social.other 2"]);
     const again = ranges("social.highlights");
     first.set([mark({ start: 3 })]);
@@ -458,7 +479,7 @@ describe("fake host: the selection, and marks on words (spec 112)", () => {
     const start = HE.text.indexOf("מְבָ");
     const end = HE.text.indexOf(" וּמְ");
     // both ends inside a letter's marks: the whole letters are drawn, and the mark is reported as it was given
-    const given = mark({ lang: "he", versionKey: "he-1", start: start + 1, end: end - 1 });
+    const given = mark({ lang: "he", versionKey: keyOf(HE.text), start: start + 1, end: end - 1 });
     layer.set([given, { ...given, tone: "#2040d0" }]);
     expect([...highlights.values()].map((h) => [...h].map(String))).toEqual([["מְבָ֣רְכֶ֔יךָ"], ["מְבָ֣רְכֶ֔יךָ"]]);
     expect(fake.markedRanges()[0]).toEqual({ ...given, layer: "social.highlights", drawn: "words" });
