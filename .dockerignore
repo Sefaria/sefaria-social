@@ -15,5 +15,4 @@ test-results
 playwright-report
 qa
 reports
-.stryker-tmp
 **/*.log

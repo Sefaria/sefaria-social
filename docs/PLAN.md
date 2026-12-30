@@ -375,6 +375,8 @@ reader was told to do.
 
 ## 5. The factory, concretely
 
+> Replaced on 2026-12-28 by [factory-design.md](factory-design.md) (spec 095). What follows is the factory as first planned.
+
 ### 5.1 The pipeline
 
 ```

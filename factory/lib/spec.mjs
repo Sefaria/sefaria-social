@@ -1,6 +1,5 @@
-// Reading the spec assets: spec.md (frontmatter + sections), acceptance.feature (scenarios and their @AC tags), tasks.yaml,
-// specs/approvals.json and docs/features/features.json, each validated against its JSON Schema in factory/schemas/.
-import { createHash } from "node:crypto";
+// Reading the spec assets: spec.md (frontmatter + sections), acceptance.feature (scenarios and their @AC tags) and
+// docs/features/features.json; the frontmatter and the atlas are validated against their JSON Schemas in factory/schemas/.
 import { readdirSync, existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +12,6 @@ const ajv = new Ajv({ allErrors: true, strict: true });
 const validators = new Map();
 
 export const FEATURE_ID = /^(FEED|ROOM|SHIUR|SESS|IDENT|HOST|API|OPS)-\d{3}$/;
-export const APPROVALS = "specs/approvals.json";
 export const FEATURES = "docs/features/features.json";
 export const CHANGELOG = "docs/features/CHANGELOG.md";
 
@@ -66,28 +64,8 @@ export function listSpecs(root) {
 }
 
 const FRONTMATTER = /^---\n([\s\S]*?)\n---\n?/;
-/** Frontmatter fields that do not count toward the content hash: they record the approval, not what was agreed. */
-const UNHASHED_FIELDS = /^(status|approved_by|approved_sha):.*$/gm;
 
 const lf = (s) => s.replace(/\r\n/g, "\n");
-
-/**
- * The content hash a human agrees to: sha256 over spec.md (minus the status line) and acceptance.feature.
- * Changing a word of either changes the hash, so an approval or a work order stops matching.
- */
-export function contentHash(specText, featureText) {
-  const spec = lf(specText).replace(
-    FRONTMATTER,
-    (m, fm) => `---\n${fm.replace(UNHASHED_FIELDS, "").replace(/\n+/g, "\n").trim()}\n---\n`,
-  );
-  const h = createHash("sha256");
-  h.update("spec.md\0").update(spec).update("\0acceptance.feature\0").update(lf(featureText));
-  return `sha256:${h.digest("hex")}`;
-}
-
-export function fileHash(text) {
-  return `sha256:${createHash("sha256").update(lf(text)).digest("hex")}`;
-}
 
 export function parseFrontmatter(text, rel) {
   const m = lf(text).match(FRONTMATTER);
@@ -177,7 +155,7 @@ export function parseFeature(text) {
   return { sawFeature, scenarios };
 }
 
-/** Load and validate one spec. Throws FactoryError on a structural problem; returns everything compile and gate need. */
+/** Load and validate one spec. Throws FactoryError on a structural problem; returns what check and the atlas read. */
 export function loadSpec(root, id) {
   const dir = findSpecDir(root, id);
   const nnn = normalizeId(id);
@@ -207,29 +185,8 @@ export function loadSpec(root, id) {
     frontmatter: data,
     acs,
     feature: parseFeature(featureText),
-    sha: contentHash(specText, featureText),
-    featureSha: fileHash(featureText),
     problems,
   };
-}
-
-export function loadTasks(root, dir) {
-  const rel = `${dir}/tasks.yaml`;
-  const text = readText(root, rel);
-  if (text === null) throw new FactoryError(`${rel} is missing`, `Plan the spec first: /plan-spec ${dir.slice(6, 9)}.`);
-  let tasks;
-  try {
-    tasks = YAML.parse(text);
-  } catch (e) {
-    throw new FactoryError(`${rel} is not valid YAML: ${e.message}`, `Fix ${rel}.`);
-  }
-  return { rel, tasks, problems: schemaProblems("tasks", tasks).map((p) => `${rel} ${p}`) };
-}
-
-export function loadApprovals(root) {
-  const data = readJson(root, APPROVALS, {});
-  const problems = schemaProblems("approvals", data).map((p) => `${APPROVALS} ${p}`);
-  return { data, problems };
 }
 
 export function loadFeatures(root) {
@@ -237,19 +194,3 @@ export function loadFeatures(root) {
   if (data === null) return { data: { features: [] }, problems: [], missing: true };
   return { data, problems: schemaProblems("features", data).map((p) => `${FEATURES} ${p}`), missing: false };
 }
-
-/** Is spec `spec` approved at the current content? Returns { ok, reason }. */
-export function approvalState(approvals, spec) {
-  const entry = approvals[spec.id];
-  if (!entry) return { ok: false, reason: `specs/approvals.json has no entry for ${spec.id}` };
-  if (entry.sha !== spec.sha)
-    return {
-      ok: false,
-      reason: `its approval (by ${entry.by}) is for different content; the spec or feature file changed since`,
-    };
-  return { ok: true, entry };
-}
-
-/** Patterns an approver's email must not match: bots, CI identities and agents cannot agree to a spec. */
-export const NON_HUMAN_EMAIL =
-  /(\[bot\]|(^|[^a-z])bot([^a-z]|$)|bots?@|noreply|no-reply|github-actions|actions@github|claude|anthropic|agent|automation|^ci@|copilot|dependabot|renovate)/i;

@@ -9,7 +9,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 /** Rule ids; each has a negative test tagged `@guard hook/stop-verify/<id>` (doctor checks). */
-export const RULES = ["loop-guard", "checks-fail"];
+export const RULES = ["loop-guard", "checks-fail", "no-database-tests"];
 
 const SOURCE = /\.(ts|tsx|mjs|js|cjs)$/;
 
@@ -54,8 +54,17 @@ export function verify(root) {
   const bin = (n) => path.join(root, "node_modules", ".bin", n);
   if (src.length && existsSync(bin("eslint")))
     run(`eslint (${src.length} changed file(s))`, bin("eslint"), ["--max-warnings=0", ...src]);
-  if (src.length && existsSync(bin("vitest")))
-    run("unit tests related to the change (vitest related)", bin("vitest"), ["related", "--run", "--passWithNoTests", ...src]);
+  if (src.length && existsSync(bin("vitest"))) {
+    // Integration tests need a database and end-to-end tests a running container: never report them as failed here.
+    const projects = ["unit", "factory", ...(process.env.TEST_DATABASE_URL ? ["integration"] : [])];
+    run("unit tests related to the change (vitest related)", bin("vitest"), [
+      "related",
+      "--run",
+      "--passWithNoTests",
+      ...projects.flatMap((p) => ["--project", p]),
+      ...src,
+    ]);
+  }
   return failures;
 }
 

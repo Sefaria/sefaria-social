@@ -1,5 +1,6 @@
 // prove-red (plan 5.5 rule 2): a new @ac test must fail on the merge base, on an assertion. Tagged @guard prove-red/<rule>.
 import { describe, expect, it } from "vitest";
+import { parseAcTests } from "../prove-red.mjs";
 import { cli, commit, linkNodeModules, makeRepo } from "./helpers.mjs";
 
 const VITEST_CONFIG = 'export default { test: { include: ["app/**/*.test.mjs"] } };\n';
@@ -12,6 +13,52 @@ function repo() {
 }
 const test = (body, imp = "./greet.mjs") =>
   `import { it, expect } from "vitest";\nimport { greet } from "${imp}";\n\n// @ac 001/AC-001\nit("greets warmly", () => {\n  ${body}\n});\n`;
+
+describe("prove-red: where a tagged test's body ends", () => {
+  const TAGGED = [
+    'describe("greeting", () => {',
+    "  // @ac 001/AC-001",
+    '  it("greets warmly", () => {',
+    '    expect(greet("Sara")).toBe("hi Sara");',
+    "  });",
+  ];
+  const file = (...rest) => [...TAGGED, ...rest, ""].join("\n");
+  const body = (text) => parseAcTests(text)[0].body;
+
+  it("is the same when only the test after it is deleted", () => {
+    const before = file("", '  it("waves", () => {', "    expect(1).toBe(1);", "  });", "});");
+    expect(body(file("});"))).toBe(body(before));
+  });
+
+  it("is the same when its describe closes and another opens after it", () => {
+    const before = file("", '  it("waves", () => {});', "});");
+    const after = file("});", "", 'describe("other", () => {', "  const NAME = 1;", "});");
+    expect(body(after)).toBe(body(before));
+  });
+
+  it("differs when a line inside the test's own call changes", () => {
+    const changed = file("});").replace('toBe("hi Sara")', 'toBe("hello Sara")');
+    expect(body(changed)).not.toBe(body(file("});")));
+  });
+
+  /** The tagged test with `lines` added inside its callback, before an assertion on `expected` and its closing. */
+  const withTemplate = (lines, expected) =>
+    [...TAGGED.slice(0, -1), ...lines, `    expect(fixture).toContain("${expected}");`, "  });", "});", ""].join("\n");
+
+  it.each([
+    ["inside the literal", ["    const fixture = `", "  });", "  )", "`;"]],
+    ["that also ends the literal", ["    const fixture = `", "  });`;"]],
+  ])("reads past a line that looks like the call's closing %s", (_, lines) => {
+    const changed = body(withTemplate(lines, "changed"));
+    expect(changed).toContain('toContain("changed")');
+    expect(changed).not.toBe(body(withTemplate(lines, "original")));
+  });
+
+  it("is one line for a call that closes where it opens", () => {
+    const text = '// @ac 001/AC-001\nit("greets", () => expect(greet("x")).toBe("hi x"));\nconst AFTER = 1;\n';
+    expect(body(text)).toBe('it("greets", () => expect(greet("x")).toBe("hi x"));');
+  });
+});
 
 describe("prove-red", () => {
   it("passes when the new @ac test fails on the merge base on an assertion", () => {

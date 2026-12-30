@@ -1,5 +1,5 @@
 // The two branch names the factory works with (spec 092), read from one file, factory/branches.json:
-//   default   the branch only a person merges to (main); `factory landable` refuses any pull request into it
+//   default   the branch only a person merges to (main)
 //   landing   the branch finished builds merge into (dev)
 // Nothing else in the factory names either branch as a literal. Doctor's `landing-branch` check fails when the file is
 // missing or malformed, or when CI does not run on pushes to both branches.
@@ -45,7 +45,7 @@ export function branchesFor(root) {
 
 /** The default branch, e.g. main: a pull request into it is a person's to merge, never the agent's. */
 export const defaultBranch = (root) => branchesFor(root).default;
-/** The default branch as origin has it, e.g. origin/main: the default `--base` of gate and prove-red, where owners are read. */
+/** The default branch as origin has it, e.g. origin/main: the default `--base` of prove-red. */
 export const defaultRef = (root) => `origin/${defaultBranch(root)}`;
 /** The landing branch, e.g. dev: where a finished build's pull request merges. */
 export const landingBranch = (root) => branchesFor(root).landing;

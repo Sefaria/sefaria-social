@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The agent-QA environment, built inside the job (plan 5.5 L5a): Postgres (a service container in agent-qa.yml), the social
+// The QA environment (e2e/qa/README.md): a Postgres you provide (DATABASE_URL), the social
 // server, the harness and a local relay, each started from a root package.json script when that script exists. Components that
 // are not built yet are recorded as "not-built" with the milestone that adds them, so the runner reports "cannot reach" with a
 // reason instead of passing. Contract (e2e/qa/README.md): scripts `qa:server`, `qa:harness`, `qa:relay`, `qa:seed`, `qa:reset`.

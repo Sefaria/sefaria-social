@@ -1,6 +1,6 @@
 # 0002: Claude Code hooks, as the current docs define them
 
-- Status: accepted (F1, 2026-11-23)
+- Status: accepted (F1, 2026-11-23); superseded in part by 0095: the `PreToolUse` guard hook is removed
 - Plan reference: section 5.4 (`[CHECK]` current hook event names and exit-code behaviour)
 - Source: https://code.claude.com/docs/en/hooks, read 2026-11-23
 

@@ -1,17 +1,20 @@
-# tasks.yaml guide
+# Tasks in plan.md
 
-```yaml
-- id: T-001
-  title: ctx codec with validation
-  acs: [AC-001, AC-003]
-  files: ["app/src/lib/ctx.ts", "app/src/lib/ctx.test.ts"]
-  depends_on: []
-  parallel: true
-  verify: ["npm test -- ctx", "npm run typecheck"]
-  completes: [SESS-004]
+```markdown
+## Tasks
+
+### T-001 ctx codec with validation
+
+- Criteria: AC-001, AC-003
+- Depends on: none
+- Verify: `npm test -- ctx`, `npm run typecheck`
+- Completes: SESS-004
+
+What the task changes, in a few lines.
 ```
 
-- One task = one session = one PR. Keep tasks small enough to review in one sitting.
-- `depends_on` must not form a cycle. `parallel: true` marks tasks that can be built at the same time.
-- The test for an AC is written first and must fail on the merge base for an assertion reason (`prove-red` checks it), so
-  plan tests against modules that already exist on the base, or create the seam in an earlier task.
+- One task = one session = one pull request. Keep tasks small enough to review in one sitting.
+- A task lists no files: the builder finds them, and the review judges what changed.
+- `Depends on` must not form a cycle; a task that does not depend on another may be built first.
+- The test for a criterion is written first and must fail on the build branch for an assertion reason (`prove-red` checks
+  it), so plan tests against modules that already exist, or create the seam in an earlier task.

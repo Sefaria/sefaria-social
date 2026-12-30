@@ -7,7 +7,8 @@ title: <one line, what a user can now do>
 status: proposed
 features: [AREA-NNN]
 owner: <github handle of the human owner>
-surfaces: [<keys from factory/surface-map.yaml once it exists>]
+story: <number of the Labs story in Shortcut, digits only>
+surfaces: []
 risk: normal
 contract_impact: none
 ---
@@ -30,5 +31,5 @@ Who is stuck, on what, and why it matters. Two to five sentences.
 - Existing code, constraints, routing rules (R1–R18) or contract members that apply.
 ```
 
-`id` may be written with or without quotes; the factory reads frontmatter as strings. `status` and the approval live outside
-the content hash, so a human's approval survives the status change that `factory approve` makes.
+`id` may be written with or without quotes; the factory reads frontmatter as strings. The approval is the
+story in Ready, not this file.

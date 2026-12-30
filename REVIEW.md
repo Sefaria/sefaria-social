@@ -1,7 +1,8 @@
 # Review rules
 
-What the review agent (and any reviewer) checks on a pull request. The review agent reads this file from the **base** branch, so a
-PR cannot weaken its own review. Agent review is advisory; a human approves every merge. Source: `docs/PLAN.md` section 5.7.
+What the reviewer (the `review` skill's fresh session, or anyone else) checks on a pull request. It reads this file from the
+**base** branch, so a PR cannot weaken its own review. A blocking finding stops the merge into the build or landing branch; a
+person merges to main.
 
 ## Severity
 
