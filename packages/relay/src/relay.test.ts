@@ -298,12 +298,12 @@ describe("relay", () => {
       presenceOf(peer)
         .filter((b) => b.type === "participants")
         .at(-1)
-        ?.participants?.map((p) => [p.id, p.sel ?? null])
+        ?.participants?.map((p) => p.id)
         .sort();
     const enter = async (sub: string) => {
       const peer = await connect(relay.mf, room, { protocols: protocolsFor(await relay.token({ sub })) });
       peer.send(join(sub));
-      await vi.waitFor(() => expect(lastList(peer)?.map(([id]) => id)).toContain(sub));
+      await vi.waitFor(() => expect(lastList(peer)).toContain(sub));
       return peer;
     };
     const words = { ref: "Genesis 12:3", lang: "he", versionKey: "k-12.3_a", start: 4, end: 17 };
@@ -314,36 +314,26 @@ describe("relay", () => {
     dana.send(select([{ ...words, text: "the selected words" }]));
     await vi.waitFor(() => expect(selectedBy(avi)).toEqual([{ type: "selected", id: "5151", sel: [words] }]));
 
-    // Someone who joins now is told of it in the list.
+    // Someone who joins now is told of it, and nobody else hears it again.
     const late = await enter("6161");
-    expect(lastList(late)).toEqual([
-      ["4242", null],
-      ["5151", [words]],
-      ["6161", null],
-    ]);
+    await vi.waitFor(() => expect(selectedBy(late)).toEqual([{ type: "selected", id: "5151", sel: [words] }]));
+    expect(selectedBy(avi)).toHaveLength(1);
 
     // 11 segments: dropped, and the earlier one goes.
+    const cleared = { type: "selected", id: "5151", sel: null };
     dana.send(select(Array.from({ length: 11 }, (_, i) => ({ ...words, ref: `Genesis 12:${i + 1}` }))));
-    await vi.waitFor(() => expect(selectedBy(avi).at(-1)).toEqual({ type: "selected", id: "5151", sel: null }));
+    await vi.waitFor(() => expect(selectedBy(avi).at(-1)).toEqual(cleared));
 
     dana.send(select([words]));
     await vi.waitFor(() => expect(selectedBy(avi)).toHaveLength(3));
     dana.socket?.close();
-    await vi.waitFor(() =>
-      expect(lastList(avi)).toEqual([
-        ["4242", null],
-        ["6161", null],
-      ]),
-    );
+    await vi.waitFor(() => expect(lastList(avi)).toEqual(["4242", "6161"]));
+    await vi.waitFor(() => expect(selectedBy(avi).slice(3)).toEqual([cleared]));
     // Back on a new connection: no old selection comes back.
     await enter("5151");
-    await vi.waitFor(() =>
-      expect(lastList(avi)).toEqual([
-        ["4242", null],
-        ["5151", null],
-        ["6161", null],
-      ]),
-    );
+    await vi.waitFor(() => expect(lastList(avi)).toEqual(["4242", "5151", "6161"]));
+    expect(selectedBy(avi)).toHaveLength(4);
+    expect(presenceOf(late).some((b) => b.participants?.some((p) => Object.hasOwn(p, "sel")))).toBe(false);
     expect(JSON.stringify([avi.received, late.received])).not.toContain("the selected words");
   });
 

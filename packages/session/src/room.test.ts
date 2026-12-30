@@ -670,19 +670,16 @@ describe("selections (spec 112)", () => {
   const words = { ref: "Genesis 12:3", lang: "he", versionKey: "k-12.3_a", start: 4, end: 17 };
   const presence = (fields: object) => ({ ch: "presence", body: { type: "status", following: null, away: false, ...fields } });
   const cleared = { type: "selected", id: "dan", sel: null };
-  /** What a member's screen holds after these messages: a list replaces what it had, `moved` and `selected` change one member. */
-  const seenAfter = (out: Outgoing[]) => {
-    const seen = new Map<string, Record<string, unknown>>();
-    for (const b of bodies(out) as ({ type: string; id: string; participants: { id: string }[] } & Record<string, unknown>)[]) {
-      if (b.type === "participants") {
-        seen.clear();
-        for (const p of b.participants) seen.set(p.id, { ...p });
-      }
-      if (b.type === "moved") seen.set(b.id, { ...seen.get(b.id), at: b.at });
-      if (b.type === "selected") seen.set(b.id, { ...seen.get(b.id), sel: b.sel });
-    }
-    return seen;
-  };
+  /** The presence messages, with who gets them; a list only as the ids in it. */
+  const told = (out: Outgoing[]) =>
+    out.flatMap(({ to, envelope }) => {
+      if (envelope.ch !== "presence") return [];
+      const { body } = envelope;
+      return [body.type === "participants" ? [to, "list", body.participants.map((p) => p.id)] : [to, body]];
+    });
+  /** Does any entry of any list hold a selection? */
+  const listed = (out: Outgoing[]) =>
+    bodies(out).some((b) => b.type === "participants" && b.participants.some((p) => Object.hasOwn(p, "sel")));
   /** Two members, Dan with a selection, and a fresh rate window. */
   const withSelection = (sel: unknown = [words]) => {
     const s = setup();
@@ -715,8 +712,10 @@ describe("selections (spec 112)", () => {
     const { ref, lang, versionKey, start, end } = words;
     expect(s.room.handle("d", presence({ sel: [{ end, start, versionKey, lang, ref }] }))).toEqual([]);
     expect(s.room.handle("d", presence({}))).toEqual([]);
-    const out = s.room.handle("d", presence({ away: true }));
-    expect(seenAfter(out).get("dan")).toEqual({ ...dan, following: null, away: true, sel: [words] });
+    // Nor does a list bring it: everyone holds it already.
+    const out = s.room.handle("d", presence({ away: true, sel: [words] }));
+    expect(told(out)).toEqual([["all", "list", ["host", "dan"]]]);
+    expect(listed(out)).toBe(false);
   });
 
   // @ac 112/AC-006
@@ -726,74 +725,103 @@ describe("selections (spec 112)", () => {
     const both = s.room.handle("d", presence({ at: place, sel: null }));
     expect(bodies(both)).toEqual([{ type: "moved", id: "dan", at: place }, cleared]);
     const all = s.room.handle("d", presence({ at: { ref: "Genesis 12:5" }, sel: [words], following: "host", away: true }));
-    expect(seenAfter(all).get("dan")).toEqual({
-      ...dan,
-      following: "host",
-      away: true,
-      at: { ref: "Genesis 12:5" },
-      sel: [words],
-    });
-    const gone = s.room.handle("d", presence({ sel: null }));
-    expect(seenAfter(gone).get("dan")).toEqual({ ...dan, following: null, away: false, at: { ref: "Genesis 12:5" } });
+    expect(bodies(all)).toEqual([
+      {
+        type: "participants",
+        participants: [
+          { ...host, following: null, away: false },
+          { ...dan, following: "host", away: true, at: { ref: "Genesis 12:5" } },
+        ],
+      },
+      { type: "selected", id: "dan", sel: [words] },
+    ]);
+    expect(told(s.room.handle("d", presence({ sel: null })))).toEqual([
+      ["all", "list", ["host", "dan"]],
+      ["all", cleared],
+    ]);
   });
 
   // @ac 112/AC-006
-  it("gives a joining and a reconnecting member the selections there are now", () => {
+  it("tells a joining and a reconnecting member the selections there are now, and nobody else", () => {
     const s = withSelection();
-    const entry = { ...dan, following: null, away: false, sel: [words] };
-    expect(seenAfter(enter(s.room, "r", reader2)).get("dan")).toEqual(entry);
+    s.room.handle("h", presence({ sel: [words] }));
+    const hosts = { type: "selected", id: "host", sel: [words] };
+    const dans = { type: "selected", id: "dan", sel: [words] };
+    const out = enter(s.room, "r", reader2);
+    expect(told(out)).toEqual([
+      ["all", "list", ["host", "dan", "reader2"]],
+      ["r", hosts],
+      ["r", dans],
+    ]);
+    expect(listed(out)).toBe(false);
+    // The same join sent again is answered in full, without the member's own.
+    expect(told(s.room.handle("d", join(dan)))).toEqual([
+      ["d", "list", ["host", "dan", "reader2"]],
+      ["d", hosts],
+    ]);
     s.room.disconnect("h");
-    expect(seenAfter(enter(s.room, "h2", host)).get("dan")).toEqual(entry);
-    // The same join sent again is answered with the list too.
-    expect(seenAfter(s.room.handle("h2", join(host))).get("dan")).toEqual(entry);
+    expect(told(enter(s.room, "h2", host))).toEqual([
+      ["all", "list", ["dan", "reader2", "host"]],
+      ["h2", dans],
+    ]);
   });
 
   // @ac 112/AC-006
-  it("keeps no selection of a member who left, dropped, came back on another connection or joined as someone else", () => {
-    const plain = { ...dan, following: null, away: false };
-    const after = (act: (s: ReturnType<typeof withSelection>) => Outgoing[]) => {
-      const s = withSelection();
-      const had = s.room.snapshot().participants.find((p) => p.id === "dan");
-      return { had: (had as { sel?: unknown }).sel, now: seenAfter(act(s)).get("dan") };
-    };
+  it("tells everyone a selection is gone when its member left, dropped, came back on another connection or joined as someone else", () => {
+    const after = (act: (s: ReturnType<typeof withSelection>) => Outgoing[]) => told(act(withSelection()));
     expect({
       left: after((s) => s.room.handle("d", ctl({ type: "leave" }))),
-      leftAndBack: after((s) => (s.room.handle("d", ctl({ type: "leave" })), s.room.handle("d", join(dan)))),
       dropped: after((s) => s.room.disconnect("d")),
-      droppedAndBack: after((s) => (s.room.disconnect("d"), enter(s.room, "d2", dan))),
+      droppedAndBack: after((s) => [...s.room.disconnect("d"), ...enter(s.room, "d2", dan)]),
       anotherConnection: after((s) => enter(s.room, "d2", dan)),
       someoneElse: after((s) => s.room.handle("d", join(reader2))),
     }).toEqual({
-      left: { had: [words], now: undefined },
-      leftAndBack: { had: [words], now: plain },
-      dropped: { had: [words], now: undefined },
-      droppedAndBack: { had: [words], now: plain },
-      anotherConnection: { had: [words], now: plain },
-      someoneElse: { had: [words], now: undefined },
+      left: [
+        ["all", "list", ["host"]],
+        ["all", cleared],
+      ],
+      dropped: [
+        ["all", "list", ["host"]],
+        ["all", cleared],
+      ],
+      droppedAndBack: [
+        ["all", "list", ["host"]],
+        ["all", cleared],
+        ["all", "list", ["host", "dan"]],
+      ],
+      anotherConnection: [
+        ["all", "list", ["host", "dan"]],
+        ["all", cleared],
+      ],
+      someoneElse: [
+        ["all", "list", ["host", "reader2"]],
+        ["all", cleared],
+      ],
     });
+    // Nothing extra for a member who had none.
+    expect(told(withSelection(null).room.disconnect("d"))).toEqual([["all", "list", ["host"]]]);
   });
 
   // @ac 112/AC-006
-  it("keeps no selection when a session ends, for the next one in the same room", () => {
-    const ended = (end: (s: ReturnType<typeof withSelection>) => void) => {
+  it("clears every selection when a session ends, and has none in the next one in the same room", () => {
+    const ended = (end: (s: ReturnType<typeof withSelection>) => Outgoing[]) => {
       const s = withSelection();
-      const had = bodies(s.out);
-      end(s);
-      const isEnded = s.room.snapshot().ended;
+      const out = bodies(end(s));
       // The host starts a new session while Dan's connection is still there.
-      return { had, isEnded, now: seenAfter(enter(s.room, "h2", host)).get("dan") };
+      return { out, isEnded: s.room.snapshot().ended, next: told(enter(s.room, "h2", host)) };
     };
     const expected = {
-      had: [{ type: "selected", id: "dan", sel: [words] }],
+      // Before the room's state: a client that hears the session ended listens no more.
+      out: [cleared, expect.objectContaining({ type: "room", ended: true })],
       isEnded: true,
-      now: { ...dan, following: null, away: false },
+      next: [["all", "list", expect.arrayContaining(["host", "dan"])]],
     };
     expect(ended((s) => s.room.handle("h", ctl({ type: "end" })))).toEqual(expected);
     expect(
       ended((s) => {
         s.room.disconnect("h");
         s.advance(120_000);
-        s.room.tick();
+        return s.room.tick();
       }),
     ).toEqual(expected);
   });
@@ -834,6 +862,7 @@ describe("selections (spec 112)", () => {
       "a ref that is an address": [{ ...words, ref: "//elsewhere.example" }],
       "a ref over 200 characters": [{ ...words, ref: "x".repeat(201) }],
       "a ref with a control character": [{ ...words, ref: "Genesis 12:3\u0000" }],
+      "a ref with half a character": [{ ...words, ref: "Genesis \ud800" }],
       "no ref": [{ ...words, ref: undefined }],
       "an empty language": [{ ...words, lang: "" }],
       "a language of 17 characters": [{ ...words, lang: "a".repeat(17) }],
@@ -861,33 +890,22 @@ describe("selections (spec 112)", () => {
     expect(answers).toEqual(Object.fromEntries(Object.keys(bad).map((name) => [name, expected])));
   });
 
-  // @ac 112/AC-006 112/AC-008
-  it("keeps every message within the frame a client accepts, and still tells everyone every selection", () => {
+  // @ac 112/AC-008
+  it("sends the largest selection the rules allow in a frame a client accepts", () => {
     const s = setup();
-    const ids = Array.from({ length: 60 }, (_, i) => `member-${i}`);
-    // The largest selections the rules allow: 20 parts, long refs in three-byte characters.
-    const largest = (id: string) =>
-      Array.from({ length: 20 }, (_, i) => ({
-        ref: `${id} ${i % 10} `.padEnd(200, "\u20ac"),
-        lang: `language-${String(i).padStart(7, "0")}`,
-        versionKey: "k".repeat(64),
-        start: 99_998,
-        end: 99_999,
-      }));
-    for (const id of ids) {
-      enter(s.room, `c-${id}`, { id, isHost: false, canLead: false });
-      s.room.handle(`c-${id}`, presence({ sel: largest(id) }));
-    }
-    const out = enter(s.room, "h", host);
-    const seen = seenAfter(out);
-    expect(ids.filter((id) => JSON.stringify(seen.get(id)?.sel) !== JSON.stringify(largest(id)))).toEqual([]);
-    const sizes = out.map((o) => new TextEncoder().encode(JSON.stringify(o.envelope)).length);
-    expect(sizes.filter((n) => n > 16_384)).toEqual([]);
-  });
-
-  it("puts selections that fit in the list itself, with nothing sent apart", () => {
-    const s = withSelection();
-    expect(bodies(enter(s.room, "r", reader2)).map((b) => b.type)).toEqual(["room", "participants"]);
+    // The longest id, and refs of the characters that take the most bytes for their length.
+    const id = "\u20ac".repeat(128);
+    const largest = Array.from({ length: 20 }, (_, i) => ({
+      ref: String(i % 10).padEnd(200, "\u20ac"),
+      lang: `language-${String(i).padStart(7, "0")}`,
+      versionKey: "k".repeat(64),
+      start: 99_998,
+      end: 99_999,
+    }));
+    enter(s.room, "c", { id, isHost: false, canLead: false });
+    const out = s.room.handle("c", presence({ sel: largest }));
+    expect(bodies(out)).toEqual([{ type: "selected", id, sel: largest }]);
+    expect(new TextEncoder().encode(JSON.stringify(out[0]?.envelope)).length).toBeLessThanOrEqual(16_384);
   });
 
   it("drops a clear over the rate limit, like any presence message, and applies the next one", () => {
