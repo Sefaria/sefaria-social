@@ -2,7 +2,7 @@
 // upload, Publish and Unpublish on their own profile, and the list a shiur page shows. While Sefaria stores the assets a profile
 // links to them on Voices instead (spec 114 AC-006). Open is a plain link to the asset's
 // sandboxed file on the content origin, in a new tab: the file never loads in this page (docs/runbooks/security.md).
-import { useEffect, useId, useState, type ChangeEvent, type MouseEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type MouseEvent } from "react";
 import {
   SocialApiError,
   useSocialApi,
@@ -141,7 +141,8 @@ export function ProfileAssets({ profileId, name = "", isOwn = false }: { profile
     };
   }, [api, profileId, asks]);
   if (found === null) return null;
-  if (found !== "failed" && "voices" in found) return <VoicesAssets voices={found.voices} name={name} isOwn={isOwn} />;
+  if (found !== "failed" && "voices" in found)
+    return <VoicesAssets voices={found.voices} name={name} isOwn={isOwn} takesFocus={asks > 0} />;
   return (
     <>
       {found === "failed" ? null : <PublicAssets assets={found} />}
@@ -150,9 +151,17 @@ export function ProfileAssets({ profileId, name = "", isOwn = false }: { profile
   );
 }
 
-/** The link to a person's assets on Voices, or to one's own; nothing when the address is not known. */
-function VoicesAssets({ voices, name, isOwn }: { voices: AssetsOnVoices["voices"]; name: string; isOwn: boolean }) {
+/**
+ * The link to a person's assets on Voices, or to one's own; nothing when the address is not known. It takes the focus when it
+ * replaces the control that was just used, which is otherwise lost to a keyboard or a screen reader.
+ */
+function VoicesAssets(props: { voices: AssetsOnVoices["voices"]; name: string; isOwn: boolean; takesFocus: boolean }) {
+  const { voices, name, isOwn, takesFocus } = props;
   const t = useStrings();
+  const link = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (takesFocus) link.current?.focus();
+  }, [takesFocus]);
   const href = isOwn ? voices.ownProfileUrl : voices.profileUrl;
   if (!href) return null;
   return (
@@ -161,7 +170,7 @@ function VoicesAssets({ voices, name, isOwn }: { voices: AssetsOnVoices["voices"
         {t.assetsHeading}
       </h2>
       <p className={styles.voices}>
-        <a href={href} target="_blank" rel="noopener noreferrer" data-action="open-voices">
+        <a ref={link} href={href} target="_blank" rel="noopener noreferrer" data-action="open-voices">
           {isOwn ? t.myAssetsOnVoices : t.assetsOnVoices(name)}
         </a>
       </p>
