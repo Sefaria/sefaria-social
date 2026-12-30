@@ -366,6 +366,32 @@ describe("spec 114: the kept title, and Social as the source", () => {
     expect(await cards(posts[1]!.id, v, vProfile)).toEqual(everywhere({ id: second.asset.id, title: null, leader: null }));
   });
 
+  it("keeps no title of an asset whose author is deleted, or that staff hide, while Sefaria is being asked", async () => {
+    const { h, u, v, post, forget, source, save, count } = await load();
+    source("social");
+    const [first, second] = [await save(u, "First"), await save(u, "Second")];
+    source("sefaria");
+    for (const { asset, version } of [first, second]) sefaria.setAsset(fakeAsset(asset.id, [version.id]));
+    const event = { event: "user.deleted", id: "evt-race", occurred_at: "2026-01-02T03:04:05Z", user_id: U };
+    const meanwhile = [
+      { id: first.asset.id, change: () => h.sql("update assets set hidden = true where id = $1", [first.asset.id]) },
+      { id: second.asset.id, change: () => h.webhook(JSON.stringify(event)) },
+    ];
+    const refused: string[] = [];
+    for (const { id, change } of meanwhile) {
+      forget();
+      let release = () => undefined as void;
+      sefaria.failAssets({ kind: "hold", until: new Promise<void>((resolve) => (release = resolve)) });
+      const answer = post(id, v);
+      await expect.poll(() => sefaria.assetRequests.length, { timeout: 2_500 }).toBe(1);
+      await change();
+      release();
+      refused.push(code(await answer));
+    }
+    expect(refused).toEqual(["404 embed.not_found", "404 embed.not_found"]);
+    expect(await count()).toBe(0);
+  });
+
   it("answers as before while Social is the source: no request to Sefaria, nothing kept, and nothing of Sefaria's shown", async () => {
     const { h, u, v, post, forget, cards, source, save } = await load({ ASSETS_SOURCE: "social" });
     const [mine, theirs] = [await save(u, "Mine"), await save(v, "Theirs")];
