@@ -315,7 +315,7 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
    */
   function syncPresence(again = false): void {
     // Before anything else, also while the connection is down: what may not be said is forgotten, not kept for later.
-    if (!maySay()) {
+    if (opts.selection && !maySay()) {
       settledSelection = null;
       cancelSelectionTimer();
     }
@@ -390,6 +390,8 @@ export function createSessionClient(opts: SessionClientOptions): SessionClient {
     if (settledSelection === null || resends === 0) return;
     echoTimer = setTimeout(() => {
       if (roomSelection === sentSelection) return;
+      // Being replaced: not sent again, but asked about later, should the member change back to it.
+      if (selectionTimer) return expectEcho(resends);
       syncPresence(true);
       expectEcho(resends - 1);
     }, SELECTION_ECHO_MS);
