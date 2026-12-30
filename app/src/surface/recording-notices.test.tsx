@@ -30,8 +30,8 @@ afterEach(() => {
 
 const jwt = (metadata: object) => `e30.${btoa(JSON.stringify({ metadata: JSON.stringify(metadata) }))}.sig`;
 
-/** The room's owner, leading in its context, with the persistent mount on the page. With calls they are in the room's call (spec 115). */
-async function leader({ calls: offered = true } = {}) {
+/** The room's owner, leading in its context, with the persistent mount on the page. With `call` they are in its call, joined on arrival (spec 115). */
+async function leader({ call = false } = {}) {
   const relay = installTestRelay({ owners: ["4242"] });
   teardown.push(() => relay.restore());
   const { host } = createFakeHost({ url: `/Genesis.1?ctx=social.room.${ID}`, viewer: { id: 4242, name: "Test Leader" } });
@@ -44,7 +44,7 @@ async function leader({ calls: offered = true } = {}) {
     role: "owner" as const,
     createdAt: "2026-11-25T00:00:00.000Z",
     updatedAt: "2026-11-25T00:00:00.000Z",
-    calls: { available: offered },
+    calls: { available: call },
   };
   const api = {
     getRoom: vi.fn(async () => ({ kind: "member" as const, room })),
@@ -98,6 +98,7 @@ async function leader({ calls: offered = true } = {}) {
   const status = (expected: string) =>
     vi.waitFor(() => expect($("[data-follow-status]")?.getAttribute("data-follow-status")).toBe(expected), { timeout: 8_000 });
   await status("leading");
+  if (call) await vi.waitFor(() => expect($("[data-social-call=in-call]")).not.toBeNull(), { timeout: 4_000 });
   return {
     relay,
     rooms,
@@ -186,10 +187,7 @@ describe("the leader's own network drops while they record (spec 108)", () => {
   // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
   // @ac 108/AC-002, 108/AC-005
   it("says it in the call window too while the call reconnects and when it ended, announced by one of the two windows", async () => {
-    const p = await leader();
-    await act(async () => p.calls.open(ID));
-    await act(async () => p.calls.join());
-    await vi.waitFor(() => expect(p.$("[data-social-call=in-call]")).not.toBeNull());
+    const p = await leader({ call: true });
     const call = p.engine.last();
     await act(async () => call.drop("reconnecting"));
     expect(p.$("[data-social-call=reconnecting]")).not.toBeNull();
@@ -226,10 +224,7 @@ describe("the leader's own network drops while they record (spec 108)", () => {
     HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
       this.removeAttribute("open");
     };
-    const p = await leader();
-    await act(async () => p.calls.open(ID));
-    await act(async () => p.calls.join());
-    await vi.waitFor(() => expect(p.$("[data-social-call=in-call]")).not.toBeNull());
+    const p = await leader({ call: true });
     const sharer = { id: "u:6161", name: "Dana Sharer", mic: true, camera: false, screen: true, speaking: false };
     await act(async () => p.engine.last().setRemote([sharer]));
     await p.record();
@@ -247,6 +242,7 @@ describe("the leader's own network drops while they record (spec 108)", () => {
 
     await vi.waitFor(() => expect(p.$("[data-action=enlarge-screen]")).not.toBeNull());
     expect([p.texts(region), p.texts(inStage)]).toEqual([[""], []]);
+    const earlier = p.$(region)?.closest("section"); // the window that was there first
     await click(p.$("[data-action=enlarge-screen]"));
     expect(p.$("dialog[data-screen-stage] [data-action=stop-recording]")).not.toBeNull();
     expect([p.texts(region), p.texts(inStage)]).toEqual([[""], [""]]);
@@ -256,8 +252,9 @@ describe("the leader's own network drops while they record (spec 108)", () => {
 
     await click(p.$("[data-action=screen-back]"));
     expect(p.$("[data-screen-stage]")).toBeNull();
-    expect(p.texts(`[data-room-window] ${region}`), "back where it was").toEqual([RECONNECTING]);
-    expect(p.texts(region)).toHaveLength(1);
+    expect(p.texts(region)).toEqual([RECONNECTING]);
+    expect(earlier).not.toBeNull();
+    expect(p.$(region)?.closest("section"), "back where it was").toBe(earlier);
     const warning = "Recording: about 12 minutes left before it reaches its length limit";
     await p.says((o) => o.onLimitWarning?.({ limit: "length", minutesLeft: 12 }));
     expect(announced, "nothing is said twice").toEqual([RECONNECTING, warning]);
@@ -271,6 +268,27 @@ describe("the leader's own network drops while they record (spec 108)", () => {
 });
 
 describe("what a recording has to say where no Record control is (spec 108)", () => {
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-002, 108/AC-005, 108/AC-007
+  it("says it in the call window, without a card, while the room window is folded, also once the call went to another device", async () => {
+    const p = await leader({ call: true });
+    await p.record();
+    await p.fold();
+    await p.says((o) => o.onConnection?.("retrying"));
+    const once = async () => {
+      await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 1_200)))); // a card would be there by now
+      expect(p.card()).toBeNull();
+      expect(p.texts("[data-recording-reconnecting]")).toEqual([RECONNECTING]);
+      expect(p.texts("[data-social-call] [data-recording-announcement]")).toEqual([RECONNECTING]);
+      expect(p.texts("[data-recording-announcement]")).toHaveLength(1);
+    };
+    await once();
+    await act(async () => p.engine.last().drop("disconnected", "elsewhere"));
+    await vi.waitFor(() => expect(p.$("[data-social-call=ended]")?.textContent).toContain("another window or device"));
+    expect(p.$("[data-social-call=ended] [data-action=rejoin]")).not.toBeNull();
+    await once();
+  }, 20_000);
+
   // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
   // @ac 108/AC-005, 108/AC-007
   it("keeps what it has to say on screen in a card when the relay ends the room, until it is dismissed", async () => {
@@ -371,7 +389,7 @@ describe("what a recording has to say where no Record control is (spec 108)", ()
   // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
   // @ac 108/AC-002
   it("shows the card while another room is recording and its control is hidden here, and not for one that never started", async () => {
-    const p = await leader({ calls: false });
+    const p = await leader();
     await p.record(OTHER_ROOM);
     expect(p.$("[data-action=record-toggle]")).toBeNull();
     await p.says((o) => o.onConnection?.("retrying"));
@@ -400,7 +418,7 @@ describe("when the card comes and goes (spec 108)", () => {
   // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
   // @ac 108/AC-002, 108/AC-007, 108/AC-008
   it("shows a card while the room window is folded, only with something to say, and it goes as the window opens", async () => {
-    const p = await leader({ calls: false });
+    const p = await leader();
     await p.record();
     await p.fold();
     expect(p.$("[data-room-window=collapsed] [data-action=record-toggle]"), "a folded window has no children").toBeNull();
