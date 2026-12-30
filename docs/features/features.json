@@ -4012,7 +4012,8 @@
       ],
       "depends_on": {},
       "tests": [
-        "app/src/features/av/Tiles.test.tsx"
+        "app/src/features/av/Tiles.test.tsx",
+        "app/src/surface/faces-panel.test.tsx"
       ],
       "since": null,
       "changed": []

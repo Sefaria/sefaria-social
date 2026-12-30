@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// Spec 048 AC-007, the call's side: clicking another person's tile follows them in the room. The tiles are rendered with a
-// fake call controller (no media), so only the click is under test.
+// The call's tiles on their own: photos and initials (spec 106), the click that follows a person (spec 048 AC-007), and the faces
+// over an enlarged screen (spec 110). A fake controller stands in for the call: without media, except on the fake engine's call
+// where the test reads which people's video is asked for.
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { click, render } from "~/features/session/test-surface";
