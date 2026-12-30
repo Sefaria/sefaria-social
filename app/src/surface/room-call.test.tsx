@@ -9,11 +9,13 @@ import { callControllerFor } from "~/features/av/call-controller";
 import type * as CallTabsModule from "~/features/av/call-tabs";
 import { createFakeEngine } from "~/features/av/test-media";
 import { RoomsApiContext } from "~/features/api/rooms-api";
+import { broadcastControllerFor, watchCtx } from "~/features/broadcast/broadcast-controller";
 import { FeedCard, type CardItem } from "~/features/feed/FeedCard";
 import { HostContext } from "~/features/host/host-context";
 import { enterRoom } from "~/features/room/enter";
-import { roomControllerFor } from "~/features/session/controller";
-import { installTestRelay } from "~/features/session/test-relay";
+import { StartRoom } from "~/features/rooms/StartRoom";
+import { roomControllerFor, type RoomController } from "~/features/session/controller";
+import { installTestRelay, type TestPeer } from "~/features/session/test-relay";
 import { render } from "~/features/session/test-surface";
 import { PersistentView } from "./persistent";
 
@@ -22,6 +24,7 @@ const callTabs = import.meta.glob<typeof CallTabsModule>("../features/av/call-ta
 
 const ID = "6f1c2d3e-4b5a-4c6d-8e7f-001122334455";
 const OTHER = "7a2b3c4d-5e6f-4a7b-8c9d-001122334466";
+const BROADCAST = "0b1c2d3e-4f5a-4b6c-8d7e-00112233aabb";
 const IN_ROOM = `/Genesis.1?ctx=social.room.${ID}`;
 const ME = { id: 4242, name: "Test Learner" };
 const JOIN_CALL = '[data-social-persistent="room"] [data-action="join-call"]';
@@ -41,7 +44,8 @@ beforeEach(() => {
   loadedBy("navigate");
   const relay = installTestRelay({ owners: ["5151"] });
   // The leader is reading, so entering the room does not wait for a place to go to.
-  relay.peer(ID, "5151", "Avi Owner").send({
+  leader = relay.peer(ID, "5151", "Avi Owner");
+  leader.send({
     ch: "state",
     body: { type: "keyframe", seq: 0, t: 0, snapshot: { v: 1, url: "/Genesis.3", nav: null, slices: {} } },
   });
@@ -51,6 +55,9 @@ afterEach(() => {
   while (teardown.length) teardown.pop()!();
   vi.unstubAllGlobals();
 });
+
+/** The room's leader, from inside the relay. */
+let leader: TestPeer;
 
 /**
  * A browser with no channel between tabs: joining then waits for no answer, so where nobody should be joined a wrong join would
@@ -63,12 +70,19 @@ interface PageOptions {
   /** Whether the server offers calls. Default true. */
   calls?: boolean;
   viewer?: typeof ME | null;
+  /** The room read says it has a live broadcast. */
+  broadcast?: boolean;
+  /** Happens before the surface's persistent mount is there. */
+  before?: (rooms: RoomController) => Promise<unknown>;
   /** Rendered as React's development mode does: every effect runs twice. */
   strict?: boolean;
 }
 
 /** One loaded page: a tab with the surface's persistent mount in it. */
-async function page(url: string, { role = "member", calls: available = true, viewer = ME, strict = false }: PageOptions = {}) {
+async function page(
+  url: string,
+  { role = "member", calls: available = true, viewer = ME, broadcast = false, before, strict = false }: PageOptions = {},
+) {
   const fake = createFakeHost({ url, viewer });
   const engine = createFakeEngine();
   const loadEngine = vi.fn(async () => engine);
@@ -80,11 +94,13 @@ async function page(url: string, { role = "member", calls: available = true, vie
     createdAt: "2026-11-23T00:00:00.000Z",
     updatedAt: "2026-11-23T00:00:00.000Z",
     calls: { available },
+    ...(broadcast ? { broadcast: { id: BROADCAST, link: `/social/b/${BROADCAST}` } } : {}),
   };
   const metadata = btoa(JSON.stringify({ metadata: JSON.stringify({ role }) }));
   const api = {
     getRoom: vi.fn(async () => ({ kind: "member" as const, room })),
     join: vi.fn(async () => ({ kind: "joined" as const, room })),
+    create: vi.fn(async () => room),
     getCallToken: vi.fn(async () => ({
       kind: "ok" as const,
       url: "wss://livekit.test",
@@ -94,6 +110,33 @@ async function page(url: string, { role = "member", calls: available = true, vie
   };
   const rooms = roomControllerFor(fake.host);
   const calls = callControllerFor(fake.host, { api, loadEngine });
+  const live = {
+    id: BROADCAST,
+    roomId: ID,
+    title: "Daf Yomi",
+    hostName: "Avi Owner",
+    status: "live" as const,
+    startedAt: "2026-11-25T08:00:00.000Z",
+    link: `/social/b/${BROADCAST}`,
+  };
+  const broadcasts = broadcastControllerFor(fake.host, {
+    api: {
+      start: async () => ({ kind: "ok", broadcast: live }),
+      end: async () => undefined,
+      get: async () => ({ kind: "ok", broadcast: live }),
+      ticket: async () => ({
+        kind: "ok",
+        ticket: {
+          ticket: "tkt",
+          role: role === "owner" ? "host" : "viewer",
+          relayRoom: `b_${BROADCAST}`,
+          expiresAt: new Date(Date.now() + 600_000).toISOString(),
+        },
+      }),
+      callToken: api.getCallToken,
+    },
+  });
+  await before?.(rooms);
   const wrap = (node: ReactNode) =>
     createElement(HostContext.Provider, { value: fake.host }, createElement(RoomsApiContext.Provider, { value: api }, node));
   const mount = await render(
@@ -105,6 +148,7 @@ async function page(url: string, { role = "member", calls: available = true, vie
     if (!open) return;
     open = false;
     mount.unmount();
+    broadcasts.dispose();
     calls.dispose();
     rooms.dispose();
   };
@@ -134,7 +178,41 @@ async function page(url: string, { role = "member", calls: available = true, vie
     teardown.push(card.unmount);
     await act(async () => card.el.querySelector<HTMLAnchorElement>("a")!.click());
   };
-  return { fake, engine, loadEngine, api, rooms, calls, close, $, press, flush, settled, joined, inCall, inRoom, liveCard };
+  /** The owner starts a session of this kind in the Start dialog, without recording it. */
+  const start = async (kind: "room" | "broadcast") => {
+    const dialog = await render(wrap(createElement(StartRoom)));
+    teardown.push(dialog.unmount);
+    const click = (sel: string) => act(async () => dialog.el.querySelector<HTMLElement>(sel)!.click());
+    await click('[data-action="start-room"]');
+    await act(async () => {
+      const input = dialog.el.querySelector<HTMLInputElement>("[data-room-name]")!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Daf Yomi");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(`[data-session-kind="${kind}"]`);
+    await click("[data-record-session]:checked, [data-room-name]"); // a broadcast is recorded unless they say no
+    await click('[data-action="confirm-start-room"]');
+    await inRoom();
+  };
+  return {
+    fake,
+    engine,
+    loadEngine,
+    api,
+    rooms,
+    calls,
+    broadcasts,
+    start,
+    close,
+    $,
+    press,
+    flush,
+    settled,
+    joined,
+    inCall,
+    inRoom,
+    liveCard,
+  };
 }
 
 /** The page is reloaded: a new page at the same address, over the same tab storage. */
@@ -252,6 +330,16 @@ describe("the microphone and camera on coming in", () => {
     localStorage.setItem("social.callDevices", JSON.stringify({ mic: true, camera: true }));
     const p = await page("/Exodus.2", { role: "owner" });
     await p.liveCard();
+    await p.inCall();
+    expect(p.joined()).toEqual([{ mic: true, camera: true }]);
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-003
+  it("the owner's press counts as one when it came before the surface was ready for it", async () => {
+    localStorage.setItem("social.callDevices", JSON.stringify({ mic: true, camera: true }));
+    const enlarged = (rooms: RoomController) => rooms.enlarge(ID).then(() => rooms.whenEntered(ID, 1000));
+    const p = await page("/Exodus.2", { role: "owner", before: enlarged });
     await p.inCall();
     expect(p.joined()).toEqual([{ mic: true, camera: true }]);
   });
@@ -631,9 +719,15 @@ describe("one connection per person", () => {
 });
 
 describe("an arrival overtaken before the room answered", () => {
-  it("asks the other tabs nothing and joins nothing", async () => {
+  type Page = Awaited<ReturnType<typeof page>>;
+  it.each<[string, (p: Page) => void]>([
+    ["they went Back", (p) => p.fake.back()],
+    ["the room was closed", () => leader.send({ ch: "control", body: { type: "end" } })],
+    ["they signed out", (p) => p.fake.setViewer(null)],
+    ["someone else signed in", (p) => p.fake.setViewer({ id: 7777, name: "Someone else" })],
+  ])("asks the other tabs nothing and joins nothing: %s", async (_what, happens) => {
     const heard = listenToTabs();
-    const p = await page("/social");
+    const p = await page("/social", { role: "owner" });
     const answer = p.api.getRoom.getMockImplementation()!;
     const waiting: (() => void)[] = []; // the room's window asks for the room too
     p.api.getRoom.mockImplementation(async () => {
@@ -642,7 +736,9 @@ describe("an arrival overtaken before the room answered", () => {
     });
     await act(async () => p.fake.host.navigate(IN_ROOM));
     await vi.waitFor(() => expect(p.api.getRoom).toHaveBeenCalled());
-    await act(async () => p.fake.back());
+    await p.settled();
+    await act(async () => happens(p));
+    await p.settled();
     await act(async () => waiting.forEach((answered) => answered()));
     await p.settled();
     expect(heard()).toEqual([]);
@@ -665,6 +761,78 @@ describe("an arrival overtaken before the room answered", () => {
     expect(await later.elsewhere(ID)).toBe(false);
     await p.settled();
     expect(p.loadEngine).not.toHaveBeenCalled();
+  });
+});
+
+describe("a broadcast, which has its own call", () => {
+  beforeEach(withoutTabs);
+  // Where nobody is joined the tests hold before this change too, so those carry no criterion's tag.
+  const bothOn = () => localStorage.setItem("social.callDevices", JSON.stringify({ mic: true, camera: true }));
+
+  it("started in the Start dialog keeps its owner out of the room's call, and its own call opens without a question", async () => {
+    bothOn();
+    const p = await page("/social", { role: "owner" });
+    await p.start("broadcast");
+    await vi.waitFor(() => expect(p.broadcasts.hostView().kind).toBe("live"));
+    await p.settled();
+    expect(p.joined()).toEqual([]);
+    await act(async () => p.broadcasts.joinCall());
+    expect(p.calls.view()).toMatchObject({ kind: "prejoin", roomId: `bcast_${BROADCAST}` });
+  });
+
+  it("keeps its owner out of the room's call after a reload", async () => {
+    bothOn();
+    const before = await page("/social", { role: "owner" });
+    await before.start("broadcast");
+    await vi.waitFor(() => expect(before.broadcasts.hostView().kind).toBe("live"));
+    const after = await reload(before, { role: "owner" });
+    await after.inRoom();
+    await after.settled();
+    expect(after.joined()).toEqual([]);
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-002
+  it("keeps its owner out of the room's call when only the server knows of it, but not a member", async () => {
+    const owner = await page(IN_ROOM, { role: "owner", broadcast: true });
+    await owner.inRoom();
+    await owner.settled();
+    expect(owner.joined()).toEqual([]);
+    owner.close();
+    const member = await page(IN_ROOM, { broadcast: true });
+    await member.inCall();
+    expect(member.joined()).toEqual([OFF]);
+  });
+
+  it("started from the lobby keeps its owner out of the room's call when they come in by a card", async () => {
+    bothOn();
+    const p = await page("/social", { role: "owner" });
+    await act(async () => p.broadcasts.start(ID));
+    expect(p.broadcasts.hostView().kind).toBe("live");
+    await p.liveCard();
+    await p.inRoom();
+    await p.settled();
+    expect(p.joined()).toEqual([]);
+  });
+
+  // @feature SESS-088 Coming into a room joins its call
+  // @ac 115/AC-002
+  it("being watched gives way to a room's call when its viewer goes on into the room", async () => {
+    const p = await page(`/Genesis.1?ctx=${watchCtx(BROADCAST)}`);
+    await vi.waitFor(() => expect(p.calls.view()).toMatchObject({ kind: "in-call", roomId: `bcast_${BROADCAST}` }));
+    await act(async () => p.fake.host.navigate(IN_ROOM));
+    await p.inRoom();
+    await p.inCall();
+    expect(p.joined()).toEqual([OFF, OFF]);
+  });
+
+  it("is not what a plain room is: starting one joins its call once, with the owner's choice", async () => {
+    bothOn();
+    const p = await page("/social", { role: "owner" });
+    await p.start("room");
+    await p.inCall();
+    await p.settled();
+    expect(p.joined()).toEqual([{ mic: true, camera: true }]);
   });
 });
 

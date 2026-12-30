@@ -105,6 +105,28 @@ describe("the record of a room's call", () => {
 });
 
 describe("the microphone and camera in the record", () => {
+  it("follow a new call after the page was about to go away and stayed", async () => {
+    const t = setup();
+    await t.calls.enter(R, ON);
+    window.dispatchEvent(new Event("beforeunload")); // LiveKit has closed that connection, but a download kept the page
+    t.engine.last().drop("disconnected", "room-closed");
+    await t.calls.enter(R, ON);
+    t.engine.last().stopTrack("mic");
+    expect(stored()).toEqual({ [R]: { state: "in", mic: false, camera: true } });
+  });
+
+  it("are written only when something changed", async () => {
+    const t = setup();
+    await t.calls.enter(R, ON);
+    const write = vi.spyOn(Storage.prototype, "setItem");
+    teardown.push(() => write.mockRestore());
+    t.engine.last().setRemote([]);
+    t.engine.last().setRemote([]);
+    expect(write).not.toHaveBeenCalled();
+    t.engine.last().stopTrack("mic");
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
   it("stay as chosen while the browser is still asking, and are off once it refused", async () => {
     const t = setup();
     const settle = t.engine.holdDevices();
