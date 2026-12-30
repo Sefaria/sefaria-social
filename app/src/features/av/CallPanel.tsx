@@ -1,4 +1,5 @@
 import { useStrings } from "~/features/shell/use-strings";
+import { RecordingNotice } from "~/features/recording/RecordButton";
 import { CallFrame } from "./CallFrame";
 import { Controls } from "./Controls";
 import { Pill } from "./Pill";
@@ -112,6 +113,10 @@ export function CallPanel() {
               </button>
             </>
           )}
+          {/* Spec 108: Record is with the controls, which are gone now; what it has to say is not. Shown where Record is. */}
+          {(view.kind === "reconnecting" || view.kind === "ended") &&
+            controller.mode() === "room" &&
+            controller.role() === "owner" && <RecordingNotice roomId={view.roomId} />}
           {view.kind === "ended" && (
             <>
               <p role="status">

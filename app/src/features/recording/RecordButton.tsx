@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Strings } from "~/features/shell/strings";
 import { useStrings } from "~/features/shell/use-strings";
 import kit from "~/ui/kit.module.css";
@@ -33,28 +33,34 @@ const timeOfDay = (ms: number) => new Intl.DateTimeFormat(undefined, { hour: "2-
  *
  * The first two are announced from a polite live region that is always there, each once: the region keeps the minutes as they
  * were first said, while the line on screen counts them down. Why it stopped is an alert, and stays until it is dismissed or a new
- * recording starts.
+ * recording starts. A recording that ended by itself says so in whichever room its leader is by now, as starting another there
+ * clears it; one that did not start says so in its own room.
+ *
+ * `record` is the control's button, if it has one: the focus goes there when a message is dismissed.
  */
 function RecordingNotices({
   controller,
   view,
   roomId,
+  record,
 }: {
   controller: RecordingController;
   view: RecordingView;
   roomId: string;
+  record?: RefObject<HTMLButtonElement | null>;
 }) {
   const t = useStrings();
   const announces = useAnnouncer(controller);
   const reconnecting = (view.kind === "recording" || view.kind === "stopping") && view.reconnecting;
   const warning = view.kind === "recording" ? view.warning : undefined;
   const minutesNow = warning && Math.max(1, warning.minutesLeft - Math.floor((controller.elapsed() - warning.at) / 60_000));
-  const ended = (view.kind === "stopped" || view.kind === "failed") && view.roomId === roomId ? view : null;
+  const ended =
+    view.kind === "stopped" || (view.kind === "failed" && ("savedUntil" in view || view.roomId === roomId)) ? view : null;
   return (
     <>
       {announces && (
         // Not atomic: what stays is not said again when the other notice comes or goes.
-        <span role="status" aria-live="polite" aria-atomic="false" className={kit.visuallyHidden}>
+        <span role="status" aria-live="polite" aria-atomic="false" data-recording-announcement="" className={kit.visuallyHidden}>
           {reconnecting && <span key="reconnecting">{t.recordingReconnecting}</span>}
           {warning && <span key="limit">{t.recordingLimitWarning[warning.limit](warning.minutesLeft)}</span>}
         </span>
@@ -78,7 +84,10 @@ function RecordingNotices({
             type="button"
             className={`${kit.button} ${kit.ghost} ${kit.small}`}
             data-action="dismiss-recording-message"
-            onClick={() => controller.dismiss()}
+            onClick={(e) => {
+              focusAfterDismiss(e.currentTarget, record?.current);
+              controller.dismiss();
+            }}
           >
             {t.dismissNotice}
           </button>
@@ -86,6 +95,15 @@ function RecordingNotices({
       )}
     </>
   );
+}
+
+/** The dismissed message takes its button with it: the focus goes to Record, or without one to the window the message was in. */
+function focusAfterDismiss(dismiss: HTMLElement, record: HTMLButtonElement | null | undefined) {
+  if (record && !record.disabled) return record.focus();
+  const around = dismiss.closest<HTMLElement>("section");
+  if (!around) return;
+  around.tabIndex = -1; // focusable from here only, not by Tab
+  around.focus();
 }
 
 function endMessage(t: Strings, view: RecordingView & { kind: "stopped" | "failed" }): string {
@@ -114,6 +132,7 @@ export function RecordButton({ roomId }: { roomId: string }) {
   const controller = useRecordingController();
   const view = useRecordingView(controller);
   const [now, setNow] = useState(() => Date.now());
+  const record = useRef<HTMLButtonElement>(null);
   const running = view.kind === "recording";
   useEffect(() => {
     if (!running) return;
@@ -136,10 +155,36 @@ export function RecordButton({ roomId }: { roomId: string }) {
           {view.kind === "starting" ? t.startingRecording : t.stoppingRecording}
         </button>
       ) : (
-        <button type="button" data-action="record" onClick={() => void controller.start(roomId)}>
+        <button ref={record} type="button" data-action="record" onClick={() => void controller.start(roomId)}>
           {t.record}
         </button>
       )}
+      <RecordingNotices controller={controller} view={view} roomId={roomId} record={record} />
+    </div>
+  );
+}
+
+/** Renders again every second while `on`, for a time that goes on. */
+function useSeconds(on: boolean) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const timer = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, [on]);
+}
+
+/**
+ * What the recording has to say, without a control, where the control is gone for now (the call window while its call reconnects
+ * or has ended); nothing while there is no recording to speak of.
+ */
+export function RecordingNotice({ roomId }: { roomId: string }) {
+  const controller = useRecordingController();
+  const view = useRecordingView(controller);
+  useSeconds(view.kind === "recording" && !view.paused);
+  if (!controller || view.kind === "idle" || elsewhere(view, roomId)) return null;
+  return (
+    <div className={styles.record} data-recording-notices="">
       <RecordingNotices controller={controller} view={view} roomId={roomId} />
     </div>
   );
@@ -149,22 +194,20 @@ export function RecordButton({ roomId }: { roomId: string }) {
  * The one Record control of the room window (spec 050 AC-001), for the room's owner while they lead: Record starts recording the
  * room, then the same control pauses and resumes it, any number of times; the time shown leaves the paused stretches out. The
  * recording is finished by the session's ending (Finish and save, Close room) or Stop recording in the lobby.
+ *
+ * While they do not lead (`leading` false: following someone, or the connection to the room is lost, when uploads fail too) only
+ * what the recording has to say is shown. It stays the same component then, so its live region is there before it speaks.
  */
-export function RecordToggle({ roomId }: { roomId: string }) {
+export function RecordToggle({ roomId, leading = true }: { roomId: string; leading?: boolean }) {
   const t = useStrings();
   const controller = useRecordingController();
   const view = useRecordingView(controller);
-  const [, tick] = useState(0);
+  const record = useRef<HTMLButtonElement>(null);
   // Spec 054 (D10): the transcript's language, chosen before recording starts; remembered for next time.
   // English first, the remembered choice after mounting: the same first render on the server and in the browser.
   const [language, setLanguage] = useState<TranscriptLanguage>("en");
   useEffect(() => setLanguage(rememberedLanguage()), []);
-  const running = view.kind === "recording" && !view.paused;
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, [running]);
+  useSeconds(view.kind === "recording" && !view.paused);
   if (!controller) return null;
   if (elsewhere(view, roomId)) return null;
   const busy = view.kind === "starting" || view.kind === "stopping";
@@ -184,18 +227,23 @@ export function RecordToggle({ roomId }: { roomId: string }) {
           ? t.stoppingRecording
           : t.record;
   return (
-    <div className={styles.record} data-record-toggle={state}>
-      <button
-        type="button"
-        data-action="record-toggle"
-        aria-pressed={view.kind === "recording" && !view.paused}
-        disabled={busy}
-        onClick={press}
-      >
-        {label}
-      </button>
-      {view.kind === "recording" && <span data-recording-elapsed="">{t.recordingElapsed(clock(controller.elapsed()))}</span>}
-      {isFree(view) && (
+    <div className={styles.record} data-record-toggle={leading ? state : undefined}>
+      {leading && (
+        <button
+          ref={record}
+          type="button"
+          data-action="record-toggle"
+          aria-pressed={view.kind === "recording" && !view.paused}
+          disabled={busy}
+          onClick={press}
+        >
+          {label}
+        </button>
+      )}
+      {leading && view.kind === "recording" && (
+        <span data-recording-elapsed="">{t.recordingElapsed(clock(controller.elapsed()))}</span>
+      )}
+      {leading && isFree(view) && (
         <label className={styles.language}>
           <span>{t.transcriptLanguage}</span>
           <select
@@ -215,7 +263,7 @@ export function RecordToggle({ roomId }: { roomId: string }) {
           </select>
         </label>
       )}
-      <RecordingNotices controller={controller} view={view} roomId={roomId} />
+      <RecordingNotices controller={controller} view={view} roomId={roomId} record={record} />
     </div>
   );
 }
