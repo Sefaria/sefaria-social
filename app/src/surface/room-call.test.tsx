@@ -6,6 +6,7 @@ import { act, createElement, StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeHost } from "@sefaria-social/host-contract/fake-host";
 import { callControllerFor } from "~/features/av/call-controller";
+import { createCallTabs } from "~/features/av/call-tabs";
 import { createFakeEngine } from "~/features/av/test-media";
 import { RoomsApiContext } from "~/features/api/rooms-api";
 import { FeedCard, type CardItem } from "~/features/feed/FeedCard";
@@ -631,17 +632,34 @@ describe("an arrival overtaken before the room answered", () => {
     const heard = listenToTabs();
     const p = await page("/social");
     const answer = p.api.getRoom.getMockImplementation()!;
-    let answered = () => {};
+    const waiting: (() => void)[] = []; // the room's window asks for the room too
     p.api.getRoom.mockImplementation(async () => {
-      await new Promise<void>((resolve) => (answered = resolve));
+      await new Promise<void>((resolve) => waiting.push(resolve));
       return answer();
     });
     await act(async () => p.fake.host.navigate(IN_ROOM));
     await vi.waitFor(() => expect(p.api.getRoom).toHaveBeenCalled());
     await act(async () => p.fake.back());
-    await act(async () => answered());
+    await act(async () => waiting.forEach((answered) => answered()));
     await p.settled();
     expect(heard()).toEqual([]);
+    expect(p.loadEngine).not.toHaveBeenCalled();
+  });
+
+  it("joins nothing when they left the room while the other tabs were being asked", async () => {
+    const heard = listenToTabs();
+    const p = await page("/social");
+    await act(async () => p.fake.host.navigate(IN_ROOM));
+    await vi.waitFor(() => expect(heard()).toEqual(["ask"]));
+    await act(async () => p.fake.back());
+    // Somebody else's question, asked later, is over only after this person's is.
+    const later = createCallTabs(
+      () => "7777",
+      () => false,
+    );
+    teardown.push(() => later.dispose());
+    expect(await later.elsewhere(ID)).toBe(false);
+    await p.settled();
     expect(p.loadEngine).not.toHaveBeenCalled();
   });
 });

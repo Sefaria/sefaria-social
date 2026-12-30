@@ -85,7 +85,7 @@ export function joinCallsOnArrival({ host, rooms, call, api, window, decodeCtx, 
 
   async function arrive(roomId: string, by: EnteredBy) {
     const mine = ++latest;
-    await join(roomId, by, () => mine === latest);
+    await join(roomId, by, () => mine === latest && inRoom(roomId));
     if (mine !== latest) return; // another arrival, or the next start of this mount, still has the reload's choice to use
     resumes.set(host, null);
     tidy(here);
@@ -96,7 +96,7 @@ export function joinCallsOnArrival({ host, rooms, call, api, window, decodeCtx, 
     const found = await api.getRoom(roomId).catch(() => null);
     if (!current() || found?.kind !== "member" || !found.room.calls?.available) return;
     if (await tabs.elsewhere(roomId)) return;
-    if (!current() || !inRoom(roomId) || !mayJoin(roomId)) return;
+    if (!current() || !mayJoin(roomId)) return;
     const resume = resumes.get(host);
     let choice: CallChoice = { mic: false, camera: false };
     if (found.room.role === "owner") {
