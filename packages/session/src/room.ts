@@ -15,6 +15,7 @@
  */
 import type { ReaderSnapshot, SnapshotChange, StreamMessage } from "./core/types";
 import { fold } from "./core/diff";
+import { utf8Bytes } from "./core/transports/listeners";
 import type {
   AnyEnvelope,
   ControlMessage,
@@ -24,9 +25,10 @@ import type {
   ParticipantId,
   Place,
   PresenceMessage,
+  Selection,
   StateChannelMessage,
 } from "./protocol";
-import { LIMITS, isPlace } from "./protocol";
+import { LIMITS, isPlace, parseSelection } from "./protocol";
 
 export type ConnId = string;
 
@@ -71,7 +73,7 @@ export interface RoomSnapshot {
   ended: boolean;
   /** When the spotlight moves if its holder has not come back (ms, the room's clock); null when no holder is away. */
   graceUntil: number | null;
-  participants: (Participant & { following: ParticipantId | null; away: boolean; at?: Place; conn: ConnId })[];
+  participants: (Participant & { following: ParticipantId | null; away: boolean; at?: Place; sel?: Selection; conn: ConnId })[];
   streams: Record<ParticipantId, { seq: number; t: number; snapshot: ReaderSnapshot | null }>;
 }
 
@@ -96,6 +98,8 @@ interface Member {
   away: boolean;
   /** Spec 067: where they are reading; null for none. */
   at: Place | null;
+  /** Spec 112: what they have selected; null for none. */
+  sel: Selection | null;
 }
 
 interface Stream {
@@ -148,13 +152,35 @@ export function createRoom({ now, graceMs = 30_000, endAfterMs = 120_000, limits
     return control(to, { type: "refused", of, reason });
   }
 
-  function participantsMessage(to: Outgoing["to"] = "all"): Outgoing {
-    const body: PresenceMessage = {
-      type: "participants",
-      participants: [...members.values()].map(present),
-    };
+  function presence(to: Outgoing["to"], body: PresenceMessage): Outgoing {
     const envelope: Envelope<"presence"> = { ch: "presence", t: now(), body };
     return { to, envelope };
+  }
+
+  /**
+   * The list of who is here, then the selections it has no room for (spec 112): a client drops a frame over the limit, and a few
+   * full selections would cost everyone the whole list. In join order, each selection that still fits goes in the list.
+   */
+  function participantsMessages(to: Outgoing["to"] = "all"): Outgoing[] {
+    const all = [...members.values()];
+    const participants: Extract<PresenceMessage, { type: "participants" }>["participants"] = all.map(present);
+    const list = presence(to, { type: "participants", participants });
+    if (all.every((m) => !m.sel)) return [list];
+    const apart: Outgoing[] = [];
+    let left = limits.maxMessageBytes - utf8Bytes(JSON.stringify(list.envelope));
+    all.forEach((m, i) => {
+      if (!m.sel) return;
+      const bytes = utf8Bytes(`,"sel":${JSON.stringify(m.sel)}`);
+      if (bytes <= left) {
+        left -= bytes;
+        participants[i] = { ...participants[i]!, sel: m.sel };
+      } else apart.push(selected(m, to));
+    });
+    return [list, ...apart];
+  }
+
+  function selected(m: Member, to: Outgoing["to"] = "all"): Outgoing {
+    return presence(to, { type: "selected", id: m.participant.id, sel: m.sel });
   }
 
   /** A member as the list shows them: `at` only while they have a place (spec 067), so the list is unchanged without one. */
@@ -208,9 +234,18 @@ export function createRoom({ now, graceMs = 30_000, endAfterMs = 120_000, limits
     const conn = conns.get(connId);
     if (!conn || conn.participant === null) return [];
     const roomChanged = removeMember(conn.participant);
-    const out = [participantsMessage()];
+    const out = participantsMessages();
     if (roomChanged) out.push(roomState("all"));
     return out;
+  }
+
+  function end(): Outgoing[] {
+    ended = true;
+    graceUntil = null;
+    hostGoneSince = null;
+    // Members may still be connected when a host starts the next session here: no selection of this one shows in it (spec 112).
+    for (const m of members.values()) m.sel = null;
+    return [roomState("all")];
   }
 
   /** Spec 050 AC-004: a host who comes into an ended room starts a new session in it. */
@@ -244,10 +279,10 @@ export function createRoom({ now, graceMs = 30_000, endAfterMs = 120_000, limits
       existing.participant.canLead === participant.canLead
     ) {
       // The same join again (a client re-sending it): answer the joiner, broadcast nothing.
-      return [roomState(connId), participantsMessage(connId)];
+      return [roomState(connId), ...participantsMessages(connId)];
     }
     if (!existing && members.size >= limits.maxParticipants) {
-      return [...(roomChanged ? [participantsMessage(), roomState("all")] : []), refused(connId, "join", "room full")];
+      return [...(roomChanged ? [...participantsMessages(), roomState("all")] : []), refused(connId, "join", "room full")];
     }
     if (existing && existing.conn !== connId) {
       // The same participant from a new connection (a reconnect the old socket has not noticed yet): the new one wins.
@@ -260,6 +295,8 @@ export function createRoom({ now, graceMs = 30_000, endAfterMs = 120_000, limits
       following: existing?.following ?? null,
       away: existing?.away ?? false,
       at: existing?.at ?? null,
+      // Spec 112: a selection lasts no longer than the connection that sent it; the new one says what is selected now.
+      sel: existing?.conn === connId ? existing.sel : null,
     });
     conn.participant = participant.id;
     // The holder came back within the grace period: nothing moves.
@@ -271,7 +308,7 @@ export function createRoom({ now, graceMs = 30_000, endAfterMs = 120_000, limits
     // The joiner always gets the room's state addressed to it (its transport knows it is in); everyone else only if it changed.
     out.push(roomState(connId));
     if (roomChanged) out.push(roomState({ except: connId }));
-    out.push(participantsMessage());
+    out.push(...participantsMessages());
     return out;
   }
 
@@ -314,10 +351,7 @@ export function createRoom({ now, graceMs = 30_000, endAfterMs = 120_000, limits
       }
       case "end": {
         if (!self.isHost) return [refused(connId, "end", "host only")];
-        ended = true;
-        graceUntil = null;
-        hostGoneSince = null;
-        return [roomState("all")];
+        return end();
       }
       default:
         // "room" and "refused" never get here: parseControl drops them.
@@ -403,15 +437,20 @@ export function createRoom({ now, graceMs = 30_000, endAfterMs = 120_000, limits
     const at = body.at === undefined ? member.at : body.at;
     const moved = (at?.ref ?? null) !== (member.at?.ref ?? null);
     member.at = at;
+    // Spec 112: the same for a selection. Both were rebuilt by parseSelection, so equal values have equal JSON.
+    const sel = body.sel === undefined ? member.sel : body.sel;
+    const reselected = JSON.stringify(sel) !== JSON.stringify(member.sel);
+    member.sel = sel;
     if (member.following !== body.following || member.away !== body.away) {
       member.following = body.following;
       member.away = body.away;
-      return [participantsMessage()];
+      return participantsMessages(); // the place and the selection are in it
     }
-    // Nothing changed: nothing to tell 200 people. Only the place changed: tell them only that.
-    if (!moved) return [];
-    const envelope: Envelope<"presence"> = { ch: "presence", t: now(), body: { type: "moved", id: member.participant.id, at } };
-    return [{ to: "all", envelope }];
+    // Nothing changed: nothing to tell 200 people. Only the place or the selection changed: tell them only that.
+    const out: Outgoing[] = [];
+    if (moved) out.push(presence("all", { type: "moved", id: member.participant.id, at }));
+    if (reselected) out.push(selected(member));
+    return out;
   }
 
   // ── The room ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -449,10 +488,7 @@ export function createRoom({ now, graceMs = 30_000, endAfterMs = 120_000, limits
       if (ended) return [];
       if (hostGoneSince !== null && now() - hostGoneSince >= endAfterMs) {
         // Spec 050 AC-005: nobody who may lead has been here for endAfterMs: the session ends for everyone.
-        ended = true;
-        graceUntil = null;
-        hostGoneSince = null;
-        return [roomState("all")];
+        return end();
       }
       if (graceUntil === null || now() < graceUntil) return [];
       setSpotlight(firstConnectedHost());
@@ -479,6 +515,7 @@ export function createRoom({ now, graceMs = 30_000, endAfterMs = 120_000, limits
           following: m.following,
           away: m.away,
           ...(m.at ? { at: m.at } : {}),
+          ...(m.sel ? { sel: m.sel } : {}),
           conn: m.conn,
         })),
         streams: Object.fromEntries([...streams.entries()].map(([id, s]) => [id, { ...s }])),
@@ -576,6 +613,8 @@ function parsePresence(b: Obj): PresenceMessage | null {
   // Spec 067 AC-004: a bad place is left out (the room keeps the last good one); the status itself still counts and applies.
   if (b.at === null) status.at = null;
   else if (isPlace(b.at)) status.at = { ref: b.at.ref };
+  // Spec 112 AC-008: a bad selection counts as none, so the member's earlier one goes; the rest of the status still applies.
+  if (b.sel !== undefined) status.sel = parseSelection(b.sel);
   return status;
 }
 

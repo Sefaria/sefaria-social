@@ -10,3 +10,9 @@ records the reader commit, the sha256 of every copied file, and each local chang
 - Places (spec 067, social only): `status` may carry `at: { ref } | null`, the room keeps one place per member, lists it as
   `at` (only while set) and sends `{ type: "moved", id, at }` when only a place changed. Additive: the reader's recorded
   fixtures still pass, and a client that does not know `moved` drops it.
+- Selections (spec 112, social only): `status` may carry `sel`, a list of `{ ref, lang, versionKey, start, end }` (positions,
+  never words) or null. The room rebuilds it from those fields, at most 10 segments and 20 parts, one part per ref and language
+  (`parseSelection`), and keeps one per member and connection: left out keeps it, null clears it, and a bad one clears it too,
+  unlike a place. It sends `{ type: "selected", id, sel }` when a selection changed. The list carries `sel` while the frame
+  stays within 16 KB, and each selection that does not fit follows the list as a `selected`; a list replaces all that came
+  before it. Presence only: never in a stream, so never in a recording. An older client ignores both.

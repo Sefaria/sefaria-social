@@ -46,16 +46,46 @@ export interface Place {
 }
 export const MAX_PLACE_LENGTH = 200;
 
+/**
+ * One run of characters a member selected in one segment's text (spec 112, a local change in social's copy): the reader's own
+ * positions (`SegmentRange` of the host contract), passed on as they are. Never the words themselves.
+ */
+export interface SelectionPart {
+  ref: string;
+  lang: string;
+  /** Names the exact text of this one segment that the positions count over; each part has its own. Compared, never read. */
+  versionKey: string;
+  start: number;
+  end: number;
+}
+/** What a member has selected: 1 to {@link MAX_SELECTION_PARTS} parts in at most {@link MAX_SELECTION_SEGMENTS} segments. */
+export type Selection = readonly SelectionPart[];
+export const MAX_SELECTION_SEGMENTS = 10;
+/** A segment's source and its translation are two parts. */
+export const MAX_SELECTION_PARTS = 20;
+/** The contract's longest segment text. */
+export const MAX_SELECTION_POSITION = 100_000;
+
 export type PresenceMessage =
-  /** Room → clients: who is here. `at` is present only while the member has a place. */
-  | { type: "participants"; participants: (Participant & { following: ParticipantId | null; away: boolean; at?: Place })[] }
+  /**
+   * Room → clients: who is here; replaces the list before. `at` is present only while the member has a place, and `sel` (spec
+   * 112) only while they have a selection. A selection that would make the frame too large is left out here and follows as a
+   * `selected` of its own.
+   */
+  | {
+      type: "participants";
+      participants: (Participant & { following: ParticipantId | null; away: boolean; at?: Place; sel?: Selection })[];
+    }
   /**
    * Client → room: whom I follow (null: nobody / wandered off) and whether my tab is hidden. `at` (spec 067): my place, null for
-   * none; left out, the room keeps the place it holds.
+   * none; left out, the room keeps the place it holds. `sel` (spec 112): my selection, null for none; left out, the room keeps
+   * the one it holds, and one that fails its checks counts as null.
    */
-  | { type: "status"; following: ParticipantId | null; away: boolean; at?: Place | null }
+  | { type: "status"; following: ParticipantId | null; away: boolean; at?: Place | null; sel?: Selection | null }
   /** Room → clients (spec 067): only a member's place changed. */
-  | { type: "moved"; id: ParticipantId; at: Place | null };
+  | { type: "moved"; id: ParticipantId; at: Place | null }
+  /** Room → clients (spec 112): a member's selection; null when they have none now. */
+  | { type: "selected"; id: ParticipantId; sel: Selection | null };
 
 /**
  * Characters a place may not hold: controls (C0, DEL, C1), line and paragraph separators, the bidi embedding, override and
@@ -73,6 +103,39 @@ export function isPlace(x: unknown): x is Place {
   const ref = (x as { ref?: unknown }).ref;
   if (typeof ref !== "string" || ref.length === 0 || ref.length > MAX_PLACE_LENGTH) return false;
   return !PLACE_FORBIDDEN.test(ref) && !ref.startsWith("/") && !ref.includes("//");
+}
+
+const SELECTION_LANG = /^[A-Za-z0-9-]{1,16}$/;
+const SELECTION_VERSION_KEY = /^[A-Za-z0-9._-]{1,64}$/;
+const isPosition = (x: unknown): x is number =>
+  Number.isInteger(x) && (x as number) >= 0 && (x as number) <= MAX_SELECTION_POSITION;
+
+/**
+ * A copy of a selection holding only the fields the protocol defines, in one fixed key order (so two are equal when their JSON
+ * is), or null when any part fails its checks: a selection is never cut to what is good in it.
+ */
+export function parseSelection(x: unknown): Selection | null {
+  if (!Array.isArray(x) || x.length === 0 || x.length > MAX_SELECTION_PARTS) return null;
+  const parts: SelectionPart[] = [];
+  const refs = new Set<string>();
+  const texts = new Set<string>();
+  for (const part of x as unknown[]) {
+    if (!isPlace(part)) return null; // a ref by the rules of a place: it becomes part of a circle's name in every reader
+    const { ref, lang, versionKey, start, end } = part as Place & Record<string, unknown>;
+    if (typeof lang !== "string" || !SELECTION_LANG.test(lang)) return null;
+    if (typeof versionKey !== "string" || !SELECTION_VERSION_KEY.test(versionKey)) return null;
+    if (!isPosition(start) || !isPosition(end) || start >= end) return null;
+    refs.add(ref);
+    texts.add(`${lang} ${ref}`); // a language holds no space
+    parts.push({ ref, lang, versionKey, start, end });
+  }
+  // One part for each ref and language; a segment in two languages is one segment.
+  return refs.size <= MAX_SELECTION_SEGMENTS && texts.size === parts.length ? parts : null;
+}
+
+/** Is this a selection a member may send? See {@link parseSelection}, which also drops what does not belong in it. */
+export function isSelection(x: unknown): x is Selection {
+  return parseSelection(x) !== null;
 }
 
 export interface ChannelBody {
