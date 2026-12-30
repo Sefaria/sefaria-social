@@ -27,4 +27,4 @@ records the reader commit, the sha256 of every copied file, and each local chang
   each selection in it, is the same object while unchanged. Its order means nothing: go by `participants` for the join order. A new
   selection is sent after 300 ms of stillness, only if it was made while `canPublish` holds and off a private page; its end is sent
   at once. If the room's last `selected` for this member is not what was sent, the whole status goes again after 1.2 s, at most 3
-  times. Without a source nothing is sent, kept or reported, and the map stays empty.
+  times. If another selection is settling at that moment, nothing is sent, no try is used up, and it looks again 1.2 s later. Without a source nothing is sent, kept or reported, and the map stays empty.
