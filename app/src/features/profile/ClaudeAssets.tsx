@@ -153,14 +153,14 @@ export function ProfileAssets({ profileId, name = "", isOwn = false }: { profile
 
 /**
  * The link to a person's assets on Voices, or to one's own; nothing when the address is not known. It takes the focus when it
- * replaces the control that was just used, which is otherwise lost to a keyboard or a screen reader.
+ * replaces the control that was just used, unless the person has moved on to another one meanwhile.
  */
 function VoicesAssets(props: { voices: AssetsOnVoices["voices"]; name: string; isOwn: boolean; takesFocus: boolean }) {
   const { voices, name, isOwn, takesFocus } = props;
   const t = useStrings();
   const link = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
-    if (takesFocus) link.current?.focus();
+    if (takesFocus && document.activeElement === document.body) link.current?.focus();
   }, [takesFocus]);
   const href = isOwn ? voices.ownProfileUrl : voices.profileUrl;
   if (!href) return null;
