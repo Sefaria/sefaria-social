@@ -4,6 +4,8 @@ const harnessPort = Number(process.env.HARNESS_PORT) || 3300;
 export const STACK = {
   // Overridable so the e2e stack can run beside a developer's own servers on the default ports.
   apiPort: Number(process.env.E2E_API_PORT) || 3200,
+  /** A second API process, which e2e/recording-outage.spec.ts starts, kills and starts again (e2e/stack/api.ts). */
+  outageApiPort: Number(process.env.E2E_OUTAGE_API_PORT) || 3420,
   relayPort: Number(process.env.E2E_RELAY_PORT) || 8787,
   jwksPort: Number(process.env.E2E_JWKS_PORT) || 3299,
   kid: "e2e-key",
