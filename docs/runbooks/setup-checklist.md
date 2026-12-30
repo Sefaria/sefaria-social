@@ -236,8 +236,10 @@ All of these, in every environment, before Social is switched to the assets Sefa
 ([decision 0016](../decisions/0016-assets-stored-by-sefaria.md)).
 
 - [ ] **Sefaria's content host gives the open policy** for a valid grant at exactly `<contentUrl>/shiur/<shiurId>.<exp>.<mac>`, and
-      the closed one, or a refusal, for anything else: an expired grant, another version's, another path. A plain address keeps
-      the closed policy.
+      the closed one, or a refusal, for anything else: an expired grant, another version's, another path. A valid grant for an
+      asset that is now private, taken down or deleted is refused. A plain address keeps the closed policy.
+- [ ] **Decide about the title of an asset that is gone**: when Sefaria fails after it said an asset is gone, a shiur shows the
+      asset's kept title again (decision 0016, consequences). Accept it, or have a pin remember that its asset was gone.
 - [ ] **One secret on both sides**: `SEFARIA_ASSETS_GRANT_SECRET` in Social and the same value in Sefaria, new and random (for
       example `openssl rand -base64 32`). Not `ASSET_CONTENT_SECRET`: Social refuses to run with one value for both.
 - [ ] **Sefaria reports outside addresses**: `versions[].outsideAddresses` in the answer of `GET /api/assets/<id>`, a list of

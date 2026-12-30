@@ -60,5 +60,9 @@ holds unchanged.
   can pin their own asset, take a grant and hard-code it, for as long as it lives.
 - An older version pinned after the switch may show the title of the current one (point 3).
 - The kept title of an asset that is gone stays in `shiur_assets`, with no user id beside it, until its shiur's owner unpins it or
-  the shiur is deleted. It is never answered.
+  the shiur is deleted. It is not answered while Sefaria says the asset is gone. But Social does not record that it was gone: when
+  Sefaria then gives no usable answer, the shiur shows the kept title again, as spec 114's AC-004 asks, even of an asset that its
+  author has made private. To close this, a pin would have to remember that its asset was gone; settle it before the switch.
+- Social may sign a grant from an answer up to 30 seconds old, so a valid grant can name an asset that has just been made private,
+  taken down or deleted. Sefaria's content host must refuse it: a grant opens the network, not the asset.
 - The switch waits for Sefaria's half and for a security review; `docs/runbooks/setup-checklist.md` lists what must come first.
