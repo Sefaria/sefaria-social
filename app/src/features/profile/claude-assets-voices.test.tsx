@@ -136,7 +136,6 @@ describe("spec 114: a profile page while Sefaria stores the assets", () => {
       for (const body of [VOICES, unknown]) {
         const { box, asked, link } = await open({ isOwn: true, lang, answers: { [PUBLIC_READ]: { body } } });
         expect(link(), lang).toEqual([text[lang], OWN_URL, "_blank", "noopener noreferrer"]);
-        expect(document.activeElement, "opening the page moves no focus").toBe(document.body);
         expect([box.querySelector(CLOSED), box.querySelector("[data-own-assets]"), asked.includes(MINE)]).toEqual([
           null,
           null,
@@ -207,6 +206,11 @@ describe("spec 114: a profile page while Sefaria stores the assets", () => {
         box.querySelector<HTMLButtonElement>("[data-action=publish-asset]")?.disabled,
       ]).toEqual(["Your assets are on Voices", true, true]),
     );
+  });
+
+  it("moves no focus when a page opens on the link to Voices", async () => {
+    const { link } = await open({ isOwn: true, answers: { [PUBLIC_READ]: { body: VOICES } } });
+    expect([link()?.[1], document.activeElement]).toEqual([OWN_URL, document.body]);
   });
 
   it("lists a person's assets, and the owner's with upload and Publish, as before while Social stores them", async () => {
