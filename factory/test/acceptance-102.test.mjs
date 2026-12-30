@@ -103,6 +103,12 @@ describe("spec 102: the manifests", () => {
           rules.some((r) => r.backendRefs?.some((b) => b.name === service)),
           `${service} has a route`,
         ).toBe(true);
+      // www.sefaria.org's login cookie reaches every subdomain; no pod sees it.
+      for (const r of rules)
+        expect(r.filters.find((f) => f.requestHeaderModifier)?.requestHeaderModifier.remove).toEqual(["cookie"]);
+      // Removing the app from Flux must not delete its data, and the app is not the database's superuser.
+      expect(namespaces[0].metadata.annotations["kustomize.toolkit.fluxcd.io/prune"]).toBe("disabled");
+      expect(find(objs, "ConfigMap", "postgres-init").data["10-social.sh"]).toMatch(/CREATE ROLE social LOGIN NOSUPERUSER/);
       // A socket outlives any request limit; the relay's internal routes are not public.
       const relay = rules.filter((r) => r.backendRefs?.some((b) => b.name === "relay"));
       expect(relay.every((r) => r.timeouts.request === "0s")).toBe(true);
@@ -146,6 +152,11 @@ describe("spec 102: the manifests", () => {
       ["surface.yaml", (t) => t.replace("runAsNonRoot: true", "runAsNonRoot: false"), /surface\.yaml.*root.*Fix: /],
       ["relay.yaml", (t) => t.replace("readinessProbe:", "startupProbe:"), /relay\.yaml.*readiness.*Fix: /],
       ["surface.yaml", (t) => t.replace(/image: \S+/, "image: docker.io/someone/surface"), /surface\.yaml.*image.*Fix: /],
+      [
+        "surface.yaml",
+        (t) => t.replace("sefaria-social/surface\n", "sefaria-social/relay\n"),
+        /surface\.yaml.*surface runs the image.*relay.*Fix: /,
+      ],
     ];
     for (const [file, change, message] of cases) {
       const c = copy();
@@ -231,7 +242,10 @@ describe("spec 102: the deploy", () => {
       /docker build [^\n]*surface\.Dockerfile [^\n]*SURFACE_VERSION=\$VERSION[^\n]*-t "\$REGISTRY\/surface:\$VERSION" \./,
     );
     expect(runs).toMatch(/docker build [^\n]*relay\.Dockerfile [^\n]*-t "\$REGISTRY\/relay:\$VERSION" \./);
-    expect(runs).toMatch(/for image in server surface relay; do docker push "\$REGISTRY\/\$image:\$VERSION"/);
+    expect(runs).toMatch(/for image in server surface relay; do\n[^\n]*docker push "\$REGISTRY\/\$image:\$VERSION"\n/);
+    // No install script runs in a job that holds the identity or the token.
+    for (const job of Object.values(wf.jobs))
+      for (const s of job.steps) if (/npm (ci|install)/.test(s.run ?? "")) expect(s.run).toContain("--ignore-scripts");
     expect(read("deploy/coolify/surface.Dockerfile")).toMatch(/ARG SURFACE_VERSION/);
     const dispatch = wf.jobs.dispatch.steps.map((s) => s.run ?? "").join("\n");
     expect(dispatch).toMatch(

@@ -36,12 +36,12 @@ jobs:
     env:
       REGISTRY: ${{ vars.SOCIAL_IMAGE_REGISTRY }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts # nothing a dependency ships runs beside the build identity or the token
       - name: Version
         id: version
         run: echo "version=$(npm run -s release -- version)" >> "$GITHUB_OUTPUT"
@@ -91,7 +91,10 @@ jobs:
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
         run: |
           printf '%s' "$ACCESS_TOKEN" | docker login -u oauth2accesstoken --password-stdin "https://${REGISTRY%%/*}"
-          for image in server surface relay; do docker push "$REGISTRY/$image:$VERSION"; done
+          # A version is never overwritten: a rerun pushes only what the first run did not.
+          for image in server surface relay; do
+            docker manifest inspect "$REGISTRY/$image:$VERSION" > /dev/null 2>&1 || docker push "$REGISTRY/$image:$VERSION"
+          done
           echo "Pushed version $VERSION" >> "$GITHUB_STEP_SUMMARY"
 
   dispatch:
@@ -103,12 +106,12 @@ jobs:
     env:
       VERSION: ${{ needs.images.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts # nothing a dependency ships runs beside the build identity or the token
       - name: Ask the infrastructure repository to deploy
         env:
           GH_TOKEN: ${{ secrets.INFRASTRUCTURE_DISPATCH_TOKEN }}

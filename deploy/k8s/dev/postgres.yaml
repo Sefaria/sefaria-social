@@ -2,6 +2,21 @@
 # delete the data (setup checklist):
 #   kubectl patch pv $(kubectl -n sefaria-social get pvc data-postgres-0 -o jsonpath='{.spec.volumeName}') \
 #     -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+# Runs once, when the disk is empty: the role and the database the app uses. `postgres` is the superuser and only people use it;
+# the server, the migrations and the backup connect as `social`, which owns its database and nothing else.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: sefaria-social
+data:
+  10-social.sh: |
+    psql -v ON_ERROR_STOP=1 -v password="$SOCIAL_DB_PASSWORD" --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
+    CREATE ROLE social LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'password';
+    CREATE DATABASE social OWNER social;
+    REVOKE CONNECT ON DATABASE social FROM PUBLIC;
+    SQL
+---
 apiVersion: v1
 kind: Service
 metadata:
@@ -75,6 +90,8 @@ spec:
               valueFrom: { secretKeyRef: { name: sefaria-social, key: POSTGRES_DB } }
             - name: POSTGRES_PASSWORD
               valueFrom: { secretKeyRef: { name: sefaria-social, key: POSTGRES_PASSWORD } }
+            - name: SOCIAL_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: sefaria-social, key: SOCIAL_DB_PASSWORD } }
             # A folder inside the disk: its root holds lost+found, and initdb wants an empty directory.
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata
@@ -99,11 +116,16 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
             - name: run
               mountPath: /var/run/postgresql
             - name: shm
               mountPath: /dev/shm
       volumes:
+        - name: init
+          configMap:
+            name: postgres-init
         - name: run
           emptyDir: {}
         - name: shm

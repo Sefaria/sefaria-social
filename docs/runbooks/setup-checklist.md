@@ -248,8 +248,9 @@ something that is not here. How a deploy works: [deploy.md](deploy.md), "Kuberne
 - [ ] **The manifests** (Sefaria/infrastructure): copy `deploy/k8s/<env>/` to `<env>/cluster-1/spec/sefaria-social/`, add the
       Flux Kustomization, and copy `deploy/k8s/sefaria-social-deploy.yaml` to `.github/workflows/`.
 - [ ] **The Secret** `sefaria-social`, as `secret.yaml` beside them, encrypted with that cluster's own SOPS key:
-      `POSTGRES_USER` and `POSTGRES_DB` (both `social`), `POSTGRES_PASSWORD`, `DATABASE_URL`
-      (`postgres://social:<password>@postgres:5432/social`), `RELAY_INTERNAL_SECRET`, `USER_DELETED_WEBHOOK_SECRET`. Optional,
+      `POSTGRES_USER` and `POSTGRES_DB` (both `postgres`), `POSTGRES_PASSWORD` (the superuser's; people only),
+      `SOCIAL_DB_PASSWORD`, `DATABASE_URL` (`postgres://social:<SOCIAL_DB_PASSWORD>@postgres:5432/social`),
+      `RELAY_INTERNAL_SECRET`, `USER_DELETED_WEBHOOK_SECRET`. Optional,
       each turning something on: `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `SOFER_API_KEY`, `RESEND_API_KEY`,
       `SEFARIA_LOOKUP_SECRET`, `ASSET_CONTENT_SECRET`.
 - [ ] **DNS** (Cloudflare, proxied): `social.sefaria.org` and `rooms.sefaria.org` to the production gateway;
@@ -263,4 +264,7 @@ something that is not here. How a deploy works: [deploy.md](deploy.md), "Kuberne
 - [ ] **The reader in production**: `PUBLIC_SOCIAL_MANIFEST_URL=https://social.sefaria.org/surface/manifest.json`,
       `PUBLIC_SOCIAL_ORIGINS` and `PUBLIC_SOCIAL_API_ORIGIN` `https://social.sefaria.org`, `PUBLIC_SOCIAL_RELAY_ORIGIN`
       `wss://rooms.sefaria.org`.
+- [ ] **Who may ship to production**: a required approval on `main`, and `INFRASTRUCTURE_DISPATCH_TOKEN` in a GitHub environment
+      limited to `dev` and `main`. As a repository secret, every branch's workflows can read it, and it can start any workflow of
+      the infrastructure repository.
 - [ ] **Restore a real dump once** into a scratch database, and note the date here.

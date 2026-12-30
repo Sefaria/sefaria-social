@@ -72,17 +72,22 @@ previous version working.
 ### The database's backups
 
 Production's database is dumped every night at 02:20 UTC to `gs://sefaria-social-backup/prod/`. A failed night is a failed
-Job: `kubectl -n sefaria-social get jobs`. To restore one, into an empty database beside the live one:
+Job: `kubectl -n sefaria-social get jobs`. To restore one, into an empty database beside the live one. What was written after
+the dump is not in it, so stop the server first:
 
 ```
+kubectl -n flux-system patch kustomization sefaria-social --type merge -p '{"spec":{"suspend":true}}'
+kubectl -n sefaria-social scale deploy/server --replicas=0
 gcloud storage cp gs://sefaria-social-backup/prod/<name>.dump .
 kubectl -n sefaria-social cp <name>.dump postgres-0:/var/lib/postgresql/data/restore.dump
 kubectl -n sefaria-social cp deploy/k8s/restore.sh postgres-0:/var/lib/postgresql/data/restore.sh
-kubectl -n sefaria-social exec postgres-0 -- sh -c 'createdb -U "$POSTGRES_USER" restored && \
-  DATABASE_URL="postgres:///restored?user=$POSTGRES_USER" sh /var/lib/postgresql/data/restore.sh /var/lib/postgresql/data/restore.dump'
+kubectl -n sefaria-social exec postgres-0 -- sh -c 'createdb -U postgres -O social restored && \
+  DATABASE_URL="postgres://social:$SOCIAL_DB_PASSWORD@127.0.0.1/restored" \
+  sh /var/lib/postgresql/data/restore.sh /var/lib/postgresql/data/restore.dump'
 ```
 
-Check it, then point `DATABASE_URL` in the Secret at `restored`, and delete the two copied files.
+Check it. Then change `DATABASE_URL` in the Secret to end in `/restored`, merge that, and set `suspend` back to `false`: Flux
+applies the Secret and starts the server again, on the restored database. Delete the two copied files.
 
 ## Before the first real release (human tasks)
 

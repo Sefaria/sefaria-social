@@ -60,6 +60,10 @@ spec:
     - matches:
         - path: { type: PathPrefix, value: /surface }
       filters:
+        # A sefaria.org login cookie is sent to every subdomain. Nothing here uses cookies, so none gets past the gateway.
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [cookie]
         - type: URLRewrite
           urlRewrite:
             path: { type: ReplacePrefixMatch, replacePrefixMatch: / }
@@ -67,6 +71,11 @@ spec:
         - { name: surface, port: 8080 }
     - matches:
         - path: { type: PathPrefix, value: / }
+      filters:
+        # A sefaria.org login cookie is sent to every subdomain. Nothing here uses cookies, so none gets past the gateway.
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [cookie]
       backendRefs:
         - { name: server, port: 3200 }
 ---
@@ -84,6 +93,11 @@ spec:
     - matches:
         - path: { type: PathPrefix, value: /r/ }
         - path: { type: Exact, value: /health }
+      filters:
+        # A sefaria.org login cookie is sent to every subdomain. Nothing here uses cookies, so none gets past the gateway.
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [cookie]
       timeouts:
         request: 0s
       backendRefs:

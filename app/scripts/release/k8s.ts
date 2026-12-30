@@ -166,6 +166,8 @@ function checkEnvironment(root: string, env: K8sEnvironment): string[] {
     const probe = main.readinessProbe?.httpGet?.path;
     if (probe && probe !== health)
       say(at, `${name}'s health path is ${probe}; the image's is ${health}.`, `probe ${health} in readinessProbe.`);
+    if (main.image !== `${REGISTRY}/${name}`)
+      say(at, `${name} runs the image ${main.image}.`, `use ${REGISTRY}/${name}, with no tag.`);
     const image = m.images.find((i) => i.name === `${REGISTRY}/${name}`);
     if (!image?.newTag) say(`${dir}/kustomization.yaml`, `there is no tag for ${REGISTRY}/${name}.`, `add it under images.`);
   }
