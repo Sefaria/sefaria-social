@@ -169,6 +169,43 @@ describe("spec 114: a profile page while Sefaria stores the assets", () => {
     await vi.waitFor(() => expect(message()).toBe("Your assets are on Voices"));
   });
 
+  // @ac 114/AC-006
+  it("asks again when a write answers that the assets moved: the owner's section becomes the link to Voices", async () => {
+    const publicRead: Reply = { body: { assets: [] } };
+    const publish = `POST /api/v1/claude-assets/${saved.id}/publish`;
+    const { box, asked, link, answered } = await open({
+      isOwn: true,
+      answers: { [PUBLIC_READ]: publicRead, [publish]: { status: 410, body: { error: { code: "asset.moved", message: "" } } } },
+    });
+    await answered(MINE);
+    publicRead.body = VOICES; // the switch to Sefaria
+    await act(async () => box.querySelector<HTMLButtonElement>("[data-action=publish-asset]")!.click());
+    await vi.waitFor(() => expect(link()).toEqual(["Your assets are on Voices", OWN_URL, "_blank", "noopener noreferrer"]));
+    expect([box.querySelector(CLOSED), box.querySelector("[data-own-assets]")]).toEqual([null, null]);
+    expect(asked.filter((a) => a === PUBLIC_READ)).toHaveLength(2);
+  });
+
+  // @ac 114/AC-006
+  it("keeps the message and closes the controls when the assets moved and asking again fails", async () => {
+    const publicRead: Reply = { body: { assets: [] } };
+    const publish = `POST /api/v1/claude-assets/${saved.id}/publish`;
+    const { box, asked, answered } = await open({
+      isOwn: true,
+      answers: { [PUBLIC_READ]: publicRead, [publish]: { status: 410, body: { error: { code: "asset.moved", message: "" } } } },
+    });
+    await answered(MINE);
+    Object.assign(publicRead, { status: 500, body: {} });
+    await act(async () => box.querySelector<HTMLButtonElement>("[data-action=publish-asset]")!.click());
+    await vi.waitFor(() => expect(asked.filter((a) => a === PUBLIC_READ)).toHaveLength(2));
+    await vi.waitFor(() =>
+      expect([
+        box.querySelector("[data-asset-message]")?.textContent,
+        box.querySelector<HTMLInputElement>("[data-action=upload-asset]")?.disabled,
+        box.querySelector<HTMLButtonElement>("[data-action=publish-asset]")?.disabled,
+      ]).toEqual(["Your assets are on Voices", true, true]),
+    );
+  });
+
   it("lists a person's assets, and the owner's with upload and Publish, as before while Social stores them", async () => {
     const mine = await open({ isOwn: true, answers: { [PUBLIC_READ]: { body: { assets: [] } } } });
     await mine.answered(MINE);
