@@ -86,6 +86,11 @@ Chosen without asking:
 - A member who selected a verse in two languages is marked in both. A viewer who shows one of them sees the words marked and the
   verse washed lightly as well.
 - A member with a highlight comes first among the three circles a verse can show, so the highlight can be told whose it is.
+- Beside one verse nobody is shown or counted twice. The number of followers stands only on the circle beside a member's own place,
+  and leaves out a follower who highlights in that verse, since they have a circle of their own there. A highlighting circle
+  elsewhere has no number.
+- A highlighting circle is light inside, so spec 068's hollow circle and light ring would not show on it. There, a member who is away
+  has a dashed ring and the room's leader a second ring.
 - A broadcast's room shares no selections (a broadcast is out of scope).
 - A selection made before the member entered the room's reader, or before they went out of it and back, is not shared until it
   changes (AC-007 read strictly).
