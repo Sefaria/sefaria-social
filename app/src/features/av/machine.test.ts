@@ -42,6 +42,7 @@ const EVENTS: Record<Event["type"], Event> = {
   connectionLost: { type: "connectionLost", at: 5000 },
   leave: { type: "leave" },
   removed: { type: "removed" },
+  movedElsewhere: { type: "movedElsewhere" },
   roomClosed: { type: "roomClosed" },
   dismiss: { type: "dismiss" },
 };
@@ -69,11 +70,13 @@ const ALLOWED: Record<string, View> = {
   "in-call/connectionLost": { kind: "reconnecting", roomId: R, mic: true, camera: false, since: 5000 },
   "in-call/leave": { kind: "off" },
   "in-call/removed": { kind: "ended", roomId: R, reason: "removed" },
+  "in-call/movedElsewhere": { kind: "ended", roomId: R, reason: "elsewhere" },
   "in-call/roomClosed": { kind: "ended", roomId: R, reason: "room-closed" },
   "reconnecting/connected": { kind: "in-call", roomId: R, mic: true, camera: false, screen: false, switchTo: null },
   "reconnecting/failed": { kind: "ended", roomId: R, reason: "error" },
   "reconnecting/leave": { kind: "off" },
   "reconnecting/removed": { kind: "ended", roomId: R, reason: "removed" },
+  "reconnecting/movedElsewhere": { kind: "ended", roomId: R, reason: "elsewhere" },
   "reconnecting/roomClosed": { kind: "ended", roomId: R, reason: "room-closed" },
   "ended/open": fresh(S),
   "ended/dismiss": { kind: "off" },
@@ -110,7 +113,7 @@ describe("call state machine", () => {
         { ok: false, state: STATES[pair.split("/")[0] as View["kind"]], reason: expect.any(String) },
       ]),
     );
-    expect(FORBIDDEN_PAIRS.length).toBe(6 * 14 - 23);
+    expect(FORBIDDEN_PAIRS.length).toBe(6 * 15 - 25);
     expect(results).toEqual(expected);
   });
 
