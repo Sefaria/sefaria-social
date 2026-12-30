@@ -133,4 +133,18 @@ describe("moderating a call", () => {
     expect(t.calls.view()).toEqual({ kind: "ended", roomId: ID, reason: "removed" });
     expect(document.querySelector('[data-action="rejoin"]'), "no Rejoin after a removal").toBeNull();
   });
+
+  // @feature SESS-087 A call that moved to another window or device ends here
+  // @ac 115/AC-005
+  it("says that the call was joined somewhere else and offers Rejoin", async () => {
+    const t = await inCall("member");
+    await act(async () => t.call.drop("disconnected", "elsewhere"));
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-social-call="ended"] [role="status"]')?.textContent).toBe(
+        "You joined this call in another window or device.",
+      ),
+    );
+    expect(document.querySelector('[data-action="rejoin"]')?.textContent).toBe("Rejoin");
+    expect(t.engine.connections).toHaveLength(1);
+  });
 });

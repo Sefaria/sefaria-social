@@ -3995,7 +3995,7 @@
       "area": "sess",
       "name": "A call that moved to another window or device ends here",
       "description": "When the same person joins the call somewhere else, this one ends, says so and offers Rejoin, instead of both reconnecting in turns.",
-      "status": "planned",
+      "status": "built",
       "spec": "115",
       "acs": [
         "115/AC-005"
@@ -4005,7 +4005,11 @@
         "call"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/features/av/call-controller.test.ts",
+        "app/src/features/av/livekit-engine.test.ts",
+        "app/src/surface/call-moderation.test.tsx"
+      ],
       "since": null,
       "changed": []
     },
