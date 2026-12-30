@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { createMemoryPair } from "./core/transports/memory";
-import type { ApplyContext, ReaderSnapshot, ReaderStateApi, SnapshotChange, StateTransport } from "./core/types";
+import type { ApplyContext, ReaderSnapshot, ReaderStateApi, SnapshotChange, StateTransport, TransportStatus } from "./core/types";
 import type { AnyEnvelope, Participant, Selection } from "./protocol";
 import { createRoom } from "./room";
 import { createSessionClient } from "./client";
@@ -56,17 +56,40 @@ function harness() {
     room,
     advance: (ms: number) => (clock += ms),
     connect(self: Participant, url: string, selection?: { get(): Selection | null; subscribe(cb: () => void): () => void }) {
-      const conn = `c${n++}`;
-      const [clientEnd, roomEnd] = createMemoryPair<AnyEnvelope>();
-      ends.set(conn, roomEnd);
-      room.connect(conn);
-      roomEnd.onMessage((m) => deliver(room.handle(conn, m)));
-      roomEnd.onStatus((s) => {
-        if (s === "closed") deliver(room.disconnect(conn));
-      });
+      const messageCbs = new Set<(m: AnyEnvelope) => void>();
+      const statusCbs = new Set<(s: TransportStatus) => void>();
+      /** A connection of its own to the room, as each socket is. */
+      const dial = () => {
+        const conn = `c${n++}`;
+        const [near, roomEnd] = createMemoryPair<AnyEnvelope>();
+        ends.set(conn, roomEnd);
+        room.connect(conn);
+        roomEnd.onMessage((m) => deliver(room.handle(conn, m)));
+        roomEnd.onStatus((s) => {
+          if (s === "closed") deliver(room.disconnect(conn));
+        });
+        near.onMessage((m) => messageCbs.forEach((cb) => cb(m)));
+        near.onStatus((s) => statusCbs.forEach((cb) => cb(s)));
+        return near;
+      };
+      let end = dial();
+      const clientEnd: StateTransport<AnyEnvelope> = {
+        send: (m) => end.send(m),
+        onMessage: (cb) => (messageCbs.add(cb), () => messageCbs.delete(cb)),
+        onStatus: (cb) => (statusCbs.add(cb), () => statusCbs.delete(cb)),
+        get status() {
+          return end.status;
+        },
+        close: () => end.close(),
+      };
+      const lose = () => end.close();
+      const comeBack = () => {
+        end = dial();
+        statusCbs.forEach((cb) => cb("open"));
+      };
       const reader = fakeApi(url);
       const client = createSessionClient({ api: reader.api, transport: clientEnd, self, now: () => clock, selection });
-      return { client, reader };
+      return { client, reader, lose, comeBack };
     },
   };
 }
@@ -152,7 +175,9 @@ describe("session client with the real room", () => {
   // @feature SESS-090 In a room, the words one learner selects are highlighted for everyone, with that learner's circle beside the verse
   // @ac 112/AC-011
   it("gives whoever joins, joins later or comes back the others' selections, both ways", async () => {
+    vi.useFakeTimers();
     const h = harness();
+    const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
     const reads = (sel: Selection | null) => ({ get: () => sel, subscribe: () => () => undefined });
     const selecting = (verse: number) => {
       const sel = [{ ref: `Genesis 12:${verse}`, lang: "he", versionKey: "k", start: 0, end: 4 }];
@@ -160,27 +185,35 @@ describe("session client with the real room", () => {
       const source = { get: () => sel, subscribe: (cb: () => void) => ((tell = cb), () => undefined) };
       return { sel, source, tell: () => tell() };
     };
-    const quiet = () => new Promise((r) => setTimeout(r, 320));
     const one = selecting(3);
     const two = selecting(4);
     const leader = h.connect(host, "/Genesis.12", one.source);
     const follower = h.connect(reader2, "/Genesis.12", two.source);
-    await settle();
+    await pass(10);
     one.tell();
     two.tell(); // a follower's, too
-    await quiet();
-    await settle();
+    await pass(300);
     expect([...(leader.client.getState().selections ?? [])]).toEqual([["reader2", two.sel]]);
     expect([...(follower.client.getState().selections ?? [])]).toEqual([["reader1", one.sel]]);
 
     const late = h.connect(guest, "/Genesis.12", reads(null));
-    await settle();
+    await pass(10);
     expect([...(late.client.getState().selections ?? [])]).toEqual([
       ["reader1", one.sel],
       ["reader2", two.sel],
     ]);
+
+    follower.lose();
+    await pass(10);
+    expect([...follower.client.getState().selections]).toEqual([]);
+    expect([...leader.client.getState().selections]).toEqual([]);
+    follower.comeBack();
+    await pass(10);
+    expect([...follower.client.getState().selections]).toEqual([["reader1", one.sel]]);
+    expect([...leader.client.getState().selections]).toEqual([["reader2", two.sel]]);
+
     follower.client.stop();
-    await settle();
+    await pass(10);
     expect([...late.client.getState().selections]).toEqual([["reader1", one.sel]]);
   });
 

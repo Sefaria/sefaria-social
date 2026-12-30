@@ -1052,6 +1052,32 @@ describe("selections (spec 112)", () => {
     });
   });
 
+  // @ac 112/AC-002
+  it("does not send a selection again while another is being made, but does if that one changes back", () => {
+    const { t, select } = inRoom();
+    select(words);
+    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(1_100);
+    select(others); // no word from the room about the first one yet
+    vi.advanceTimersByTime(300);
+    expect(sels(t.sent)).toEqual([words, others]);
+
+    vi.advanceTimersByTime(1_100);
+    select(words);
+    vi.advanceTimersByTime(200);
+    select(others);
+    vi.advanceTimersByTime(1_200);
+    expect(sels(t.sent)).toEqual([words, others, others]);
+  });
+
+  it("reads no snapshot for a selection it has no source for", () => {
+    const { a, t } = setup();
+    const read = vi.spyOn(a.api, "getSnapshot");
+    t.deliver(people(me, reader1));
+    t.deliver(roomMsg(null, 1));
+    expect(read).toHaveBeenCalledTimes(0);
+  });
+
   describe("receiving", () => {
     const held = (client: { getState(): SessionState }) => [...(client.getState().selections ?? [])];
 
