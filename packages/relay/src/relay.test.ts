@@ -337,6 +337,34 @@ describe("relay", () => {
     expect(JSON.stringify([avi.received, late.received])).not.toContain("the selected words");
   });
 
+  // @feature SESS-066 Broadcast a session and watch it as a view-only viewer
+  it("shares no selection in a broadcast's room, with its viewers or between its hosts", async () => {
+    expect(Object.keys(workers), "packages/relay/src/worker.ts exists").toEqual(["./worker.ts"]);
+    const { connect, join, lastParticipants } = support;
+    const b = "select-0001";
+    const enter = async (sub: string, role: "host" | "viewer") => {
+      const protocols = await broadcastProtocols(sub, await ticketFor({ b, sub, role }));
+      const peer = await connect(relay.mf, `/r/b_${b}`, { protocols });
+      peer.send(join(sub));
+      await vi.waitFor(() => expect(lastParticipants(peer)?.map((p) => p.id)).toContain("4242"));
+      return peer;
+    };
+    const host = await enter("4242", "host");
+    const second = await enter("5151", "host");
+    const viewer = await enter("6161", "viewer");
+    const sel = [{ ref: "Genesis 12:3", lang: "he", versionKey: "k-12.3_a", start: 4, end: 17 }];
+    host.send({ ch: "presence", body: { type: "status", following: null, away: false, at: { ref: "Genesis 12:3" }, sel } });
+    // The rest of the status applies; a selection would come right after the place, before what follows it here.
+    const bodiesOf = (peer: Support.Peer) => (peer.received as { body: { type: string } }[]).map((m) => m.body);
+    const moved = { type: "moved", id: "4242", at: { ref: "Genesis 12:3" } };
+    await vi.waitFor(() => expect(bodiesOf(viewer)).toContainEqual(moved));
+    host.send({ ch: "presence", body: { type: "status", following: null, away: false, at: null } });
+    for (const peer of [host, second, viewer]) {
+      await vi.waitFor(() => expect(bodiesOf(peer)).toContainEqual({ ...moved, at: null }));
+      expect(bodiesOf(peer).filter((body) => body.type === "selected")).toEqual([]);
+    }
+  });
+
   // @feature IDENT-041 Relay accepts only verified Sefaria tokens
   // @ac 064/AC-004
   // @feature IDENT-107 Tokens issued through the MCP write Claude assets and nothing else

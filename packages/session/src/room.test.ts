@@ -908,14 +908,38 @@ describe("selections (spec 112)", () => {
     expect(new TextEncoder().encode(JSON.stringify(out[0]?.envelope)).length).toBeLessThanOrEqual(16_384);
   });
 
-  it("drops a clear over the rate limit, like any presence message, and applies the next one", () => {
-    const s = setup({ limits: { controlMessagesPerSecond: 2 } });
-    enter(s.room, "d", dan);
-    expect(bodies(s.room.handle("d", presence({ sel: [words] })))).toEqual([{ type: "selected", id: "dan", sel: [words] }]);
-    expect(s.room.handle("d", presence({ sel: null }))).toEqual([]);
-    expect(s.room.snapshot().participants[0]?.sel).toEqual([words]);
-    s.advance(1000);
-    expect(bodies(s.room.handle("d", presence({ sel: null })))).toEqual([cleared]);
+  // @ac 112/AC-006
+  it("ends the selection held for a status over the rate limit that no longer has it, and ignores the rest of that status", () => {
+    const over = (fields: object) => {
+      const s = setup({ limits: { controlMessagesPerSecond: 2 } });
+      enter(s.room, "d", dan);
+      const accepted = bodies(s.room.handle("d", presence({ sel: [words] })));
+      const first = s.room.handle("d", presence({ at: { ref: "Genesis 12:9" }, following: "host", away: true, ...fields }));
+      const again = s.room.handle("d", presence({ sel: [{ ...words, ref: "Genesis 12:8" }] }));
+      return { accepted, first, again: bodies(again), held: s.room.snapshot().participants };
+    };
+    const accepted = [{ type: "selected", id: "dan", sel: [words] }];
+    const member = { ...dan, following: null, away: false, conn: "d" };
+    const ended = {
+      accepted,
+      first: [{ to: "all", envelope: { ch: "presence", t: 1_000, body: cleared } }],
+      again: [], // nothing is held now, so nothing more is sent, however many come
+      held: [member],
+    };
+    expect(over({ sel: null })).toEqual(ended);
+    expect(over({ sel: "not a selection" })).toEqual(ended);
+    expect(over({ sel: [{ ...words, start: 5 }] })).toEqual(ended);
+    // The same selection, or none mentioned: dropped, as any status over the limit.
+    const dropped = { accepted, first: [], again: [cleared], held: [member] };
+    expect(over({ sel: [{ ...words }] })).toEqual(dropped);
+    expect(over({})).toEqual(dropped);
+  });
+
+  it("drops a message over 16 KB before reading it, so it clears nothing", () => {
+    const s = withSelection();
+    const large = JSON.stringify({ ...presence({ sel: null }), pad: "x".repeat(16_384) });
+    expect(s.room.handle("d", large)).toEqual([]);
+    expect(s.room.snapshot().participants[1]?.sel).toEqual([words]);
   });
 
   it("never puts a selection in a member's stream, which is all a recording takes", () => {
