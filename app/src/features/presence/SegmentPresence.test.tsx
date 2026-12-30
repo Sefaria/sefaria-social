@@ -366,16 +366,18 @@ describe("circles beside the verses members highlight (spec 112)", () => {
     const { relay, segs, click } = await inRoom();
     const dana = relay.peer(ID, "6161", "Dana");
     dana.send(says({ at: { ref: V7 }, sel: sel([V3]) }));
-    await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(1));
+    // Someone else stays beside the verse, so the reader's element for it stays too.
+    relay.peer(ID, "7171", "Noa").send(says({ at: { ref: V3 } }));
+    await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(2));
     await click(circles(segs.s3)[0]!);
     expect(dialog()?.hasAttribute("open")).toBe(true);
     dana.send(says({ sel: null }));
-    await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(0));
+    await vi.waitFor(() => expect(labels(segs.s3)).toEqual(["Noa, reading Genesis 12:3"]));
     expect(dialog()).toBeNull();
     expect(document.activeElement).toBe(document.body);
-    expect(expanded(segs.s7)).toEqual(["false"]);
+    expect([segs.s3, segs.s7].flatMap(expanded)).toEqual(["false", "false"]);
     dana.send(says({ sel: sel([V3]) }));
-    await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(1));
+    await vi.waitFor(() => expect(circles(segs.s3)).toHaveLength(2));
     expect(dialog()).toBeNull();
   });
 
