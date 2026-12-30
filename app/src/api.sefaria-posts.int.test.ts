@@ -75,7 +75,6 @@ async function load(env: Partial<Record<(typeof ENV)[number], string>> = {}) {
   const forget = () => {
     resetSefariaAssets();
     sefaria.assetRequests.length = 0;
-    sefaria.assetRequestsAtOnce = 0;
   };
   /** Every answer with posts in it: the post, both tabs of the feed and the author's profile, Sefaria asked again for each. */
   const answers = async (postId: string, token = u, profileId = uProfile): Promise<Record<string, Answer>> => {
@@ -304,13 +303,17 @@ describe("spec 114: a post whose asset cannot be opened", () => {
     expect(statuses).toEqual(Array(7).fill(201));
     for (const at of ["/api/v1/timeline?tab=following", "/api/v1/timeline?tab=everyone", `/api/v1/profiles/${uProfile}`]) {
       forget();
-      const { posts } = (await h.call("GET", at, { token: u })).json as { posts: Post[] };
-      expect(
-        posts.map((p) => p.assetEmbed?.title),
-        at,
-      ).toEqual(Array(7).fill("The Seven Days"));
-      expect(sefaria.assetRequests.map((r) => r.id).sort(), at).toEqual(ids);
-      expect(sefaria.assetRequestsAtOnce, at).toBe(6);
+      // Nothing is answered until every asset has been asked for: asked one after another, the second never would be.
+      let release = () => undefined as void;
+      sefaria.failAssets({ kind: "hold", until: new Promise<void>((resolve) => (release = resolve)) });
+      const answer = h.call("GET", at, { token: u });
+      await expect.poll(() => sefaria.assetRequests.map((r) => r.id).sort(), { message: at, timeout: 2_500 }).toEqual(ids);
+      release();
+      const { posts } = (await answer).json as { posts: Post[] };
+      const titles = posts.map((p) => p.assetEmbed?.title);
+      expect(titles, at).toEqual(Array(7).fill("The Seven Days"));
+      expect(sefaria.assetRequests, at).toHaveLength(6);
+      sefaria.failAssets(null);
     }
   });
 });
