@@ -204,7 +204,8 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
     const roomId = recorded(view);
     if (roomId) recordInCall(roomId, devices);
   };
-  // LiveKit closes the call as the page goes away, which turns the devices off: that is not what the reload should find.
+  // LiveKit closes the call as the page goes away (on either event), which turns the devices off: that is not what the reload
+  // should find. The page may stay after all, or come back; that call is closed for good, so the next one starts afresh.
   let unloading = false;
   const onUnload = () => void (unloading = true);
   if (typeof window !== "undefined")
@@ -258,6 +259,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   function watch(m: CallMedia, roomId: string) {
     seen = {};
     lostFrom = {};
+    unloading = false;
     let ready = !m.ready; // the devices joined with are on, or were refused; before that, off only means not yet
     void m.ready?.then(() => {
       ready = true;

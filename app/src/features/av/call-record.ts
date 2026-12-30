@@ -32,7 +32,9 @@ export const callRecord = (roomId: string): RoomCallRecord | null => read()[room
 
 export function recordInCall(roomId: string, patch: Partial<Pick<RoomCallRecord, "mic" | "camera">>): void {
   const all = read();
-  write({ ...all, [roomId]: { mic: false, camera: false, ...all[roomId], ...patch, state: "in" } });
+  const was = all[roomId];
+  const now: RoomCallRecord = { mic: false, camera: false, ...was, ...patch, state: "in" };
+  if (was?.state !== "in" || was.mic !== now.mic || was.camera !== now.camera) write({ ...all, [roomId]: now });
 }
 
 export function recordLeft(roomId: string): void {

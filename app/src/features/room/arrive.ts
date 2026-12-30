@@ -28,6 +28,8 @@ export interface ArrivalDeps {
   decodeCtx: typeof DecodeCtx;
   /** The owner's last choice in this browser (features/av/device-memory.ts). */
   rememberedChoice: () => CallChoice;
+  /** The room was started as a broadcast in this tab, or is being broadcast from this page. */
+  broadcasting: (roomId: string) => boolean;
 }
 
 /** Whether the browser loaded this page as a reload, and not by a link, a typed address or Back. Unknown counts as not. */
@@ -47,7 +49,8 @@ function isReload(): boolean {
 const resumes = new WeakMap<SurfaceHost, { roomId: string; choice: CallChoice } | null>();
 
 /** Starts listening; returns the stop. */
-export function joinCallsOnArrival({ host, rooms, call, api, window, decodeCtx, rememberedChoice }: ArrivalDeps): () => void {
+export function joinCallsOnArrival(deps: ArrivalDeps): () => void {
+  const { host, rooms, call, api, window, decodeCtx, rememberedChoice, broadcasting } = deps;
   /** The room whose call the person is in or on their way into; a call that ended is not one. */
   const inCallOf = () => {
     const v = call.view();
@@ -85,14 +88,16 @@ export function joinCallsOnArrival({ host, rooms, call, api, window, decodeCtx, 
 
   async function arrive(roomId: string, by: EnteredBy) {
     const mine = ++latest;
-    await join(roomId, by, () => mine === latest && inRoom(roomId));
+    const viewer = host.viewer.get()?.id;
+    await Promise.resolve(); // the others who hear of the new address go first: a broadcast they watched ends its call
+    await join(roomId, by, () => mine === latest && inRoom(roomId) && host.viewer.get()?.id === viewer);
     if (mine !== latest) return; // another arrival, or the next start of this mount, still has the reload's choice to use
     resumes.set(host, null);
     tidy(here);
   }
 
   async function join(roomId: string, by: EnteredBy, current: () => boolean) {
-    if (!mayJoin(roomId)) return;
+    if (!current() || !mayJoin(roomId)) return;
     const found = await api.getRoom(roomId).catch(() => null);
     if (!current() || found?.kind !== "member" || !found.room.calls?.available) return;
     if (await tabs.elsewhere(roomId)) return;
@@ -100,6 +105,7 @@ export function joinCallsOnArrival({ host, rooms, call, api, window, decodeCtx, 
     const resume = resumes.get(host);
     let choice: CallChoice = { mic: false, camera: false };
     if (found.room.role === "owner") {
+      if (found.room.broadcast || broadcasting(roomId)) return; // a broadcast has a call of its own (spec 043)
       if (resume?.roomId === roomId) choice = resume.choice;
       else if (by === "press") choice = rememberedChoice();
     }
@@ -147,7 +153,7 @@ export function joinCallsOnArrival({ host, rooms, call, api, window, decodeCtx, 
   const offRooms = rooms.subscribe(follow);
   const offEntered = rooms.onEntered((roomId, by) => void arrive(roomId, by));
   const already = contextRoom();
-  if (already && inRoom(already)) void arrive(already, "address");
+  if (already && inRoom(already)) void arrive(already, rooms.enteredBy());
 
   return () => {
     latest++;

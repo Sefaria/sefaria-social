@@ -53,6 +53,8 @@ export interface RoomController {
   onLeave(cb: (roomId: string) => void): () => void;
   /** Run `cb` each time the viewer has come into a room's context (spec 115: they join its call). */
   onEntered(cb: (roomId: string, by: EnteredBy) => void): () => void;
+  /** How they came into the room they are in, for a listener that starts after they did. */
+  enteredBy(): EnteredBy;
   /** Spec 050 AC-002: the room whose session was closed while the viewer was in it (for the notice); null when none. */
   closedRoom(): string | null;
   dismissClosed(): void;
@@ -95,6 +97,7 @@ export function createRoomController(host: SurfaceHost, sessions: RoomSessions =
   const listeners = new Set<() => void>();
   const leaveListeners = new Set<(roomId: string) => void>();
   const enteredListeners = new Set<(roomId: string, by: EnteredBy) => void>();
+  let enteredBy: EnteredBy = "address";
   const live = new Map<string, () => void>();
   let contextHold: { roomId: string; release: () => void } | null = null;
   let offClient: (() => void) | null = null;
@@ -194,6 +197,7 @@ export function createRoomController(host: SurfaceHost, sessions: RoomSessions =
     session?.client.followAgain(); // input in the lobby may have paused it; entering means following
     void session?.reader.release(); // R9 step 4: apply the target now that the reader is in the context
     watchClient(roomId);
+    enteredBy = by;
     for (const cb of [...enteredListeners]) cb(roomId, by);
   }
 
@@ -383,6 +387,7 @@ export function createRoomController(host: SurfaceHost, sessions: RoomSessions =
       enteredListeners.add(cb);
       return () => void enteredListeners.delete(cb);
     },
+    enteredBy: () => enteredBy,
 
     follow(participantId) {
       const roomId = roomOf(view);

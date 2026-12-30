@@ -4027,7 +4027,7 @@
       "id": "SESS-088",
       "area": "sess",
       "name": "Coming into a room joins its call",
-      "description": "A live card, Enlarge, the room's address, Back or Forward and a reload all join the room's call without another press: the owner with their last choice, or with what they had before a reload, everyone else and anyone who came by an address alone with microphone and camera off. Someone who left the call is not put back while they stay in the room; another tab in the call is not joined twice.",
+      "description": "A live card, Enlarge, the room's address, Back or Forward and a reload all join the room's call without another press: the owner with their last choice, or with what they had before a reload, everyone else and anyone who came by an address alone with microphone and camera off. Someone who left the call is not put back while they stay in the room; another tab in the call is not joined twice. The owner of a broadcast is not joined to the room's call: a broadcast has its own.",
       "status": "built",
       "spec": "115",
       "acs": [
