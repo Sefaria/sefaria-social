@@ -4154,7 +4154,9 @@
       "depends_on": {},
       "tests": [
         "app/src/features/presence/circles-chunk.test.tsx",
-        "app/src/surface/build.contract.test.ts"
+        "app/src/surface/build.contract.test.ts",
+        "packages/session/src/room.test.ts",
+        "packages/relay/src/relay.test.ts"
       ],
       "since": null,
       "changed": []
