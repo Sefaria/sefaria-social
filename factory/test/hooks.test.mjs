@@ -1,20 +1,12 @@
 // The Claude Code hooks, fed real hook JSON on stdin (stdin closed afterwards), as Claude Code runs them.
 // Negative tests tagged @guard hook/<hook>/<rule>.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, copyFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { REPO, commit, makeRepo, specFiles, write, cli, humanEnv } from "./helpers.mjs";
+import { REPO, commit, makeRepo, write, humanEnv } from "./helpers.mjs";
 
 const HOOK = (name) => path.join(REPO, ".claude/hooks", name);
-
-/** A fixture checkout that carries the guard hook (the guard only acts in repos that have it). */
-function checkout(files = {}) {
-  const root = makeRepo(files);
-  mkdirSync(path.join(root, ".claude/hooks"), { recursive: true });
-  copyFileSync(HOOK("guard-paths.mjs"), path.join(root, ".claude/hooks/guard-paths.mjs"));
-  return root;
-}
 
 function runHook(name, input, opts = {}) {
   const r = spawnSync(process.execPath, [HOOK(name)], {
@@ -27,121 +19,25 @@ function runHook(name, input, opts = {}) {
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
-const write_ = (root, rel, tool = "Write") => ({
-  session_id: "s",
-  transcript_path: "/dev/null",
-  cwd: root,
-  permission_mode: "default",
-  hook_event_name: "PreToolUse",
-  tool_name: tool,
-  tool_input:
-    tool === "Edit"
-      ? { file_path: path.join(root, rel), old_string: "a", new_string: "b" }
-      : { file_path: path.join(root, rel), content: "x" },
-  tool_use_id: "toolu_1",
-});
-
-function withWorkorder(root, { risk = "normal", files } = {}) {
-  write(
-    root,
-    specFiles("001", {
-      risk,
-      tasks: files
-        ? `- id: T-001\n  title: Work\n  acs: [AC-001]\n  files: [${files.map((f) => JSON.stringify(f)).join(", ")}]\n  depends_on: []\n  verify: ["npm test"]\n`
-        : undefined,
-    }),
-  );
-  expect(cli(root, ["compile", "001", "--draft"]).code).toBe(0);
-  write(root, { ".factory/active.json": { spec: "001", task: "T-001" } });
-  return root;
-}
-
-describe("guard-paths hook", () => {
-  it("allows docs, specs and files outside the repo", () => {
-    const root = checkout();
-    expect(runHook("guard-paths.mjs", write_(root, "docs/notes.md")).code).toBe(0);
-    expect(runHook("guard-paths.mjs", write_(root, "specs/001-hello/spec.md")).code).toBe(0);
-    expect(runHook("guard-paths.mjs", { ...write_(root, "x"), tool_input: { file_path: "/tmp/elsewhere/file.ts" } }).code).toBe(
-      0,
+describe("the registered hooks", () => {
+  // @ac 095/AC-001
+  // @feature OPS-111 A spec is built to completion by skills, two hooks and CI, with no approval step
+  it("are post-edit-check after an edit and stop-verify on stop, and nothing else", () => {
+    const settings = JSON.parse(readFileSync(path.join(REPO, ".claude/settings.json"), "utf8"));
+    const registered = Object.entries(settings.hooks).flatMap(([event, groups]) =>
+      groups.flatMap((g) =>
+        g.hooks.map((h) => `${event}:${/\.claude\/hooks\/([\w.-]+)\.mjs/.exec(h.command)?.[1] ?? h.command}`),
+      ),
     );
-    expect(
-      runHook("guard-paths.mjs", { ...write_(root, "x"), tool_name: "Bash", tool_input: { command: "echo > app/src/x.ts" } })
-        .code,
-    ).toBe(0);
+    expect(registered.sort()).toEqual(["PostToolUse:post-edit-check", "Stop:stop-verify"]);
   });
 
-  // @guard hook/guard-paths/product-needs-workorder
-  it("blocks product code with no active work order, and says how to fix it", () => {
-    const root = checkout();
-    const r = runHook("guard-paths.mjs", write_(root, "app/src/ui/Unspecced.ts"));
-    expect(r.code).toBe(2);
-    expect(r.stderr).toContain(
-      "guard-paths [product-needs-workorder]: blocked. app/src/ui/Unspecced.ts is product code and there is no active work order",
-    );
-    expect(r.stderr).toContain("run /build-task NNN/T-xxx");
-  });
-
-  it("allows product code inside the active (draft) work order's task globs", () => {
-    const root = withWorkorder(checkout());
-    expect(runHook("guard-paths.mjs", write_(root, "app/src/hello.ts", "Edit")).code).toBe(0);
-  });
-
-  // @guard hook/guard-paths/outside-task-globs
-  it("blocks product code outside the active task's globs", () => {
-    const root = withWorkorder(checkout());
-    const r = runHook("guard-paths.mjs", write_(root, "packages/session/src/x.ts"));
-    expect(r.code).toBe(2);
-    expect(r.stderr).toContain(
-      "packages/session/src/x.ts is outside task 001/T-001's files (app/src/hello.ts, app/src/hello.test.ts)",
-    );
-  });
-
-  // @guard hook/guard-paths/workorder-task
-  it("blocks when active.json names a spec with no work order or an unknown task", () => {
-    const root = checkout();
-    write(root, { ".factory/active.json": { spec: "042", task: "T-001" } });
-    expect(runHook("guard-paths.mjs", write_(root, "app/src/hello.ts")).stderr).toContain(
-      "names spec 042, which has no compiled work order",
-    );
-    withWorkorder(root);
-    write(root, { ".factory/active.json": { spec: "001", task: "T-009" } });
-    const r = runHook("guard-paths.mjs", write_(root, "app/src/hello.ts"));
-    expect(r.code).toBe(2);
-    expect(r.stderr).toContain("specs/001-hello/workorder.json has no task T-009");
-  });
-
-  // @guard hook/guard-paths/protected
-  it("blocks protected paths, even inside a task's globs, unless the work order is risk: high", () => {
-    const root = checkout();
-    for (const rel of [
-      ".github/workflows/ci.yml",
-      "factory/gate.mjs",
-      "CLAUDE.md",
-      ".claude/settings.json",
-      "app/src/server/auth/token.ts",
-    ]) {
-      const r = runHook("guard-paths.mjs", write_(root, rel));
-      expect(r.code, rel).toBe(2);
-      expect(r.stderr).toContain(`guard-paths [protected]: blocked. ${rel} is a protected path`);
-    }
-    const high = withWorkorder(checkout(), { risk: "high", files: ["app/src/server/auth/token.ts"] });
-    expect(runHook("guard-paths.mjs", write_(high, "app/src/server/auth/token.ts")).code).toBe(0);
-  });
-
-  // @guard hook/guard-paths/approvals-file
-  it("blocks edits to specs/approvals.json, whatever the work order", () => {
-    const root = withWorkorder(checkout(), { risk: "high", files: ["app/src/hello.ts"] });
-    const r = runHook("guard-paths.mjs", write_(root, "specs/approvals.json", "Edit"));
-    expect(r.code).toBe(2);
-    expect(r.stderr).toContain("is written only by 'npm run factory -- approve NNN --by <email>'");
-  });
-
-  // @guard hook/guard-paths/malformed-input
-  it("fails closed on input it cannot read", () => {
-    expect(runHook("guard-paths.mjs", "not json").code).toBe(2);
-    const r = runHook("guard-paths.mjs", { hook_event_name: "PreToolUse", tool_name: "Write", tool_input: {} });
-    expect(r.code).toBe(2);
-    expect(r.stderr).toContain("Write call has no tool_input.file_path");
+  // @ac 095/AC-001
+  // @feature OPS-111 A spec is built to completion by skills, two hooks and CI, with no approval step
+  it("have no guard-paths hook, so an edit of product code with no active task is not blocked", () => {
+    expect(existsSync(path.join(REPO, ".claude/hooks/guard-paths.mjs"))).toBe(false);
+    const settings = readFileSync(path.join(REPO, ".claude/settings.json"), "utf8");
+    expect(settings).not.toContain("PreToolUse");
   });
 });
 
@@ -162,6 +58,48 @@ describe("stop-verify hook", () => {
       scripts: { typecheck: "node -e \"console.error('src/a.ts(1,1): error TS2322'); process.exit(1)\"" },
     },
   };
+
+  /** A fixture whose vitest records its arguments, with a changed source file that an integration test covers. */
+  function withRecordingVitest() {
+    const root = makeRepo({
+      "package.json": { name: "f", private: true, type: "module" },
+      "app/src/a.int.test.ts": "export {};\n",
+    });
+    const argsFile = path.join(root, "vitest-args.txt");
+    write(root, {
+      "node_modules/.bin/vitest": `#!/usr/bin/env node\nimport { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(argsFile)}, process.argv.slice(2).join(" ") + "\\n");\n`,
+    });
+    chmodSync(path.join(root, "node_modules/.bin/vitest"), 0o755);
+    write(root, { "app/src/a.ts": "export const a = 1;\n" });
+    return { root, argsFile };
+  }
+
+  // @ac 095/AC-002
+  // @feature OPS-111 A spec is built to completion by skills, two hooks and CI, with no approval step
+  // @guard hook/stop-verify/no-database-tests
+  it("runs only the unit and factory projects when TEST_DATABASE_URL is not set", () => {
+    const { root, argsFile } = withRecordingVitest();
+    const env = { TEST_DATABASE_URL: "" };
+    const r = runHook("stop-verify.mjs", stop(root), { cwd: root, env });
+    expect(r.code).toBe(0);
+    const args = readFileSync(argsFile, "utf8").trim();
+    expect(args).toContain("related");
+    expect(args).toContain("--project unit");
+    expect(args).toContain("--project factory");
+    expect(args).not.toContain("integration");
+    expect(args).not.toContain("e2e");
+  });
+
+  // @ac 095/AC-002
+  // @feature OPS-111 A spec is built to completion by skills, two hooks and CI, with no approval step
+  it("adds the integration project when TEST_DATABASE_URL is set", () => {
+    const { root, argsFile } = withRecordingVitest();
+    const r = runHook("stop-verify.mjs", stop(root), { cwd: root, env: { TEST_DATABASE_URL: "postgres://x" } });
+    expect(r.code).toBe(0);
+    const args = readFileSync(argsFile, "utf8").trim();
+    expect(args).toContain("--project integration");
+    expect(args).not.toContain("e2e");
+  });
 
   // @guard hook/stop-verify/checks-fail
   it("exits 2 with the failing check's output when the fast checks fail on changed files", () => {

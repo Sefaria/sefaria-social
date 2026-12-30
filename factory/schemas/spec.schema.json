@@ -2,10 +2,10 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://sefaria.org/schemas/social/spec.schema.json",
   "title": "spec.md frontmatter",
-  "description": "Frontmatter of specs/NNN-slug/spec.md (plan 5.2). Approval is not stored here: it lives in specs/approvals.json, written by `factory approve`. Every scalar is a string (the factory parses frontmatter with the YAML failsafe schema).",
+  "description": "Frontmatter of specs/NNN-slug/spec.md (plan 5.2). It is written from a Labs story in Ready, which is the approval. Every scalar is a string (the factory parses frontmatter with the YAML failsafe schema).",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "title", "status", "features", "owner", "surfaces", "risk", "contract_impact"],
+  "required": ["id", "title", "status", "features", "owner", "risk", "contract_impact"],
   "properties": {
     "id": { "type": "string", "pattern": "^\\d{3}$" },
     "title": { "type": "string", "minLength": 3, "maxLength": 120 },
@@ -17,6 +17,7 @@
       "items": { "type": "string", "pattern": "^(FEED|ROOM|SHIUR|SESS|IDENT|HOST|API|OPS)-\\d{3}$" }
     },
     "owner": { "type": "string", "minLength": 1 },
+    "story": { "description": "The number of the Labs story in Shortcut", "type": "string", "pattern": "^[1-9]\\d*$" },
     "surfaces": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" } },
     "risk": { "enum": ["normal", "high"] },
     "contract_impact": { "enum": ["none", "host-minor", "host-major", "api-minor", "api-major"] }

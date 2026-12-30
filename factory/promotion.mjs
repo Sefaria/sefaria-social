@@ -3,33 +3,81 @@
 // nothing: a person opens and merges the pull request from the landing branch to the default branch.
 //   specs     the specs named by `Spec:` trailers in origin/<default>..origin/<landing>, each with the tasks its commits name
 //             (`Task: NNN/T-xxx` for that spec, or `Task: T-xxx` on a commit that names that spec alone)
-//   result    CI's `result` on the landing branch's head (--facts in tests, else gh, validated as `landable` validates it)
-//   review    what the owner reads before promoting (spec 094): for each spec, its recorded changes since the approval, its
-//             tasks set aside and its result page; and every test of the default branch that lost lines on the landing branch
+//   result    CI's `result` on the landing branch's head (--facts in tests, else gh)
+//   review    what the owner reads before promoting: for each spec, its changes recorded with `Spec-Change: NNN <why>`; and
+//             every test of the default branch that lost lines on the landing branch
 //   contains  whether the landing branch contains the default branch's head
-// The branch names are factory/branches.json's (loadBranches, through branchesFor). Exit 1 when `result` did not pass or the default branch's head is not contained (rule build/promotion-ready, in
-// build.mjs's RULES so doctor checks its guard test).
-import { asideAt, oneLine, pageAt, resultOf } from "./build.mjs";
+// The branch names are factory/branches.json's (loadBranches, through branchesFor). Exit 1 when `result` did not pass or
+// the default branch's head is not contained (rule promotion/ready).
 import { branchesFor } from "./lib/branches.mjs";
 import { ghClient } from "./lib/gh.mjs";
-import { FactoryError, readJson, trailers, tryGit } from "./lib/repo.mjs";
-import { linesLost } from "./since-approval.mjs";
+import { isTestFile } from "./lib/paths.mjs";
+import { FactoryError, changedFiles, readJson, trailers, tryGit } from "./lib/repo.mjs";
+import { lostTest } from "./risk-files.mjs";
+
+/** Rule ids; each has a negative test tagged `@guard promotion/<id>` (doctor checks). */
+export const RULES = ["ready"];
 
 const SHA40 = /^[0-9a-f]{40}$/;
+/** Only GitHub Actions' check named `result` is CI's. */
+const CI_APP = "github-actions";
 const USAGE = "usage: npm run factory -- promotion [--facts <file>] [--json]";
 const FACTS_FIX =
   'Pass the facts of the landing branch\'s head: { "branch": "<landing>", "head_sha": "<40 hex>", "result": "success"|"<conclusion>"|null }.';
 const GH_FIX = "Install the GitHub CLI and sign in (gh auth login), then run promotion again.";
 
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** Text from a commit message as one line, with no control character in it. */
+export const oneLine = (v) =>
+  String(v)
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
+    .replace(/ {2,}/g, " ")
+    .trim();
+
 /** What is wrong with promotion facts { branch, head_sha, result }, each problem naming its field. */
 export function promotionFactsProblems(f) {
-  if (f === null || typeof f !== "object" || Array.isArray(f)) return ["the facts must be a JSON object"];
+  if (!isObj(f)) return ["the facts must be a JSON object"];
   const problems = [];
   if (typeof f.branch !== "string" || f.branch.trim() === "") problems.push("branch must be a non-empty text");
   if (typeof f.head_sha !== "string" || !SHA40.test(f.head_sha)) problems.push("head_sha must be a 40-character hex commit");
   if (!(f.result === null || (typeof f.result === "string" && f.result !== "")))
     problems.push("result must be the check's conclusion (a non-empty text) or null");
   return problems;
+}
+
+/**
+ * CI's `result` on commit `sha`, read through gh and validated: "success" when every run of GitHub Actions' check named
+ * `result` completed with success; the conclusion of one that completed otherwise; null when there is none or one is still
+ * running. Only GitHub Actions' runs count (another app may name a check `result` too).
+ */
+export async function resultOf(gh, sha) {
+  const runs = await gh.get(`/commits/${sha}/check-runs?check_name=result&per_page=100`);
+  if (
+    !isObj(runs) ||
+    !Array.isArray(runs.check_runs) ||
+    !runs.check_runs.every(
+      (r) =>
+        isObj(r) &&
+        Number.isInteger(r.id) &&
+        typeof r.name === "string" &&
+        typeof r.status === "string" &&
+        (r.conclusion === null || typeof r.conclusion === "string") &&
+        isObj(r.app) &&
+        typeof r.app.slug === "string",
+    )
+  )
+    throw new FactoryError(
+      `gh api /commits/${sha}/check-runs did not answer a list of check runs with an id, a name, a status, a conclusion and an app`,
+      GH_FIX,
+    );
+  // Every run of CI's `result` on the head (a re-run adds one) must have succeeded: one failure is a failure, whatever came
+  // after it. A run still in progress has no conclusion yet.
+  const ours = runs.check_runs.filter((r) => r.name === "result" && r.app.slug === CI_APP);
+  const failed = ours.find((r) => r.status === "completed" && r.conclusion && r.conclusion !== "success");
+  const done = ours.length > 0 && ours.every((r) => r.status === "completed" && r.conclusion === "success");
+  return failed ? failed.conclusion : done ? "success" : null;
 }
 
 /**
@@ -60,24 +108,34 @@ export function specsBetween(root, base, head) {
   return [...specs.keys()].sort().map((spec) => ({ spec, tasks: [...specs.get(spec)].sort() }));
 }
 
+const isTestOrSnapshot = (p) => isTestFile(p) || /(^|\/)__snapshots__\//.test(p);
+
+/** The tests (and snapshots) of `base` that lost lines or no longer run at `head`, from their merge base: [{ path, detail }]. */
+function linesLost(root, base, head) {
+  const detail = (f) => {
+    if (f.status === "D") return "deleted";
+    if (f.status === "R" && !isTestOrSnapshot(f.path)) return `renamed to ${f.path}, so it no longer runs`;
+    return `${f.deleted} line(s) removed or changed`;
+  };
+  return changedFiles(root, base, head)
+    .filter((f) => lostTest(f, isTestOrSnapshot))
+    .map((f) => ({ path: f.oldPath ?? f.path, detail: detail(f) }))
+    .sort((a, b) => (a.path < b.path ? -1 : 1));
+}
+
 /**
- * What differs from what the owner approved, for the review before a promotion: { specs: { NNN: { changes: [{ commit, why }],
- * aside: [{ task, reason, detail }], page } }, tests: [{ path, detail }] }. A spec's changes are the `Spec-Change: NNN <why>`
- * trailers of `base..head`; its tasks set aside and its page's address are read at `head`.
+ * What the owner reads before a promotion: { specs: { NNN: { changes: [{ commit, why }] } }, tests: [{ path, detail }] }.
+ * A spec's changes are the `Spec-Change: NNN <why>` trailers of `base..head`.
  */
 export function finalReview(root, base, head, specs) {
   const named = trailers(root, base, head).filter((t) => t.key.toLowerCase() === "spec-change");
-  const dirs = (tryGit(root, ["ls-tree", "-d", "--name-only", `${head}:specs`]) ?? "").split("\n");
   const out = {};
   for (const { spec } of specs) {
-    const slug = dirs.find((d) => d.startsWith(`${spec}-`));
-    const at = slug ? { id: spec, dir: `specs/${slug}` } : null;
     const changes = named
       .map((t) => ({ commit: t.commit, m: t.value.match(/^(\d{1,3})\s+(\S.*)$/) }))
       .filter(({ m }) => m && m[1].padStart(3, "0") === spec)
       .map(({ commit, m }) => ({ commit, why: oneLine(m[2]) }));
-    const aside = at ? asideAt(root, at, head).map(({ task, reason, detail }) => ({ task, reason, detail })) : [];
-    out[spec] = { changes, aside, page: at ? (pageAt(root, at.dir, head).url ?? null) : null };
+    out[spec] = { changes };
   }
   return { specs: out, tests: linesLost(root, base, head) };
 }
@@ -172,9 +230,7 @@ export async function runPromotion(root, args, out, deps = {}) {
         ...(p.specs.length
           ? p.specs.flatMap((s) => [
               `  spec ${s.spec}: ${s.tasks.join(", ") || "(no task named)"}`,
-              ...p.review.specs[s.spec].changes.map((c) => `    changed since the approval (${c.commit.slice(0, 7)}): ${c.why}`),
-              ...p.review.specs[s.spec].aside.map((a) => `    not built: ${a.task} (${a.reason}): ${oneLine(a.detail)}`),
-              ...(p.review.specs[s.spec].page ? [`    result page: ${p.review.specs[s.spec].page}`] : []),
+              ...p.review.specs[s.spec].changes.map((c) => `    spec changed (${c.commit.slice(0, 7)}): ${c.why}`),
             ])
           : [`  no spec: origin/${p.landing} has no commit with a Spec: trailer that origin/${p.default} lacks`]),
         ...p.review.tests.map((t) => `  test of ${p.default} changed: ${t.path}: ${t.detail}`),

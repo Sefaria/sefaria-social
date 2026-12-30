@@ -9,7 +9,7 @@ name: e2e-reader
 
 on:
   schedule:
-    - cron: "47 3 * * *" # nightly, after nightly.yml
+    - cron: "47 3 * * *" # every night
   workflow_dispatch:
 
 permissions:
@@ -36,8 +36,6 @@ jobs:
     if: vars.E2E_READER_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    permissions:
-      contents: write # metrics line
     services:
       reader:
         image: ${{ vars.READER_IMAGE }}
@@ -46,8 +44,6 @@ jobs:
           SOCIAL_SURFACE_DEV_URL: http://host.docker.internal:3300
           LAB_SOCIAL: "on"
     steps:
-      - id: start
-        run: echo "at=$(date +%s)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -60,10 +56,3 @@ jobs:
           E2E_TARGET: reader
           READER_URL: http://127.0.0.1:3100
         run: npx playwright test --grep @l4b
-      - name: Record metrics
-        if: always()
-        uses: ./.github/actions/metrics
-        with:
-          job: e2e-reader
-          result: ${{ job.status }}
-          started-at: ${{ steps.start.outputs.at }}

@@ -11,4 +11,4 @@ Feature: <spec title>
 ```
 
 - One or more scenarios per AC; tag each with every AC it proves (`@AC-001 @AC-002`).
-- A scenario with no `@AC-xxx` tag, or a tag the spec does not list, fails `factory compile`.
+- Tag every scenario with a criterion the spec lists. A criterion with no scenario, or a tag the spec does not list, fails `factory check`.

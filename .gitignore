@@ -14,10 +14,8 @@ playwright-report/
 .env.*
 !.env.example
 .DS_Store
-# Agent QA and mutation testing outputs (agent-qa.yml, nightly.yml).
+# Written by e2e/qa/env.mjs.
 /qa/
-/reports/
-/.stryker-tmp/
 
 # The relay's local secrets and wrangler state
 packages/relay/.dev.vars

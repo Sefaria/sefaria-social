@@ -1,5 +1,4 @@
-// A small, dependency-free glob matcher (repo-relative POSIX paths). The guard hook imports it, so it must work before
-// `npm ci` has run. Supports `**` (any number of path segments), `*` and `?` (within one segment), `{a,b}` alternation and
+// A small, dependency-free glob matcher (repo-relative POSIX paths). Supports `**` (any number of path segments), `*` and `?` (within one segment), `{a,b}` alternation and
 // `[...]` classes. A pattern ending in `/` matches everything beneath that directory.
 
 const cache = new Map();
@@ -67,28 +66,4 @@ export function matchGlob(glob, file) {
 
 export function matchAny(globs, file) {
   return globs.some((g) => matchGlob(g, file));
-}
-
-/** The literal directory prefix of a glob, before its first wildcard segment ("app/src/lib/*.ts" -> "app/src/lib"). */
-export function globBase(glob) {
-  const parts = glob.split("/");
-  const lit = [];
-  for (const p of parts) {
-    if (/[*?{[]/.test(p)) break;
-    lit.push(p);
-  }
-  if (lit.length === parts.length) lit.pop(); // a plain file path: its base is its directory
-  return lit.join("/");
-}
-
-/** Problems with a task glob, or [] when it is acceptable. */
-export function globProblems(glob) {
-  const problems = [];
-  if (typeof glob !== "string" || glob.trim() === "") return ["is empty"];
-  if (glob.startsWith("/")) problems.push("is absolute (globs are repo-relative)");
-  if (glob.split("/").includes("..")) problems.push("climbs out of the repo with '..'");
-  if (glob.includes("\\")) problems.push("uses a backslash (use '/')");
-  if (/^(\*\*?(\/\*\*?)*)(\/\*[^/]*)?$/.test(glob)) problems.push("matches the whole repo; name the files the task touches");
-  if (globBase(glob) === "" && glob.includes("**")) problems.push("starts with '**'; anchor it under a directory");
-  return problems;
 }

@@ -30,8 +30,22 @@ export function parseAcTests(text) {
     }
     const call = lines[i].match(callRe);
     if (call && pending.length) {
+      // The body ends where the call closes (prettier puts that at the call's own indentation), so that deleting what
+      // follows a test does not read as a change to it. It never runs past the next test or tag. A line inside a template
+      // literal (an odd number of unescaped backticks so far) does not close it: a wrong count only makes the body longer.
+      const ticks = (line) => line.replace(/\\./g, "").split("`").length - 1;
+      let open = ticks(lines[i]);
       let end = i + 1;
-      while (end < lines.length && !callRe.test(lines[end]) && !/@ac\s/.test(lines[end])) end++;
+      if (!lines[i].endsWith(");")) {
+        const indent = lines[i].slice(0, lines[i].length - lines[i].trimStart().length);
+        const closes = (line) => line.startsWith(`${indent}}`) || line.startsWith(`${indent})`);
+        while (end < lines.length && !callRe.test(lines[end]) && !/@ac\s/.test(lines[end])) {
+          const line = lines[end++];
+          const inside = open % 2 === 1;
+          open += ticks(line);
+          if (closes(line) && !inside && open % 2 === 0) break;
+        }
+      }
       tests.push({ title: call[2], acs: pending, body: lines.slice(i, end).join("\n") });
       pending = [];
     }
