@@ -64,6 +64,9 @@ export function initialsOf(name: string): string {
   return letters.join("").toUpperCase() || "?";
 }
 
+/** Six dots: a handle to drag by (spec 110). */
+export const GripIcon = () => svg(<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" />);
+
 export const EnlargeIcon = () => svg(<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />);
 
 export const ShrinkIcon = () => svg(<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />);
