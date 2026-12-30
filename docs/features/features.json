@@ -4145,7 +4145,10 @@
         "session"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": [
+        "app/src/features/presence/circles-chunk.test.tsx",
+        "app/src/surface/build.contract.test.ts"
+      ],
       "since": null,
       "changed": []
     },
