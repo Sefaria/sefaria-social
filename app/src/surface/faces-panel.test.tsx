@@ -375,6 +375,22 @@ describe("the faces over an enlarged screen (spec 110)", () => {
   });
 
   // @ac 110/AC-005
+  it("ends the drag when the faces are hidden during it, and can be dragged again once they show", async () => {
+    const t = await inCall();
+    await t.enlarge(ruth());
+    expect(t.$(HANDLE)?.tagName).toBe("BUTTON");
+    layout();
+    await pointer(t.$(HANDLE)!, "pointerdown", HANDLE_AT.x, HANDLE_AT.y);
+    await pointer(t.$(HANDLE)!, "pointermove", HANDLE_AT.x - 700, HANDLE_AT.y + 300);
+    // from the keyboard, or with a second finger
+    await t.press(HIDE);
+    expect(t.$(FACES)?.style.transform).toBe("");
+    await t.press(SHOW);
+    await drag(t.$(HANDLE)!, -700, 300);
+    expect(t.$(FACES)?.getAttribute("data-corner")).toBe("bottom-start");
+  });
+
+  // @ac 110/AC-005
   it("a press without a drag opens a menu of the four corners; choosing one moves the panel and returns to the handle", async () => {
     const t = await inCall();
     await t.enlarge(ruth());
