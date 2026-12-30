@@ -186,10 +186,29 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
     const r = transition(view, event);
     if (!r.ok) return false;
     entering = null; // the viewer did something else with the call while a direct entry listed its devices
+    const was = recorded(view);
     view = r.state;
+    // Spec 115: the record says "in" exactly while the view is an active call of the room. This is the only place it starts
+    // and ends, so however a call ends no later reload finds a microphone to turn on. A page that goes away ends no call
+    // here, which is how a reload finds it; "left" is written before the step and stays.
+    const now = recorded(view);
+    if (was && was !== now && callRecord(was)?.state === "in") forgetCalls((roomId) => roomId === was);
+    if (now && now !== was && view.kind === "connecting") recordInCall(now, { mic: view.mic, camera: view.camera });
     emit();
     return true;
   };
+  /** The room whose call this view is in, connecting to or reconnecting to; null for none, or a call that is no room's. */
+  const recorded = (v: CallView) =>
+    (v.kind === "connecting" || v.kind === "in-call" || v.kind === "reconnecting") && !sources.has(v.roomId) ? v.roomId : null;
+  const recordDevices = (devices: { mic?: boolean; camera?: boolean }) => {
+    const roomId = recorded(view);
+    if (roomId) recordInCall(roomId, devices);
+  };
+  // LiveKit closes the call as the page goes away, which turns the devices off: that is not what the reload should find.
+  let unloading = false;
+  const onUnload = () => void (unloading = true);
+  if (typeof window !== "undefined")
+    for (const type of ["beforeunload", "pagehide"]) window.addEventListener(type, onUnload, { capture: true });
   const report = (name: string, data: Record<string, string | number | boolean> = {}) =>
     host.report({ kind: name === "av.error" ? "error" : "event", name, data });
 
@@ -239,10 +258,16 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
   function watch(m: CallMedia, roomId: string) {
     seen = {};
     lostFrom = {};
+    let ready = !m.ready; // the devices joined with are on, or were refused; before that, off only means not yet
+    void m.ready?.then(() => {
+      ready = true;
+      if (media === m) count();
+    });
     const count = () => {
       learnDevices();
       peak = Math.max(peak, m.participants().length);
       const self = m.participants().find((p) => p.local);
+      if (self && ready && !unloading) recordDevices({ mic: self.mic, camera: self.camera });
       if (
         self &&
         view.kind === "in-call" &&
@@ -255,7 +280,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
     offMedia.push(
       m.onMutedByHost((source) => {
         if (source === "microphone") {
-          if (!sources.has(roomId)) recordInCall(roomId, { mic: false });
+          recordDevices({ mic: false });
           notice = "muted-by-host";
           emit();
         }
@@ -548,7 +573,6 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
     startedAt = Date.now();
     peak = 0;
     release = sources.has(roomId) ? null : sessions.acquire(roomId, "call");
-    if (!sources.has(roomId)) recordInCall(roomId, { mic: devices.mic, camera: devices.camera });
     const r = await connect(roomId, { mic: devices.mic, camera: devices.camera }, devices);
     if (r === "stale" || controller.view().kind !== "connecting") return;
     if (r === "ok") {
@@ -694,7 +718,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       if (view.kind === "in-call" && media) {
         const self = media.participants().find((p) => p.local);
         step({ type: "toggle", mic: self?.mic ?? on });
-        if (controller.mode() === "room") recordInCall(view.roomId, { mic: self?.mic ?? on });
+        recordDevices({ mic: self?.mic ?? on });
         if (role === "owner") rememberChoice({ mic: self?.mic ?? on }); // spec 049 AC-006
       }
     },
@@ -704,7 +728,7 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       if (view.kind === "in-call" && media) {
         const self = media.participants().find((p) => p.local);
         step({ type: "toggle", camera: self?.camera ?? on });
-        if (controller.mode() === "room") recordInCall(view.roomId, { camera: self?.camera ?? on });
+        recordDevices({ camera: self?.camera ?? on });
         if (role === "owner") rememberChoice({ camera: self?.camera ?? on }); // spec 049 AC-006
       }
     },
@@ -770,6 +794,8 @@ export function createCallController({ host, api, loadEngine, sessions, rooms }:
       stopPreview();
       void teardown();
       listeners.clear();
+      if (typeof window !== "undefined")
+        for (const type of ["beforeunload", "pagehide"]) window.removeEventListener(type, onUnload, { capture: true });
     },
   };
   return controller;

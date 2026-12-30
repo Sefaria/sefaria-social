@@ -13,6 +13,7 @@ import type { RoomsApi } from "~/features/api/rooms-api";
 import type { CallController } from "~/features/av/call-controller";
 import { createCallTabs } from "~/features/av/call-tabs";
 import type { CallChoice } from "~/features/av/device-memory";
+import type { CallView } from "~/features/av/machine";
 import type { WindowOwnerControl } from "~/features/av/window-owner";
 import type { EnteredBy, RoomController } from "~/features/session/controller";
 import type { decodeCtx as DecodeCtx } from "~/lib/ctx";
@@ -39,8 +40,11 @@ function isReload(): boolean {
   }
 }
 
-/** Hosts whose page load has been looked at: a mount that starts again later is not another reload. */
-const started = new WeakSet<SurfaceHost>();
+/**
+ * Reloaded in the room while in its call: the microphone and camera to come back with, until an arrival has used them or the
+ * person is out of the room. Kept per host, so a mount that starts twice still has them, and is not another reload.
+ */
+const resumes = new WeakMap<SurfaceHost, { roomId: string; choice: CallChoice } | null>();
 
 /** Starts listening; returns the stop. */
 export function joinCallsOnArrival({ host, rooms, call, api, window, decodeCtx, rememberedChoice }: ArrivalDeps): () => void {
@@ -65,8 +69,8 @@ export function joinCallsOnArrival({ host, rooms, call, api, window, decodeCtx, 
   };
   const inRoom = (roomId: string) => rooms.view().kind !== "leaving" && contextRoom() === roomId;
 
-  /** The room whose ended call is still on screen, once the person has been out of the room since it ended. */
-  let outSinceEnded: string | null = null;
+  /** The ended call still on screen, once the person has been out of its room since it ended. */
+  let outSinceEnded: CallView | null = null;
 
   /**
    * Never over another call, a replay, or a call they left; nor over a call of this room that just ended (it says why, with
@@ -76,21 +80,27 @@ export function joinCallsOnArrival({ host, rooms, call, api, window, decodeCtx, 
     if (call.record(roomId)?.state === "left") return false;
     const v = call.view();
     if (v.kind === "off") return window.holder() === null;
-    return v.kind === "ended" && (v.roomId !== roomId || outSinceEnded === roomId);
+    return v.kind === "ended" && (v.roomId !== roomId || outSinceEnded === v);
   };
 
   async function arrive(roomId: string, by: EnteredBy) {
     const mine = ++latest;
-    const resumed = resume?.roomId === roomId ? resume.choice : null;
-    resume = null; // for the first arrival only
+    await join(roomId, by, () => mine === latest);
+    if (mine !== latest) return; // another arrival, or the next start of this mount, still has the reload's choice to use
+    resumes.set(host, null);
+    tidy(here);
+  }
+
+  async function join(roomId: string, by: EnteredBy, current: () => boolean) {
     if (!mayJoin(roomId)) return;
     const found = await api.getRoom(roomId).catch(() => null);
-    if (found?.kind !== "member" || !found.room.calls?.available) return;
+    if (!current() || found?.kind !== "member" || !found.room.calls?.available) return;
     if (await tabs.elsewhere(roomId)) return;
-    if (mine !== latest || !inRoom(roomId) || !mayJoin(roomId)) return;
+    if (!current() || !inRoom(roomId) || !mayJoin(roomId)) return;
+    const resume = resumes.get(host);
     let choice: CallChoice = { mic: false, camera: false };
     if (found.room.role === "owner") {
-      if (resumed) choice = resumed;
+      if (resume?.roomId === roomId) choice = resume.choice;
       else if (by === "press") choice = rememberedChoice();
     }
     await call.enter(roomId, choice);
@@ -101,33 +111,40 @@ export function joinCallsOnArrival({ host, rooms, call, api, window, decodeCtx, 
   const address = decodeCtx(host.reader.context.get());
   const addressRoom = address?.kind === "room" ? address.id : null;
   let here = new Set([...rooms.liveRooms(), ...(addressRoom ? [addressRoom] : [])]);
-  call.forget((roomId) => !here.has(roomId) && inCallOf() !== roomId);
-  /** Reloaded in the room while in its call: the microphone and camera to come back with, once. */
-  let resume: { roomId: string; choice: CallChoice } | null = null;
-  const stored = addressRoom && !started.has(host) && isReload() ? call.record(addressRoom) : null;
-  if (addressRoom && stored?.state === "in") resume = { roomId: addressRoom, choice: { mic: stored.mic, camera: stored.camera } };
-  started.add(host);
+
+  if (!resumes.has(host)) {
+    const stored = addressRoom && isReload() ? call.record(addressRoom) : null;
+    resumes.set(
+      host,
+      addressRoom && stored?.state === "in" ? { roomId: addressRoom, choice: { mic: stored.mic, camera: stored.camera } } : null,
+    );
+  }
+
+  /**
+   * Drops what no longer counts. A call they left: once they are out of the room, or were before now. "In" the call: when this
+   * page is not in it (the call controller drops its own; this one is from before the page loaded) and no reload waits for it.
+   */
+  function tidy(before: ReadonlySet<string>) {
+    const waiting = resumes.get(host);
+    if (waiting && !here.has(waiting.roomId)) resumes.set(host, null);
+    call.forget((roomId) =>
+      call.record(roomId)?.state === "left"
+        ? !(before.has(roomId) && here.has(roomId))
+        : inCallOf() !== roomId && resumes.get(host)?.roomId !== roomId,
+    );
+  }
+  tidy(here);
 
   const follow = () => {
     const current = contextRoom();
-    const now = new Set([...rooms.liveRooms(), ...(current ? [current] : [])]);
-    // Before the viewer is known the controller is in no room yet, though the address is.
-    const waiting = !host.viewer.get();
     const before = here;
-    if (!waiting) here = now;
-    if (resume && !here.has(resume.roomId)) resume = null;
+    // Before the viewer is known the controller is in no room yet, though the address is.
+    if (host.viewer.get()) here = new Set([...rooms.liveRooms(), ...(current ? [current] : [])]);
     const v = call.view();
-    if (v.kind !== "ended") outSinceEnded = null;
-    else if (!here.has(v.roomId)) outSinceEnded = v.roomId;
-    // Out of a room: forget it, unless its call goes on in the call window. Into a room: a call left while outside is past.
-    call.forget(
-      (roomId) =>
-        (!here.has(roomId) && inCallOf() !== roomId) ||
-        (!before.has(roomId) && here.has(roomId) && call.record(roomId)?.state === "left"),
-    );
+    if (v.kind === "ended" && !(before.has(v.roomId) && here.has(v.roomId))) outSinceEnded = v;
+    tidy(before);
   };
   const offRooms = rooms.subscribe(follow);
-  const offCall = call.subscribe(follow); // a call can end while the person is out of its room
   const offEntered = rooms.onEntered((roomId, by) => void arrive(roomId, by));
   const already = contextRoom();
   if (already && inRoom(already)) void arrive(already, "address");
@@ -135,7 +152,6 @@ export function joinCallsOnArrival({ host, rooms, call, api, window, decodeCtx, 
   return () => {
     latest++;
     offRooms();
-    offCall();
     offEntered();
     tabs.dispose();
   };

@@ -61,6 +61,11 @@ export interface CallMedia {
   onConnection(cb: (state: ConnectionState, reason?: DisconnectReason) => void): () => void;
   /** The room's owner muted one of the viewer's own tracks through the server (spec 039). */
   onMutedByHost(cb: (source: "microphone" | "camera" | "screen_share") => void): () => void;
+  /**
+   * Resolves once the microphone and camera the call was joined with are on, or were refused: until then `participants()` shows
+   * them off although the viewer chose them. Absent: they are as they will be from the start.
+   */
+  ready?: Promise<void>;
   setMicrophone(on: boolean): Promise<void>;
   setCamera(on: boolean): Promise<void>;
   setScreenShare(on: boolean): Promise<void>;

@@ -23,6 +23,7 @@ export interface CallTabs {
 export function createCallTabs(viewer: () => string | null, inCall: (roomId: string) => boolean): CallTabs {
   if (typeof BroadcastChannel === "undefined") return { elsewhere: async () => false, dispose: () => undefined };
   const channel = new BroadcastChannel(CHANNEL);
+  let open = true;
   const waiting = new Map<string, { roomId: string; settle: (here: boolean) => void }>();
   const send = (m: Message) => channel.postMessage(m);
   channel.onmessage = (e: MessageEvent) => {
@@ -39,7 +40,7 @@ export function createCallTabs(viewer: () => string | null, inCall: (roomId: str
   return {
     elsewhere(roomId) {
       const me = viewer();
-      if (me === null) return Promise.resolve(false);
+      if (me === null || !open) return Promise.resolve(false);
       const id = crypto.randomUUID();
       return new Promise<boolean>((resolve) => {
         const settle = (here: boolean) => {
@@ -53,6 +54,7 @@ export function createCallTabs(viewer: () => string | null, inCall: (roomId: str
       });
     },
     dispose() {
+      open = false;
       channel.close();
       for (const asked of [...waiting.values()]) asked.settle(false);
     },
