@@ -226,7 +226,7 @@ function Circles({
       {seg.more > 0 && (
         <span className={styles.more} data-more="">
           <span aria-hidden="true">+{seg.more}</span>
-          <span className={kit.visuallyHidden}>{t.moreReading(seg.more)}</span>
+          <span className={kit.visuallyHidden}>{t.moreHere(seg.more, seg.moreHighlight)}</span>
         </span>
       )}
     </span>

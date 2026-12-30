@@ -26,6 +26,8 @@ export interface SegmentCircles {
   circles: Circle[];
   /** How many more people read or highlight here than circles shown. */
   more: number;
+  /** One or more of those highlights here, so "reading here" would not be true of all of them. */
+  moreHighlight: boolean;
 }
 
 /**
@@ -80,7 +82,11 @@ export function circlesBySegment(state: SessionState): Map<string, SegmentCircle
   const out = new Map<string, SegmentCircles>();
   for (const [ref, all] of found) {
     const circles = [...all.filter((c) => c.highlighting), ...all.filter((c) => !c.highlighting)];
-    out.set(ref, { circles: circles.slice(0, MAX_CIRCLES), more: Math.max(0, circles.length - MAX_CIRCLES) });
+    out.set(ref, {
+      circles: circles.slice(0, MAX_CIRCLES),
+      more: Math.max(0, circles.length - MAX_CIRCLES),
+      moreHighlight: circles.slice(MAX_CIRCLES).some((c) => c.highlighting),
+    });
   }
   return out;
 }

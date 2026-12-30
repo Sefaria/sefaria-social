@@ -38,7 +38,7 @@ const STRINGS = {
     goThere: "Go there (without following)",
     circleLabel: (name: string, ref: string, followers: number, away: boolean, highlighting: boolean) =>
       `${name}${away ? ", away" : ""}, ${highlighting ? "highlighting in" : "reading"} ${ref}${followers ? `, ${followers} following` : ""}`,
-    moreReading: (n: number) => (n === 1 ? "1 more reading here" : `${n} more reading here`),
+    moreHere: (n: number, highlighting: boolean) => `${n} more ${highlighting ? "here" : "reading here"}`,
     enter: "Enter the room",
     enlarge: "Enlarge",
     minimise: "Minimise",
@@ -549,7 +549,8 @@ const STRINGS = {
     goThere: "מעבר לשם (בלי מעקב)",
     circleLabel: (name: string, ref: string, followers: number, away: boolean, highlighting: boolean) =>
       `${name}${away ? ", לא ליד המסך" : ""}, ${highlighting ? "מסמן/ת ב־" : "קורא/ת "}${ref}${followers ? `, ${followers} במעקב` : ""}`,
-    moreReading: (n: number) => (n === 1 ? "עוד אחד/ת קורא/ת כאן" : `עוד ${n} קוראים כאן`),
+    moreHere: (n: number, highlighting: boolean) =>
+      n === 1 ? `עוד אחד/ת ${highlighting ? "" : "קורא/ת "}כאן` : `עוד ${n} ${highlighting ? "" : "קוראים "}כאן`,
     enter: "כניסה לחדר",
     enlarge: "הגדלה",
     minimise: "מזעור",
