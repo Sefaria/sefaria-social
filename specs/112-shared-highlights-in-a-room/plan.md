@@ -113,6 +113,10 @@ member left, lost the connection, came back on another or as someone else, or be
 null to all. A client keeps the selections it holds when a list arrives, drops those of members no longer in it, and drops all
 of them when its own connection is lost or it joins again (T-005).
 
+A `status` over the control rate limit is dropped, but one whose `sel` differs from the selection held still ends that selection
+(a `selected` with null to all); the rest of it, a new selection included, is lost, and the client sends it again (T-005). In a
+broadcast's room the relay takes `sel` out of what a host sends, so that room never holds a selection.
+
 ### T-005 A still selection is sent, only from the room's reader
 
 - Criteria: AC-002, AC-007, AC-008, AC-009, AC-011
@@ -122,7 +126,7 @@ of them when its own connection is lost or it joins again (T-005).
 `app/src/features/session/selection.ts` gives a source over `host.reader.selection` only when the host offers both members; what
 fails the schema is null and one report; more than 10 segments is null. `client.ts` takes it as the option `selection`, beside
 `place`: sent only while `canPublish()` holds, after 300 ms of stillness; cleared, out of context and rejoined are sent at once; a
-follower sends theirs too. `sessions.ts` passes it for rooms and never for a broadcast's room. `incoming.ts` checks what arrives:
+follower sends theirs too; a selection that may have been dropped by the rate limit is sent again. `sessions.ts` passes it for rooms and never for a broadcast's room. `incoming.ts` checks what arrives:
 a bad one removes that member's selection and is reported once. The architecture rule on the reader's markup also forbids
 `getSelection`, `selectionchange`, `createRange`, `CSS.highlights` and `new Highlight` under `app/src`.
 
