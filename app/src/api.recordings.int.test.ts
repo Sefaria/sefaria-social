@@ -224,7 +224,7 @@ describe("spec 041: session recordings on the server", () => {
   });
 
   // @feature API-049 Recordings API: start, upload, list, read and delete a session recording
-  // @ac 108/AC-004
+  // @ac 108/AC-003
   it("accepts a state batch it already holds, and still refuses any other batch out of order", async () => {
     const { h, start, postState } = await setup();
     const rec = (await start()).json as Recording;
@@ -234,6 +234,9 @@ describe("spec 041: session recordings on the server", () => {
     expect(code(again), "the batch in flight when the connection dropped, sent again").toBe("200");
     expect(again.json).toEqual({ stored: 2 });
     expect((await postState(rec.id, [change(2, 2000, "/Genesis.1.3")])).status, "the last batch sent again").toBe(200);
+    expect(code(await postState(rec.id, [change(2, 2000, "/Genesis.9.9")])), "the same seq with something else in it").toBe(
+      "409 recording.out_of_order",
+    );
     expect(code(await postState(rec.id, [change(1, 1500, "/Genesis.1.2")])), "part of a stored batch").toBe(
       "409 recording.out_of_order",
     );
@@ -293,6 +296,43 @@ describe("spec 041: session recordings on the server", () => {
     expect(refused).toHaveLength(1);
     const { time: _t, level: _l, msg: _m, ...fields } = refused[0]!;
     expect(fields).toEqual({ recording_id: rec.id, seq: 0, status: 413, code: "request.too_large" });
+  });
+
+  // @feature API-049 Recordings API: start, upload, list, read and delete a session recording
+  // @ac 108/AC-009
+  it("logs an upload that is refused or breaks before the service runs, whichever upload it is", async () => {
+    const { h, owner, putChunk, postState, start } = await setup();
+    const rec = (await start()).json as Recording;
+    const lines: Record<string, unknown>[] = [];
+    setLogSink((l) => lines.push(JSON.parse(l) as Record<string, unknown>));
+    const path = `/api/v1/recordings/${rec.id}/media/0`;
+    try {
+      const huge = [change(0, 0, `/${"x".repeat(256 * 1024)}`)];
+      expect(code(await postState(rec.id, huge)), "a state batch over its cap").toBe("413 request.too_large");
+      expect((await putChunk(rec.id, 0, new Uint8Array([1]), "not-a-token")).status).toBe(401);
+      expect(code(await h.call("POST", `/api/v1/recordings/${rec.id}/state`, { token: owner, rawBody: "{" }))).toBe(
+        "400 request.invalid",
+      );
+      // The connection drops while the chunk is being read.
+      const [, params, route] = getRouter().getMatchedRoutes(path);
+      const handlers = (route as unknown as { options: { server: { handlers: Record<string, unknown> } } }).options.server
+        .handlers;
+      const put = handlers.PUT as (ctx: { request: Request; params: unknown }) => Promise<Response>;
+      const body = new ReadableStream({ pull: (c) => c.error(new Error("secret detail")) });
+      const init = { method: "PUT", headers: { authorization: `Bearer ${owner}` }, body, duplex: "half" };
+      const broken = await put({ request: new Request(`http://social.test${path}`, init as RequestInit), params });
+      expect(broken.status).toBe(500);
+      expect((await h.call("GET", `/api/v1/recordings/${rec.id}/state`)).status, "reading is not an upload").toBe(401);
+    } finally {
+      setLogSink(null);
+    }
+    const refused = lines.filter((l) => l.msg === "recording.upload_refused");
+    expect(refused.map(({ time: _t, level: _l, msg: _m, ...fields }) => fields)).toEqual([
+      { recording_id: rec.id, seq: -1, status: 413, code: "request.too_large" },
+      { recording_id: rec.id, seq: 0, status: 401, code: "auth.invalid_token" },
+      { recording_id: rec.id, seq: -1, status: 400, code: "request.invalid" },
+      { recording_id: rec.id, seq: 0, status: 500, code: "internal" },
+    ]);
   });
 
   // @feature API-049 Recordings API: start, upload, list, read and delete a session recording

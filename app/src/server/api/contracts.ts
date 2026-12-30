@@ -683,7 +683,7 @@ export const appendRecordingState = defineEndpoint({
   method: "POST",
   path: "/api/v1/recordings/{recordingId}/state",
   summary:
-    "The recorder appends a batch of state messages (at most 256 KiB). Each must match the session schema and continue the stored seqs (409 recording.out_of_order).",
+    "The recorder appends a batch of state messages (at most 256 KiB). Each must match the session schema and continue the stored seqs (409 recording.out_of_order); a batch already stored whole is accepted again.",
   tags: ["recordings"],
   params: RecordingParams,
   body: RecordingStateInput,

@@ -800,7 +800,7 @@ export interface paths {
         /** The recording's reader state track as a Recording v1 document (packages/session). Members of its room only. */
         get: operations["getRecordingState"];
         put?: never;
-        /** The recorder appends a batch of state messages (at most 256 KiB). Each must match the session schema and continue the stored seqs (409 recording.out_of_order). */
+        /** The recorder appends a batch of state messages (at most 256 KiB). Each must match the session schema and continue the stored seqs (409 recording.out_of_order); a batch already stored whole is accepted again. */
         post: operations["appendRecordingState"];
         delete?: never;
         options?: never;

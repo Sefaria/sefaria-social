@@ -284,9 +284,9 @@ async function keepMedia(
 
 /**
  * Keep a batch of state messages (AC-002): each must parse with the session's stream schema (400 otherwise), their seqs must
- * run on by one, and the first must continue the stored ones (409 otherwise), except that a batch already stored whole
- * (the same first and last seq) is answered as stored and written again nowhere: a retry whose first try landed (spec 108
- * AC-004). The whole batch is kept or none of it.
+ * run on by one, and the first must continue the stored ones (409 otherwise). A batch already stored whole, message for
+ * message, is answered as stored and not written again: a retry whose first try landed (spec 108 AC-003). The whole batch is
+ * kept or none of it.
  */
 export function putState(
   identity: Identity,
@@ -320,7 +320,7 @@ async function keepState(
       .where(eq(recordingStateChunks.recordingId, recordingId));
     const first = valid[0]!.seq;
     if (last?.seq !== null && last?.seq !== undefined && first !== Number(last.seq) + 1) {
-      if (await store(tx).hasStateBatch(recordingId, first, valid.at(-1)!.seq)) return;
+      if (await store(tx).hasStateBatch(recordingId, first, valid.at(-1)!.seq, valid)) return;
       throw new ApiError(409, "recording.out_of_order");
     }
     await store(tx).putState(recordingId, first, valid.at(-1)!.seq, valid);
