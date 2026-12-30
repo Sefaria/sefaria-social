@@ -238,8 +238,9 @@ All of these, in every environment, before Social is switched to the assets Sefa
 - [ ] **Sefaria's content host gives the open policy** for a valid grant at exactly `<contentUrl>/shiur/<shiurId>.<exp>.<mac>`, and
       the closed one, or a refusal, for anything else: an expired grant, another version's, another path. A valid grant for an
       asset that is now private, taken down or deleted is refused. A plain address keeps the closed policy.
-- [ ] **Decide about the title of an asset that is gone**: when Sefaria fails after it said an asset is gone, a shiur shows the
-      asset's kept title again (decision 0016, consequences). Accept it, or have a pin remember that its asset was gone.
+- [ ] **Decide about the title of an asset that is gone**: when Sefaria fails after it said an asset is gone, a shiur or a post
+      shows the asset's kept title again (decision 0016, consequences), even that of an asset whose author was deleted, if Social
+      never had a copy of it. Accept it, or have a pin and a post remember that their asset was gone and drop the title.
 - [ ] **One secret on both sides**: `SEFARIA_ASSETS_GRANT_SECRET` in Social and the same value in Sefaria, new and random (for
       example `openssl rand -base64 32`). Not `ASSET_CONTENT_SECRET`: Social refuses to run with one value for both.
 - [ ] **Sefaria reports outside addresses**: `versions[].outsideAddresses` in the answer of `GET /api/assets/<id>`, a list of
@@ -255,3 +256,52 @@ All of these, in every environment, before Social is switched to the assets Sefa
       here, and hide the asset in Sefaria. Undo both to restore it.
 - [ ] **Social, the reader and the MCP switch together**: Social's `ASSETS_SOURCE=sefaria`, the reader's sidebar and the MCP's
       `save_asset`.
+
+## Before switching back to `ASSETS_SOURCE=social` (spec 114)
+
+Social's copy has stood still since the switch, and Social's rules are stricter than Sefaria's. Switched back as it is, Social
+would open pages that their authors have since deleted or closed, and show other people's unpublished pages. Do these in order,
+with a backup of Social's database, right before switching. Then switch, and run steps 3 and 4 again, for pins and posts made in
+between: they touch only rows written while Sefaria was the source.
+
+1. **Hide what Sefaria no longer gives.** Social does not learn of deletions, takedowns and private marks made in Sefaria. For each
+   id of `select id from assets where not hidden`, ask `GET <SEFARIA_API_ORIGIN>/api/assets/<id>` with no sign-in. For each 404
+   with the code `asset.not_found`, run `npm run asset-takedown -- <asset id>`: the asset then opens in no shiur, post or profile.
+   Any other failure says nothing about the asset: ask again. Its author cannot use a hidden asset in Social either, until
+   `--restore`.
+2. **Unpublish what is no longer public.** For each answer whose `visibility` is `unlisted`, for an asset that Social has published:
+   `delete from asset_refs where asset_id = '<id>'` and
+   `update assets set published_version_id = null, published_at = null where id = '<id>'`. Otherwise it is in the sidebar and on
+   its author's Social profile again.
+3. **Remove the pins that Social would not have allowed.** A pin made while Sefaria was the source has a `title`, and may name
+   another person's unpublished version, which Social would serve with open network access. Keep the
+   list, then remove them:
+
+   ```sql
+   select p.* from shiur_assets p, assets a, shiurim s
+   where a.id = p.asset_id and s.id = p.shiur_id and p.title is not null
+     and a.owner_user_id <> s.teacher_user_id and p.version_id is distinct from a.published_version_id;
+
+   delete from shiur_assets p using assets a, shiurim s
+   where a.id = p.asset_id and s.id = p.shiur_id and p.title is not null
+     and a.owner_user_id <> s.teacher_user_id and p.version_id is distinct from a.published_version_id;
+   ```
+
+4. **Close the posts' cards that Social would not have allowed.** A post written while Sefaria was the source has an `embed_title`,
+   and may show another person's unpublished asset. Keep the list, then point these cards at nothing: the posts stay, and their
+   cards say that the asset is no longer available.
+
+   ```sql
+   select p.id, p.embed_id from posts p join assets a on a.id = p.embed_id
+   where p.embed_kind = 'asset' and p.embed_title is not null
+     and a.owner_user_id <> p.created_by_user_id and a.published_version_id is null;
+
+   update posts p set embed_id = gen_random_uuid(), embed_title = null from assets a
+   where a.id = p.embed_id and p.embed_kind = 'asset' and p.embed_title is not null
+     and a.owner_user_id <> p.created_by_user_id and a.published_version_id is null;
+   ```
+
+5. **Know what will be missing.** Assets and versions saved in Sefaria since the switch are not in Social: a shiur leaves out their
+   pins, and a post says that they are no longer available. Their rows stay, and work again after another switch to Sefaria. So do
+   not run the statement above that removes pins without an asset.
+6. **The reader's sidebar and the MCP's `save_asset` switch back together** with Social.

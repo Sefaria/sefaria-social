@@ -134,6 +134,13 @@
       "when": 1798629690194,
       "tag": "0018_sefaria_pins",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798631579347,
+      "tag": "0019_post_embed_title",
+      "breakpoints": true
     }
   ]
 }

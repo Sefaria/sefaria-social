@@ -101,7 +101,8 @@ export const PostEmbed = z.object({
 /**
  * A post's Claude asset card (spec 063): title and author (`leader`) null when the asset is gone or hidden; `contentUrl` its
  * published file (or, while its author's own asset is unpublished, its current one), absent when gone. A field of its own so
- * older surfaces, which know three embed kinds, show the post without a card.
+ * older surfaces, which know three embed kinds, show the post without a card. Where Sefaria stores the assets (spec 114) the file
+ * is the asset's current one, and a title with no `contentUrl` (nor `leader`) is an asset that Sefaria cannot give right now.
  */
 export const PostAssetEmbed = z.object({
   id: z.uuid(),
@@ -806,10 +807,10 @@ export const createPost = defineEndpoint({
   method: "POST",
   path: "/api/v1/posts",
   summary:
-    "Post a Torah thought, optionally anchored to a source or quoting another post, as the viewer or an institution they administer.",
+    "Post a Torah thought, optionally anchored to a source or quoting another post, as the viewer or an institution they administer. 503 asset.source_unavailable when it embeds an asset, Sefaria stores the assets and it cannot be asked (spec 114).",
   tags: ["posts"],
   body: PostInput,
-  errors: [403, 404],
+  errors: [403, 404, 503],
   responses: { 201: { description: "The post, as the timeline shows it.", schema: Post } },
 });
 

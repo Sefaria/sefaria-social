@@ -358,6 +358,8 @@ export const posts = pgTable(
     embedKind: text("embed_kind"),
     /** The embedded target's id. No foreign key: a target deleted later shows as unavailable. */
     embedId: uuid("embed_id"),
+    /** Spec 114: the title of an embedded asset that Sefaria stores, for when Sefaria cannot be asked; null on any other post. */
+    embedTitle: text("embed_title"),
     createdAt: createdAt(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },

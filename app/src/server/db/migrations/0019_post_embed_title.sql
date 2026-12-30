@@ -1,0 +1,1 @@
+ALTER TABLE "posts" ADD COLUMN "embed_title" text;
