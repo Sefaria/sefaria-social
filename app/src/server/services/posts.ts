@@ -454,9 +454,14 @@ interface NewPost {
 /**
  * The title of an asset that Sefaria stores and a post may embed (spec 114 AC-005): any that is not private, whoever made it, and
  * that Social's staff have not hidden. Sefaria is asked anew, outside any transaction, and only for a post that is not refused
- * for another reason; the transaction that writes the post checks those again.
+ * for another reason; the transaction that writes the post checks those again, and `copied`, Social's own copy of the asset.
  */
-async function sefariaEmbedTitle(db: Db, identity: Identity, input: NewPost, assetId: string): Promise<string> {
+async function sefariaEmbed(
+  db: Db,
+  identity: Identity,
+  input: NewPost,
+  assetId: string,
+): Promise<{ title: string; copied: boolean }> {
   if (input.asProfileId && !(await canActAs(db, identity.userId, input.asProfileId))) throw new ApiError(403, "post.forbidden");
   if (input.quotedPostId) await livePost(db, input.quotedPostId);
   const [copy] = await db.select({ hidden: assets.hidden }).from(assets).where(eq(assets.id, assetId));
@@ -464,12 +469,12 @@ async function sefariaEmbedTitle(db: Db, identity: Identity, input: NewPost, ass
   const answer = await sefariaAsset(assetId, { fresh: true });
   if (answer.kind === "unavailable") throw new ApiError(503, "asset.source_unavailable");
   if (answer.kind === "gone" || !answer.asset.currentVersionId) throw new ApiError(404, "embed.not_found");
-  return answer.asset.title;
+  return { title: answer.asset.title, copied: copy !== undefined };
 }
 
 export async function createPost(identity: Identity, input: NewPost, db: Db = getDb()): Promise<PostDto> {
   const { embed } = input;
-  const embedTitle = embed?.kind === "asset" && assetsInSefaria() ? await sefariaEmbedTitle(db, identity, input, embed.id) : null;
+  const inSefaria = embed?.kind === "asset" && assetsInSefaria() ? await sefariaEmbed(db, identity, input, embed.id) : null;
   const id = await db.transaction(async (tx) => {
     const own = await ensurePersonProfile(tx, identity);
     const authorProfileId = input.asProfileId ?? own.id;
@@ -478,10 +483,20 @@ export async function createPost(identity: Identity, input: NewPost, db: Db = ge
     if (input.quotedPostId) await livePost(tx, input.quotedPostId);
     if (
       embed &&
-      embedTitle === null &&
+      !inSefaria &&
       (!(await embedTargets(tx, embed.kind, [embed.id])).size || !(await mayEmbed(tx, identity.userId, embed.kind, embed.id)))
     )
       throw new ApiError(404, "embed.not_found");
+    if (embed && inSefaria?.copied) {
+      // Its author may have been deleted, or staff have hidden it, while Sefaria was asked. The lock makes a deletion wait for this
+      // post, so that it clears the title kept here (deleteAssetRows).
+      const [copy] = await tx
+        .select({ id: assets.id })
+        .from(assets)
+        .where(and(eq(assets.id, embed.id), eq(assets.hidden, false)))
+        .for("key share");
+      if (!copy) throw new ApiError(404, "embed.not_found");
+    }
     const [row] = await tx
       .insert(posts)
       .values({
@@ -492,7 +507,7 @@ export async function createPost(identity: Identity, input: NewPost, db: Db = ge
         quotedPostId: input.quotedPostId || null,
         embedKind: embed?.kind ?? null,
         embedId: embed?.id ?? null,
-        embedTitle,
+        embedTitle: inSefaria?.title ?? null,
       })
       .returning({ id: posts.id });
     await notifyFollowersOfPost(tx, authorProfileId, row!.id, identity.userId);
