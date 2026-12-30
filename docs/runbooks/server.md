@@ -152,11 +152,11 @@ DATABASE_URL=… ASSET_STORE_DIR=/mnt/social-assets/assets npm run export-assets
 
 The folder is given by its full path and must be new or empty. It prints counts, sizes and version ids only.
 
-| Exit | Meaning                                                                                                             |
-| ---- | ------------------------------------------------------------------------------------------------------------------- |
-| 0    | The export is whole: every file matched the hash and the size in its row, and `assets.jsonl` is there               |
-| 1    | It failed and there is no `assets.jsonl`. Never import such a folder: delete it                                     |
-| 2    | Refused before anything was read: the folder is not empty, is in a git repository or in the store, or was not given |
+| Exit | Meaning                                                                                                                                                                  |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0    | The export is whole: every file matched the hash and the size in its row, and `assets.jsonl` is there                                                                    |
+| 1    | It failed and there is no `assets.jsonl`. Never import such a folder: delete it                                                                                          |
+| 2    | Refused before anything was read: the folder is not empty, is in a git repository or in the store, or was not given; or `DATABASE_URL` is not set or a variable is wrong |
 
 **At exit 1** each bad version is named by its id:
 

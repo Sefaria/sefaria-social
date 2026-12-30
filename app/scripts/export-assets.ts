@@ -2,6 +2,7 @@
 // new folder, for the copy into Sefaria (spec 114; docs/runbooks/server.md). Changes nothing in Social and does not ask Sefaria.
 // Needs the server's DATABASE_URL and its object store (ASSET_STORE_DIR). Prints counts, sizes and version ids, nothing else.
 // Exit codes: 0 whole; 1 failed, the folder has no assets.jsonl; 2 refused, nothing was read.
+import { getConfig } from "../src/server/config";
 import { closeDb, getDb } from "../src/server/db/client";
 import { ExportRefused, prepareFolder, readAssets, writeExport } from "../src/server/services/asset-export";
 import { objectStore, objectStoreDir } from "../src/server/services/object-store";
@@ -9,6 +10,17 @@ import { objectStore, objectStoreDir } from "../src/server/services/object-store
 const args = process.argv.slice(2);
 if (args.length !== 1 || !args[0] || args[0].startsWith("-")) {
   console.error("usage: npm run export-assets -- <folder> (its full path; new or empty)");
+  process.exit(2);
+}
+if (!process.env.DATABASE_URL) {
+  // The server's default is a local database: an export of that one would look whole.
+  console.error("export-assets: refused: DATABASE_URL is not set.");
+  process.exit(2);
+}
+try {
+  getConfig();
+} catch (e) {
+  console.error(`export-assets: refused: ${(e as Error).message}`); // it names the variables, never a value
   process.exit(2);
 }
 try {
@@ -37,7 +49,7 @@ try {
     const cause = (e as { cause?: unknown }).cause ?? e;
     const code = String((cause as { code?: unknown }).code ?? "no code");
     console.error(
-      `export-assets: FAILED (${/^[A-Z0-9_]{1,40}$/.test(code) ? code : "no code"}). There is no assets.jsonl. Check DATABASE_URL, the server's other variables, and the free space, then delete the folder and run it again.`,
+      `export-assets: FAILED (${/^[A-Z0-9_]{1,40}$/.test(code) ? code : "no code"}). There is no assets.jsonl. Check the database and the free space, then delete the folder and run it again.`,
     );
     process.exitCode = 1;
   }
