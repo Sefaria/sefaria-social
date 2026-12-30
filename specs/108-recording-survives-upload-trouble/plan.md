@@ -105,6 +105,8 @@ to `app/src/lib/recording-limits.ts` with the same values. A refused or failed u
 - A start refused because the room is already being recorded says so in its own words (AC-004).
 - While another room's recording is still stopping, the Record control shows "Stopping…", disabled, with the reconnecting notice, and
   offers Record again when it ends. Nothing is queued.
+- The notices stay when the leader's own network drops: in the room window while its owner does not lead, and in the call window
+  while the call reconnects or has ended. Why a recording ended by itself is shown in whichever room its leader is.
 
 ### T-004 A browser test records through a loss of the server and gets one asset that plays through it
 
