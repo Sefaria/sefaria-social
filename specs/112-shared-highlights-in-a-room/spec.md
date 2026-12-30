@@ -83,3 +83,7 @@ Chosen without asking:
 - A highlight takes the colour of the member's avatar (`toneOf`); the reader sets its strength so the text keeps its contrast.
 - A member with a highlight comes first among the three circles a verse can show, so the highlight can be told whose it is.
 - A broadcast's room shares no selections (a broadcast is out of scope).
+- A selection made before the member entered the room's reader, or before they went out of it and back, is not shared until it
+  changes (AC-007 read strictly).
+- While a selection is extended without a pause, the earlier highlight, which it normally contains, stays until 300 ms after the
+  last change.
