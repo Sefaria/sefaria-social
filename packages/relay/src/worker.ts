@@ -16,7 +16,7 @@ import {
   type RoomStatus,
 } from "./internal";
 import { SUBPROTOCOL, identityFrom, identityHeaders, tokenFromProtocols, verifyToken, type Identity } from "./auth";
-import { ROLE_HEADER, admitFromViewer, forViewer, isBroadcastRoom, withRole } from "./broadcast";
+import { ROLE_HEADER, admitFromViewer, forViewer, isBroadcastRoom, withRole, withoutSelection } from "./broadcast";
 import { ticketFromProtocols, verifyTicket, type TicketRole } from "./ticket";
 import { LiveReporter, REPORT_PATH, SIGNATURE_HEADER, signReport, type LiveReportBody } from "./live-report";
 
@@ -161,6 +161,7 @@ export class Room extends DurableObject<Env> {
     const role = roleFrom(req.headers.get(ROLE_HEADER));
     this.roles.set(conn, role);
     this.room.connect(conn);
+    const broadcast = this.roomId !== null && isBroadcastRoom(this.roomId);
     this.ticker ??= setInterval(() => this.onTick(), 1000);
 
     server.addEventListener("message", (e) => {
@@ -168,7 +169,7 @@ export class Room extends DurableObject<Env> {
       // A viewer only watches: everything but join, leave, hello and resync is dropped before the room sees it.
       const text = role === "viewer" ? admitFromViewer(e.data) : e.data;
       if (text === null) return;
-      const named = withIdentity(text, identity);
+      const named = withIdentity(broadcast ? withoutSelection(text) : text, identity);
       this.deliver(this.room.handle(conn, withRole(named, role)));
     });
     const gone = () => this.gone(conn);

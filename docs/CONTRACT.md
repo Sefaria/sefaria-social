@@ -16,6 +16,7 @@ Source: [PLAN.md](PLAN.md) section 4.2.
 - **Re-pinned for 1.2 (spec 036):** `reader-next-surface-chrome` @ `6349c65f83` (Sefaria/Sefaria-Project#4148, not yet merged; re-pin from the merge commit once it lands — only `SOURCE.json` changes).
 - **Re-pinned for 1.3 (spec 068):** `reader-next` @ `dbc4dfd4d7`, the merge of Sefaria/Sefaria-Project#4248 (first pinned from
   `reader-next-segment-decorations` @ `954b7666b5` before it merged; the contract files are the same).
+- **Re-pinned for 1.4 (spec 112):** `reader-next` @ `de7dee689a`, the merge of Sefaria/Sefaria-Project#4405.
 - `src/schemas.ts` validates every value that crosses the contract; `src/conformance.ts` proves at compile time that each
   schema's type equals the pinned type.
 
@@ -119,3 +120,43 @@ segment refs as the reader writes them (what spec 067 shares as a place), at mos
 through portals from its persistent mount, and never queries the reader's markup (architecture rule (e), `checkReaderMarkup`). The
 fake host implements it over segments a test renders with `renderSegments(refs, parent?)`; `segmentsSupported: false` builds a
 1.2 host.
+
+## 1.4: the viewer's selection, and marks on words (spec 112)
+
+Two optional members. Check for each member, never for the minor alone: a 1.3 reader has neither, and the surface then shares and
+draws no highlights and works as before. The manifest names the major only, so nothing asks a reader for 1.4.
+
+A **part** (`SegmentRange`) is `{ ref, lang, versionKey, start, end }`: a run of characters in one segment's text, in one version, and
+never the words. Positions are UTF-16 offsets into the version's plain text (no markup, footnotes or page marks), the same whatever
+the display settings. `versionKey` is opaque: the same key means the same text. Social carries parts between readers and never computes
+or adjusts a position.
+
+- `reader.selection?: { get(): readonly SegmentRange[] | null; subscribe(cb) }` reports what the viewer has selected inside segment
+  text, one part per segment and language, in reading order. Null when nothing is selected, when an end is outside segment text or the
+  ends are in two panels, and above 50 parts. `subscribe` fires up to once a frame while a selection is dragged.
+- `reader.segments.ranges?(id): { set(marks); status(); subscribe(cb); dispose() }` opens a layer of marks on words. A mark is a part
+  with a `tone`. Where a place on the page shows the mark's language and version, exactly its words are marked; where it does not, the
+  whole segment is marked lightly; never other words. `status()` says how each mark is drawn, in the order given: `words`, `segment`,
+  `absent` (its segment is not on the page; it is drawn when it comes) or `refused` (malformed or over the limit). All four members of
+  the layer are always there. A range layer's id follows the rule of a decoration layer's, in a set of its own.
+
+| Value          | Rule                                                               | Schema (`src/schemas.ts`)    |
+| -------------- | ------------------------------------------------------------------ | ---------------------------- |
+| `ref`          | 1–200 characters, no control characters                            | `segmentRangeSchema`         |
+| `lang`         | 1–16 letters, digits and `-`                                       | `segmentRangeSchema`         |
+| `versionKey`   | 1–64 letters, digits, `.`, `-` and `_`                             | `segmentRangeSchema`         |
+| `start`, `end` | whole numbers, 0 <= start < end <= 100000                          | `segmentRangeSchema`         |
+| selection      | null, or 1–50 parts                                                | `segmentSelectionSchema`     |
+| marks          | at most 400, each a part with a `tone` of `#rrggbb` in either case | `segmentRangeMarksSchema`    |
+| layer id       | `social.<name>`, at most 64 characters                             | `segmentRangeLayerIdSchema`  |
+| the layer      | `set`, `status`, `subscribe`, `dispose`                            | `segmentRangeLayerSchema`    |
+| `status()`     | a list of the four words above                                     | `segmentRangeStatusesSchema` |
+
+The fake host implements both over the segments a test renders. `renderSegments` also takes `{ ref, texts }`, each text with its `lang`
+and a `version` name; `show({ lang, version? })` changes the one shown. The `versionKey` it reports is a hash of the shown text, one per
+segment as the reader's is: `fakeVersionKey(text)` gives it to a test. `select(parts | null)` makes a selection, and in a browser a real
+one inside those segments counts too; `markedRanges()` lists every mark with its layer and how it is drawn.
+`highlightsSupported: false` builds a 1.3 host.
+
+A browser without the CSS Custom Highlight API gets the whole-segment mark from the reader: decision
+[0017](decisions/0017-highlights-without-the-highlight-api.md).

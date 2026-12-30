@@ -29,6 +29,14 @@ side window, leaves it there and reloads; and has the same person come in from a
 - Ports can be moved off a developer's own servers: `E2E_API_PORT`, `E2E_RELAY_PORT`, `E2E_JWKS_PORT`, `E2E_LIVEKIT_PORT`,
   `E2E_OUTAGE_API_PORT`.
 
+## Shared highlights (spec 112)
+
+`e2e/shared-highlights.spec.ts` (desktop only): real selections made with the mouse in one learner's page, and what the others' pages
+draw. Each page notes at every frame what it draws, and when its own selection last changed, so "within a second" is the difference
+between two noted moments, whatever the test runner is doing. Showing, clearing, going out of the reader and closing the page are each
+timed three times, the last two from just before the test asks for them, and the median holds the limit: one stall of the machine does not
+fail it, code that is too slow does. A connection that dies without closing is not part of the journey. The unit tests hold the same second with the test relay.
+
 ## A recording through an outage (spec 108)
 
 `e2e/recording-outage.spec.ts` (desktop only) starts an API process of its own (`e2e/stack/api.ts`, port 3420 or

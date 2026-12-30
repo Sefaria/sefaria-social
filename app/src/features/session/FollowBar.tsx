@@ -1,4 +1,6 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import type { SurfaceHost } from "@sefaria-social/host-contract";
 import type { SessionState } from "@sefaria-social/session";
 import { CallButton } from "~/features/av/CallButton";
 import { RecordToggle } from "~/features/recording/RecordButton";
@@ -11,11 +13,40 @@ import { useChromeInsets } from "~/features/av/insets";
 import { useRoomsApi } from "~/features/api/rooms-api";
 import { HostLink } from "~/features/host/HostLink";
 import { PresenceList } from "~/features/presence/PresenceList";
-import { SegmentPresence } from "~/features/presence/SegmentPresence";
 import { useStrings } from "~/features/shell/use-strings";
 import kit from "~/ui/kit.module.css";
 import { useRoomController, useRoomSession, useSessionState } from "./use-room-session";
 import styles from "./room-window.module.css";
+
+// Spec 112: the circles beside verses and the marks on words are not in the entry, which every reader downloads. They share the
+// chunk of joining a call on arrival (JoinOnArrival.tsx), which the persistent mount loads anyway. If it cannot be loaded the room
+// window works without them, which is reported once.
+const InText = lazy<ComponentType<{ roomId: string }>>(() =>
+  import("~/features/room/JoinOnArrival").then(
+    ({ SegmentPresence, SegmentHighlights }) => ({
+      default: ({ roomId }: { roomId: string }) => (
+        <>
+          {/* createPortal is handed over: importing react-dom there too would make it a file of its own. */}
+          <SegmentPresence roomId={roomId} portal={createPortal} />
+          <SegmentHighlights roomId={roomId} />
+        </>
+      ),
+    }),
+    () => ({ default: NotLoaded }),
+  ),
+);
+
+/** The readers already told, so that coming into a room again does not tell them again. */
+const told = new WeakSet<SurfaceHost>();
+function NotLoaded() {
+  const host = useHost();
+  useEffect(() => {
+    if (!host || told.has(host)) return;
+    told.add(host);
+    host.report({ kind: "error", name: "segment_presence_not_loaded" });
+  }, [host]);
+  return null;
+}
 
 /**
  * The room window (spec 045), shown in the persistent mount while the reader is in a room's context (specs 013, 014): a card at
@@ -63,9 +94,13 @@ export function FollowBar({ roomId }: { roomId: string }) {
 
   return (
     <>
-      {/* Spec 068: circles beside the verses people in the room are reading, while the viewer is in the room's reader. Beside the
-          window, not in it: folding the window to its pill keeps the circles. */}
-      {inContext && <SegmentPresence roomId={roomId} />}
+      {/* Specs 068, 112: circles beside the verses people in the room are reading, and marks on the words they select, while the
+          viewer is in the room's reader. Beside the window, not in it: folding the window to its pill keeps them. */}
+      {inContext && (
+        <Suspense fallback={null}>
+          <InText roomId={roomId} />
+        </Suspense>
+      )}
       <Window
         label={t.roomWindow(title ?? t.untitledRoom)}
         collapsed={collapsed}

@@ -5,14 +5,16 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
-import { createPortal } from "react-dom";
+import type { createPortal } from "react-dom";
 import { segmentLayerIdSchema, segmentRefsSchema, type SegmentLayer } from "@sefaria-social/host-contract";
 import { useHost } from "~/features/host/host-context";
 import { useRoomController, useRoomSession, useSessionState } from "~/features/session/use-room-session";
 import { useStrings } from "~/features/shell/use-strings";
+import { toneOf } from "~/ui/Avatar";
 import kit from "~/ui/kit.module.css";
 import { circlesBySegment, type Circle, type SegmentCircles } from "./places";
 import styles from "./segment-presence.module.css";
@@ -47,12 +49,14 @@ function createSlotStore() {
 }
 
 /**
- * Circles beside the verses people in the room are reading (spec 068), in the room's reader context: rendered by the follow bar.
+ * Circles beside the verses people in the room are reading (spec 068), and beside those where they selected words, with a mark
+ * (spec 112), in the room's reader context: rendered by the follow bar.
  * On a reader with SurfaceHost 1.3 `reader.segments` it opens the decoration layer `social.presence`, sets it to the segments
- * where someone is (spec 067's places, grouped by ./places.ts), and renders each segment's circles through a portal into the
+ * where someone is or highlights (grouped by ./places.ts), and renders each segment's circles through a portal into the
  * element the reader hands over — one React root, no reading of the reader's markup. On an older reader it renders nothing.
+ * It is in a lazy chunk (spec 112), so `portal`, react-dom's createPortal, comes from the entry (FollowBar.tsx).
  */
-export function SegmentPresence({ roomId }: { roomId: string }) {
+export function SegmentPresence({ roomId, portal }: { roomId: string; portal: typeof createPortal }) {
   const host = useHost();
   const segments = host?.reader.segments;
   const state = useSessionState(useRoomSession(roomId));
@@ -66,7 +70,8 @@ export function SegmentPresence({ roomId }: { roomId: string }) {
     const next = state ? circlesBySegment(state) : NO_CIRCLES;
     startTransition(() => setBySegment(next));
   }, [state]);
-  // Which circle's popover is open: the person and the slot it was opened from (the same verse can show in two panels). The
+  // Which circle's popover is open: the person and the slot it was opened from (the same verse can show in two panels, and one
+  // person can have circles beside several verses; beside one verse they have one, so the two together name a circle). The
   // button itself is looked up when it is needed: the reader may have drawn the verse again since.
   const [open, setOpen] = useState<{ id: string; slot: number } | null>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
@@ -128,7 +133,7 @@ export function SegmentPresence({ roomId }: { roomId: string }) {
       {slots.map(({ key, el, ref }) => {
         const seg = bySegment.get(ref);
         return seg
-          ? createPortal(
+          ? portal(
               <Circles
                 seg={seg}
                 openId={open && openCircle && open.slot === key ? open.id : null}
@@ -201,7 +206,10 @@ function Circles({
             data-circle={c.id}
             data-away={c.away || undefined}
             data-leads={c.leads || undefined}
-            aria-label={t.circleLabel(name, c.ref, c.followers, c.away)}
+            data-highlighting={c.highlighting || undefined}
+            // the colour of their marks on the words (./highlights.ts)
+            style={c.highlighting ? ({ "--circle-tone": toneOf(c.id) } as CSSProperties) : undefined}
+            aria-label={t.circleLabel(name, c.ref, c.followers, c.away, c.highlighting)}
             aria-haspopup="dialog"
             aria-expanded={openId === c.id}
             onClick={() => onOpen(c)}
@@ -218,7 +226,7 @@ function Circles({
       {seg.more > 0 && (
         <span className={styles.more} data-more="">
           <span aria-hidden="true">+{seg.more}</span>
-          <span className={kit.visuallyHidden}>{t.moreReading(seg.more)}</span>
+          <span className={kit.visuallyHidden}>{t.moreHere(seg.more, seg.moreHighlight)}</span>
         </span>
       )}
     </span>
@@ -231,7 +239,7 @@ function initialOf(name: string): string {
 }
 
 /**
- * A circle's popover (spec 068 AC-005): a `<dialog>` opened with showModal(), placed beside the circle; the person, their place and
+ * A circle's popover (spec 068 AC-005): a `<dialog>` opened with showModal(), placed beside the circle; the person, the verse and
  * Follow. Nothing moves until Follow. Escape, or a click outside it, closes it and returns focus to the circle.
  */
 function Popover({
