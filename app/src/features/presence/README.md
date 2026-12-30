@@ -9,7 +9,9 @@ Feature folder: presence. Imports `lib`, `ui` and `features`; never `server`. Se
   segment lightly where it shows another language or version, and social adds nothing inside the text. At most 400 marks, by whole
   members in join order. The colour alone does not say who highlighted: the member's circle beside each verse they selected does,
   with a bar under it and "highlighting in" in its name. Those circles come first among the three, and nobody is counted twice
-  beside one verse.
+  beside one verse. "+N" is read out as "more reading here", or "more here" when one of them highlights. The reader takes circles
+  beside at most 500 verses, reading places first, so in a very large room words can be marked without a circle.
+- `e2e/shared-highlights.spec.ts` is the journey with real selections, `e2e/segment-presence.spec.ts` the one of the circles alone.
 
 Circles and marks load with the room, in the chunk of `features/room/JoinOnArrival.tsx`, not in the surface's entry (spec 112). When
 it cannot be loaded, the follow bar works without them and reports `segment_presence_not_loaded` once.
