@@ -460,6 +460,9 @@ const STRINGS = {
     assetOpenBesideLabel: (title: string) => `Open ${title} beside the text`,
     assetBy: (name: string) => `by ${name}`,
     assetUnavailable: "This asset is no longer available.",
+    // spec 114
+    assetNotNow: "This asset cannot be opened right now.",
+    assetOutsideContent: "This page loads content from outside Sefaria.",
     assetsHeading: "Claude assets",
     assetsNone: "No published assets yet.",
     myAssetsHeading: "Your assets",
@@ -934,6 +937,9 @@ const STRINGS = {
     assetOpenBesideLabel: (title: string) => `פתיחת ${title} לצד הטקסט`,
     assetBy: (name: string) => `מאת ${name}`,
     assetUnavailable: "הנכס הזה כבר לא זמין.",
+    // spec 114
+    assetNotNow: "לא ניתן לפתוח את הנכס הזה כרגע.",
+    assetOutsideContent: "הדף הזה טוען תוכן מחוץ לספריא.",
     assetsHeading: "נכסי Claude",
     assetsNone: "עדיין אין נכסים שפורסמו.",
     myAssetsHeading: "הנכסים שלך",

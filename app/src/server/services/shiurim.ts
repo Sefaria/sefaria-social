@@ -9,6 +9,7 @@ import { getDb, type Db } from "../db/client";
 import { assetVersions, assets, profiles, rooms, sessionRecordings, shiurAssets, shiurim, userDisplay } from "../db/schema";
 import { ApiError } from "../http/errors";
 import { contentUrl, sefariaShiurUrl, shiurContentUrl } from "./asset-content";
+import { holdAssetCopy } from "./asset-rows";
 import type { StoredManifest } from "./claude-assets";
 import { ensurePersonProfile, type Executor } from "./person-profile";
 import { assetsInSefaria, sefariaAsset, sefariaAssets, type SefariaAsset, type SefariaAssetAnswer } from "./sefaria-assets";
@@ -428,7 +429,8 @@ export async function pinAsset(
 /**
  * Pin a version that Sefaria stores (spec 114 AC-001): any asset that is not private, whoever made it (unlisted means anyone with
  * the link may open it), at its current version unless one is named. Sefaria is asked only for a shiur of the caller's, and
- * outside any transaction; when it cannot be asked nothing is stored.
+ * outside any transaction; when it cannot be asked nothing is stored. Social's own copy of the asset, if it has one, is checked again
+ * when the pin is written.
  */
 async function pinSefariaAsset(
   identity: Identity,
@@ -446,6 +448,7 @@ async function pinSefariaAsset(
   if (!asset || !versionId || !asset.versions.some((v) => v.id === versionId)) throw new ApiError(404, "asset.not_found");
   const rows = await db.transaction(async (tx) => {
     const s = await ownShiur(tx, identity, shiurId);
+    if (copy && !(await holdAssetCopy(tx, asset.id))) throw new ApiError(404, "asset.not_found");
     const shown = versionId === asset.currentVersionId ? undefined : await olderShown(tx, s.id, asset.id, versionId);
     return writePin(tx, s.id, { assetId: asset.id, versionId, ...(shown ?? shownInAnswer(asset, versionId)) });
   });

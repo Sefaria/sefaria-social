@@ -329,6 +329,7 @@
       "tests": [
         "app/src/api.sefaria-pins.int.test.ts",
         "app/src/api.sefaria-posts.int.test.ts",
+        "app/src/features/post/asset-embed.test.tsx",
         "app/src/server/config.test.ts",
         "app/src/server/services/sefaria-assets.test.ts"
       ],
@@ -906,6 +907,7 @@
       "depends_on": {},
       "tests": [
         "app/src/api.claude-asset-listing.int.test.ts",
+        "app/src/features/post/asset-embed.test.tsx",
         "app/src/features/profile/claude-assets.test.tsx",
         "app/src/features/shiur/shiur-page.test.tsx"
       ],
@@ -4407,7 +4409,7 @@
       "area": "shiur",
       "name": "A shiur pins assets that Sefaria stores",
       "description": "With ASSETS_SOURCE=sefaria a shiur's owner pins any asset that is not private by its Sefaria id; the shiur keeps answering the pinned version with a signed open-network address, says when an asset is no longer available, and notes one that loads content from outside Sefaria.",
-      "status": "planned",
+      "status": "built",
       "spec": "114",
       "acs": [
         "114/AC-001",
@@ -4423,10 +4425,11 @@
       "depends_on": {},
       "tests": [
         "app/src/api.sefaria-pins.int.test.ts",
+        "app/src/features/shiur/shiur-page-sefaria.test.tsx",
         "app/src/server/config.test.ts",
         "app/src/server/services/asset-content.test.ts"
       ],
-      "since": null,
+      "since": "2026-12-30",
       "changed": []
     }
   ]

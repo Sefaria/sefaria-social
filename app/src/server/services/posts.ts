@@ -24,6 +24,7 @@ import {
 } from "../db/schema";
 import { ApiError } from "../http/errors";
 import { contentUrl } from "./asset-content";
+import { holdAssetCopy } from "./asset-rows";
 import { notify, notifyFollowersOfPost, ownersOf } from "./notifications";
 import { canActAs, ensurePersonProfile } from "./person-profile";
 import { servedPicture } from "./picture";
@@ -487,16 +488,7 @@ export async function createPost(identity: Identity, input: NewPost, db: Db = ge
       (!(await embedTargets(tx, embed.kind, [embed.id])).size || !(await mayEmbed(tx, identity.userId, embed.kind, embed.id)))
     )
       throw new ApiError(404, "embed.not_found");
-    if (embed && inSefaria?.copied) {
-      // Its author may have been deleted, or staff have hidden it, while Sefaria was asked. The lock makes a deletion wait for this
-      // post, so that it clears the title kept here (deleteAssetRows).
-      const [copy] = await tx
-        .select({ id: assets.id })
-        .from(assets)
-        .where(and(eq(assets.id, embed.id), eq(assets.hidden, false)))
-        .for("key share");
-      if (!copy) throw new ApiError(404, "embed.not_found");
-    }
+    if (embed && inSefaria?.copied && !(await holdAssetCopy(tx, embed.id))) throw new ApiError(404, "embed.not_found");
     const [row] = await tx
       .insert(posts)
       .values({

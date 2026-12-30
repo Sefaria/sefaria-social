@@ -18,7 +18,7 @@ export interface Embed {
   id: string;
   title: string | null;
   leader: string | null;
-  /** Spec 063: an asset embed's file on the content origin. */
+  /** Spec 063: an asset embed's file on the content origin. A title without it: the asset cannot be opened right now (spec 114). */
   contentUrl?: string;
 }
 
@@ -65,7 +65,8 @@ function LiveLine({ status }: { status: LiveStatus }) {
 
 /**
  * A Claude asset's card (spec 063 AC-007): its title, "by" its author and Open, a plain link to its sandboxed file on the
- * content origin in a new tab. The file never loads in this page (docs/runbooks/security.md).
+ * content origin in a new tab. The file never loads in this page (docs/runbooks/security.md). One that Sefaria cannot give right
+ * now keeps its title (spec 114 AC-004); one that is gone has none.
  */
 function AssetEmbedCard({ embed }: { embed: Embed }) {
   const t = useStrings();
@@ -74,7 +75,7 @@ function AssetEmbedCard({ embed }: { embed: Embed }) {
   return (
     <section
       className={styles.card}
-      aria-label={available ? `${t.assetKind}: ${embed.title}` : t.assetUnavailable}
+      aria-label={embed.title !== null ? `${t.assetKind}: ${embed.title}` : t.assetUnavailable}
       data-embed-card="asset"
       data-embed-id={embed.id}
       data-embed-unavailable={available ? undefined : ""}
@@ -82,11 +83,13 @@ function AssetEmbedCard({ embed }: { embed: Embed }) {
       <div className={styles.head}>
         <span className={styles.kind}>{t.assetKind}</span>
       </div>
+      {embed.title !== null ? (
+        <p id={titleId} className={styles.title} dir="auto" data-embed-title="">
+          {embed.title}
+        </p>
+      ) : null}
       {available ? (
         <>
-          <p id={titleId} className={styles.title} dir="auto" data-embed-title="">
-            {embed.title}
-          </p>
           {embed.leader ? (
             <p className={styles.leader} dir="auto" data-embed-leader="">
               {t.assetBy(embed.leader)}
@@ -106,7 +109,7 @@ function AssetEmbedCard({ embed }: { embed: Embed }) {
           </div>
         </>
       ) : (
-        <p className={styles.muted}>{t.assetUnavailable}</p>
+        <p className={styles.muted}>{embed.title !== null ? t.assetNotNow : t.assetUnavailable}</p>
       )}
     </section>
   );

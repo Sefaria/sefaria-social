@@ -343,8 +343,13 @@ describe("spec 114: how Sefaria is asked", () => {
     const { resetSefariaAssets } = await import("~/server/services/sefaria-assets");
     resetSefariaAssets();
     sefaria.assetRequests.length = 0;
-    sefaria.assetRequestsAtOnce = 0;
-    const list = (await h.call("GET", "/api/v1/shiurim", { token: u })).json as { shiurim: Shiur[] };
+    // Nothing is answered until every asset has been asked for: asked one after another, the second never would be.
+    let release = () => undefined as void;
+    sefaria.failAssets({ kind: "hold", until: new Promise<void>((resolve) => (release = resolve)) });
+    const answer = h.call("GET", "/api/v1/shiurim", { token: u });
+    await expect.poll(() => sefaria.assetRequests.map((r) => r.id).sort(), { timeout: 2_500 }).toEqual([A, B]);
+    release();
+    const list = (await answer).json as { shiurim: Shiur[] };
     expect(list.shiurim.map(versionsOf)).toEqual([
       [
         [A, A2, 2],
@@ -352,8 +357,7 @@ describe("spec 114: how Sefaria is asked", () => {
       ],
       [[A, A2, 2]],
     ]);
-    expect(sefaria.assetRequests.map((r) => r.id).sort()).toEqual([A, B]);
-    expect(sefaria.assetRequestsAtOnce).toBe(2);
+    expect(sefaria.assetRequests).toHaveLength(2);
   });
 
   // @ac 114/AC-004
@@ -643,6 +647,35 @@ describe("spec 114: what unpins an asset, and Social as the source", () => {
       await client.query("rollback"); // nothing to undo once committed
       client.release();
     }
+    expect(await left()).toEqual([[T, theirs]]);
+  });
+
+  it("pins nothing of an asset whose author is deleted, or that staff hide, while Sefaria is being asked", async () => {
+    const { h, u, v, T, theirs, pin, source, left } = await social();
+    const save = async (title: string) =>
+      (await h.call("POST", "/api/v1/claude-assets", { token: u, body: { html: assetHtml(["Genesis 1:1"], { title }) } }))
+        .json as Saved;
+    const [first, second] = [await save("First"), await save("Second")];
+    source("sefaria");
+    for (const { asset, version } of [first, second]) sefaria.setAsset(fakeAsset(asset.id, [version.id]));
+    const event = { event: "user.deleted", id: "evt-pin-race", occurred_at: "2026-01-02T03:04:05Z", user_id: U };
+    const meanwhile = [
+      { id: first.asset.id, change: () => h.sql("update assets set hidden = true where id = $1", [first.asset.id]) },
+      { id: second.asset.id, change: () => h.webhook(JSON.stringify(event)) },
+    ];
+    const refused: string[] = [];
+    for (const { id, change } of meanwhile) {
+      sefaria.assetRequests.length = 0;
+      let release = () => undefined as void;
+      sefaria.failAssets({ kind: "hold", until: new Promise<void>((resolve) => (release = resolve)) });
+      const answer = pin({ assetId: id }, T, v);
+      await expect.poll(() => sefaria.assetRequests.length, { timeout: 2_500 }).toBe(1);
+      await change();
+      sefaria.failAssets(null);
+      release();
+      refused.push(code(await answer));
+    }
+    expect(refused).toEqual(["404 asset.not_found", "404 asset.not_found"]);
     expect(await left()).toEqual([[T, theirs]]);
   });
 
