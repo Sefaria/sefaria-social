@@ -92,8 +92,8 @@ const VERSES: readonly (readonly [ref: string, he: string, en: string])[] = [
 export const GENESIS: readonly FakeSegment[] = VERSES.map(([ref, he, en]) => ({
   ref,
   texts: [
-    { lang: "he", versionKey: "masoretic", text: he },
-    { lang: "he", versionKey: "consonants", text: he.replace(/\p{M}/gu, "") },
-    { lang: "en", versionKey: "jps-1917", text: en },
+    { lang: "he", version: "masoretic", text: he },
+    { lang: "he", version: "consonants", text: he.replace(/\p{M}/gu, "") },
+    { lang: "en", version: "jps-1917", text: en },
   ],
 }));

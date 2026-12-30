@@ -23,6 +23,7 @@ import { SURFACE_HOST_CONTRACT } from "./contract";
 import { createFakeHighlights, type FakeMarkedRange, type FakeSegment, type FakeShown } from "./fake-highlights";
 import { READER_CONTEXT_RE, SAME_SITE_PATH_RE, readerSnapshotSchema } from "./schemas";
 
+export { fakeVersionKey } from "./fake-highlights";
 export type { FakeMarkedRange, FakeSegment, FakeShown, FakeText } from "./fake-highlights";
 
 export type HostLocation = ReturnType<SurfaceHost["location"]["get"]>;
@@ -150,7 +151,7 @@ export interface FakeHost {
    * slot, appended to `parent` (default `document.body`), and settles every decoration layer, as the reader does when segments come
    * and go. Returns the new segment elements. A test that removes segments calls it (with no refs) to settle.
    *
-   * A segment given as a ref alone has its ref as its text, in English under the version key "fake-en" until `show` names another.
+   * A segment given as a ref alone has its ref as its text, in English until `show` names another language.
    * One given with `texts` shows one of them, with its `lang` and `dir`. The segments of one `parent` are one reading column.
    */
   renderSegments(segments: readonly (string | FakeSegment)[], parent?: Element): HTMLElement[];
@@ -163,7 +164,8 @@ export interface FakeHost {
   markedRanges(): FakeMarkedRange[];
   /**
    * Changes the language and version every segment shows, now and later ones. A segment without such a text keeps the one it shows; one
-   * made of a ref alone keeps its words and takes the language and version (the key is "fake-<lang>" when none is given).
+   * made of a ref alone keeps its words and takes the language. `version` is a text's name, not the key the surface sees
+   * (`fakeVersionKey`).
    */
   show(shown: FakeShown): void;
   /** Simulates the user scrolling or clicking in the reader (fires onLocalInput subscribers). */

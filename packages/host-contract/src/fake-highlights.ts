@@ -2,16 +2,30 @@
 // drew itself, as the reader's src/lib/surfaces/selection.ts and ranges.ts answer them at the pinned commit. Positions are UTF-16
 // offsets into a segment's plain text; here a segment is one text node, so they are offsets in it.
 //
-// Two differences a surface cannot tell from the reader: the fake works at once instead of before the next paint (subscribers of a
-// range layer still hear after the call that changed it, never inside it), and version keys are readable names, not hashes.
+// Where the fake differs from the reader:
+// - It works at once instead of before the next paint. Subscribers of a range layer still hear after the call, never inside it.
+// - A version key is a hash of the text it shows, as the reader's is, but a shorter one (`fakeVersionKey`): never expect a real key.
+// - A segment shows one text at a time, where the reader can show a source and its translation together. So a real selection here has
+//   one part per segment; two parts for one ref (two languages) can only be made with `select()`.
+// - The colours are approximate (see `createPainter`).
 import type { SegmentRange, SegmentRangeLayer, SegmentRangeMark, SegmentRangeStatus, SegmentSelectionApi } from "./contract";
 import { segmentRangeLayerIdSchema, segmentRangeMarkSchema } from "./schemas";
 
-/** One version of a segment's text. The same `versionKey` means the same text. */
+/** One version of a segment's text. `version` is a name for `show` to pick it by; what the surface sees is `fakeVersionKey(text)`. */
 export interface FakeText {
   lang: string;
-  versionKey: string;
+  version: string;
   text: string;
+}
+
+/**
+ * The `versionKey` the fake reports for a text, and matches marks by: another text has another key, the same text always the same one,
+ * whatever its version is called. A test reads a segment's current key with it, from the text the segment shows.
+ */
+export function fakeVersionKey(text: string): string {
+  let hash = 0x811c9dc5; // FNV-1a
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  return `fake-${text.length.toString(36)}-${(hash >>> 0).toString(36)}`;
 }
 
 /** A segment for `renderSegments`: its texts, of which it shows one (the first, until `show` asks for another). */
@@ -26,15 +40,15 @@ export interface FakeMarkedRange extends SegmentRangeMark {
   drawn: SegmentRangeStatus;
 }
 
-/** What `show` asks for. Without a `versionKey`, a segment's first text in that language. */
+/** What `show` asks for. Without a `version`, a segment's first text in that language. */
 export interface FakeShown {
   lang: string;
-  versionKey?: string;
+  version?: string;
 }
 
 interface Drawn {
   ref: string;
-  /** Null for a segment made of a ref alone: its text is its ref, in whatever language and version is shown. */
+  /** Null for a segment made of a ref alone: its text is its ref, in whatever language is shown. */
   texts: FakeSegment["texts"] | null;
   now: FakeText;
   root: HTMLElement;
@@ -88,11 +102,8 @@ export function createFakeHighlights(report: (name: string, message: string) => 
   // ——— segments ———
 
   function textFor(texts: Drawn["texts"], ref: string, now?: FakeText): FakeText {
-    if (!texts) {
-      const lang = shown?.lang ?? "en";
-      return { lang, versionKey: shown?.versionKey ?? `fake-${lang}`, text: ref };
-    }
-    const asked = texts.find((t) => t.lang === shown?.lang && (shown.versionKey ?? t.versionKey) === t.versionKey);
+    if (!texts) return { lang: shown?.lang ?? "en", version: "ref", text: ref };
+    const asked = texts.find((t) => t.lang === shown?.lang && (shown.version ?? t.version) === t.version);
     return asked ?? now ?? texts[0];
   }
 
@@ -200,8 +211,8 @@ export function createFakeHighlights(report: (name: string, message: string) => 
         let onWords = false;
         for (const { el, d } of here) {
           const node = d.root.firstChild;
-          const { lang, versionKey, text } = d.now;
-          if (canMarkWords && node && lang === m.lang && versionKey === m.versionKey && m.end <= text.length) {
+          const { lang, text } = d.now;
+          if (canMarkWords && node && lang === m.lang && fakeVersionKey(text) === m.versionKey && m.end <= text.length) {
             const [start, end] = roundOut(text, m.start, m.end);
             const range = document.createRange();
             range.setStart(node, start);
@@ -352,7 +363,7 @@ function readSelection(places: { el: HTMLElement; d: Drawn }[]): SegmentRange[] 
     const node = d.root.firstChild as Text | null;
     if (el.parentElement !== column || !node || !hasWords(range, node)) return [];
     const [start, end] = roundOut(d.now.text, ...selectedIn(range, node));
-    return [{ ref: d.ref, lang: d.now.lang, versionKey: d.now.versionKey, start, end }];
+    return [{ ref: d.ref, lang: d.now.lang, versionKey: fakeVersionKey(d.now.text), start, end }];
   });
   return parts.length > MAX_PARTS ? null : parts;
 }
@@ -363,6 +374,9 @@ function readSelection(places: { el: HTMLElement; d: Drawn }[]): SegmentRange[] 
  * Words with the CSS Custom Highlight API and a whole segment with an attribute and a wash, as the reader draws them: neither changes
  * the text, the selection, a copy or the layout. jsdom has no `CSS` and no layout, so there a mark's place is only worked out; a real
  * browser without highlights marks whole segments, as the reader does.
+ *
+ * The washes are approximate: the reader brings every tone to one luminance per theme and gives the marked words its strongest text
+ * colour, and the fake does neither. Never judge a highlight's contrast from the harness.
  */
 function createPainter() {
   const washed = new Set<HTMLElement>();
