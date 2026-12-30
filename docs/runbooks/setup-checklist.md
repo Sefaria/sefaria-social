@@ -251,7 +251,9 @@ All of these, in every environment, before Social is switched to the assets Sefa
       can delete an asset and leave its pins. Once, after the rollout and before the switch, run on Social's database:
       `delete from shiur_assets p where not exists (select 1 from assets a where a.id = p.asset_id)`. Never after the switch: it
       would delete the pins of Sefaria's assets.
-- [ ] **The existing assets are copied to Sefaria with their ids**, versions' ids too, and the copy is checked.
+- [ ] **The existing assets are copied to Sefaria with their ids**, versions' ids too, and the copy is checked. The export is
+      `npm run export-assets -- <folder>`: [how to run it](server.md#export-every-claude-asset-spec-114). Takedowns (`hidden`) are carried
+      over, and the exported folder, which has other people's private pages, is deleted afterwards.
 - [ ] **Social's verified authors are copied once** to Sefaria's list (Django admin).
 - [ ] **Takedowns are done on both sides** for as long as Social still answers its own copy: `npm run asset-takedown -- <asset id>`
       here, and hide the asset in Sefaria. Undo both to restore it.

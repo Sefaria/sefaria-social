@@ -2587,7 +2587,7 @@
       "area": "ops",
       "name": "Export every Claude asset with its file",
       "description": "npm run export-assets writes every asset, its versions and files to a folder, checks each file against its hash, changes nothing and can be repeated.",
-      "status": "planned",
+      "status": "built",
       "spec": "114",
       "acs": [
         "114/AC-008",
@@ -2595,8 +2595,8 @@
       ],
       "surfaces": [],
       "depends_on": {},
-      "tests": [],
-      "since": null,
+      "tests": ["app/src/export-assets.int.test.ts"],
+      "since": "2026-12-30",
       "changed": []
     },
     {

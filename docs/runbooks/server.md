@@ -127,6 +127,60 @@ schema and migrations differ, and the migration check refuses drop/rename/retype
 A new table holding a user id must be added to `deleteUserData` (`app/src/server/services/users.ts`) and to the seed in
 `test/integration/schema-walk.ts`; the walk-the-schema test fails until both are done.
 
+## Export every Claude asset (spec 114)
+
+`npm run export-assets -- <folder>` writes every Claude asset with every version's file, for the copy into Sefaria. It includes
+the hidden ones and those only their author knows of. It changes nothing in Social, does not ask Sefaria, and works whatever
+`ASSETS_SOURCE` says. So it can be repeated until the switch: with no change between, two exports have the same bytes.
+
+**The folder holds other people's private pages and their Sefaria user ids.** Put it on an encrypted disk of the machine that
+runs the import, never in a repository, a shared folder or a ticket, and delete it, and every copy of it, once the import has been
+checked. The command makes it readable by its owner only.
+
+**Where to run it.** Like the other staff commands it needs a checkout of the deployed release with `npm ci` done; the server's image
+has none of them. It also needs two things of the server:
+
+- `DATABASE_URL`, the environment's database. Reading is enough.
+- `ASSET_STORE_DIR`, the server's object store: the folder that has `assets/<asset id>/` in it (`/srv/.data/assets` in the container, on
+  the `social-assets` volume in `docker-compose.yaml`). Run it where that volume can be mounted, read-only, or copy the store's
+  `assets/` folder first. Such a copy is as private as the export: delete it too. If servers keep stores of their own, put the
+  `assets/` folders of all of them together; a file has the same name in each.
+
+```bash
+DATABASE_URL=… ASSET_STORE_DIR=/mnt/social-assets/assets npm run export-assets -- /secure/social-assets-export
+```
+
+The folder is given by its full path and must be new or empty. It prints counts, sizes and version ids only.
+
+| Exit | Meaning                                                                                                             |
+| ---- | ------------------------------------------------------------------------------------------------------------------- |
+| 0    | The export is whole: every file matched the hash and the size in its row, and `assets.jsonl` is there               |
+| 1    | It failed and there is no `assets.jsonl`. Never import such a folder: delete it                                     |
+| 2    | Refused before anything was read: the folder is not empty, is in a git repository or in the store, or was not given |
+
+**At exit 1** each bad version is named by its id:
+
+- Many are `missing`: `ASSET_STORE_DIR` is not the server's store, or the copy of it is older than the newest assets.
+- One or two are `missing`: its author may have deleted the asset while the export ran. Delete the folder and run it again.
+- `missing` again, or `differs from its row`: the store has lost or changed the file. Look for it in the other servers' stores or a
+  backup. Social cannot open that version either. Do not edit its row or leave the version out to get an export: a shiur may
+  have it pinned. Take it to the owner of the copy.
+- `could not be read`: the user who runs the command may not read the store.
+- No version is named: the message has the error's code (`ECONNREFUSED` the database, `ENOSPC` the disk).
+
+**What is in it.** `files/<version id>.html` is each version's file, byte for byte. `assets.jsonl` has one asset a line, in order
+of id, with every column of `assets` (`ownerUserId` is the Sefaria user id) and `versions`, in order of `n`, with every column of
+`asset_versions` but two: `asset_id`, which is the asset's, and `storage_key`, a place in Social's store. Times are in UTC with
+microseconds. `asset_refs` is left out: it is made from the published version's manifest.
+
+**What the import must keep:**
+
+- The ids of assets and versions: shiurim and posts refer to them.
+- **Takedowns.** An asset with `"hidden": true` was taken down by staff and must be hidden in Sefaria before anybody can open it there. A
+  takedown made after the export is done on both sides by hand.
+- Deletions. An asset that an earlier export had and this one lacks was deleted by its author, or with its author's account: delete
+  it in Sefaria too.
+
 ## QA and e2e environments (P3)
 
 - `npm run qa:server` (after `npm run build`; needs `SOCIAL_ENV=test-<anything>` and `QA_PERSONA_SECRET`): the built server
