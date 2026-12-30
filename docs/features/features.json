@@ -1289,7 +1289,7 @@
         "session"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": ["packages/host-contract/src/schemas.test.ts", "packages/host-contract/src/pin.test.ts"],
       "since": null,
       "changed": []
     },
