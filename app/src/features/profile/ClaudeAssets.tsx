@@ -122,11 +122,13 @@ const publicItem = (a: PublicClaudeAsset): AssetItemData => ({
 /**
  * A person's assets on their profile: the published ones (spec 063 AC-005, AC-007), and on one's own page all of them with upload
  * and Publish; or, while Sefaria stores them, a link to them on Voices (spec 114 AC-006). Nothing until the server has said which,
- * so that no write that Sefaria has taken over is offered. When that read fails, one's own page still has its own list.
+ * so that no write that Sefaria has taken over is offered. When that read fails, one's own page still has its own list. When a
+ * write there finds that the assets have moved, the server is asked again.
  */
 export function ProfileAssets({ profileId, name = "", isOwn = false }: { profileId: string; name?: string; isOwn?: boolean }) {
   const api = useSocialApi();
   const [found, setFound] = useState<PublicClaudeAsset[] | AssetsOnVoices | "failed" | null>(null);
+  const [asks, setAsks] = useState(0);
   useEffect(() => {
     if (!api) return;
     let live = true;
@@ -137,13 +139,13 @@ export function ProfileAssets({ profileId, name = "", isOwn = false }: { profile
     return () => {
       live = false;
     };
-  }, [api, profileId]);
+  }, [api, profileId, asks]);
   if (found === null) return null;
   if (found !== "failed" && "voices" in found) return <VoicesAssets voices={found.voices} name={name} isOwn={isOwn} />;
   return (
     <>
       {found === "failed" ? null : <PublicAssets assets={found} />}
-      {isOwn ? <OwnAssets /> : null}
+      {isOwn ? <OwnAssets onMoved={() => setAsks((n) => n + 1)} /> : null}
     </>
   );
 }
@@ -201,13 +203,17 @@ const readText = (file: Blob) =>
     reader.readAsText(file);
   });
 
-/** The viewer's own assets with upload, Publish and Unpublish (spec 063 AC-007), on their own profile. */
-export function OwnAssets() {
+/**
+ * The viewer's own assets with upload, Publish and Unpublish (spec 063 AC-007), on their own profile. Once a write has answered
+ * that Sefaria took the assets over, the controls stay closed, and `onMoved` may put the link to Voices in place of all this.
+ */
+export function OwnAssets({ onMoved }: { onMoved?: () => void }) {
   const t = useStrings();
   const api = useSocialApi();
   const inputId = useId();
   const [assets, setAssets] = useState<MyClaudeAsset[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [moved, setMoved] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
 
   const reload = () => api?.myAssets().then(setAssets, () => setAssets([]));
@@ -223,6 +229,11 @@ export function OwnAssets() {
     };
   }, [api]);
 
+  const closeControls = () => {
+    setMoved(true);
+    onMoved?.();
+  };
+
   const upload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.currentTarget.files?.[0];
     e.currentTarget.value = "";
@@ -237,6 +248,7 @@ export function OwnAssets() {
       } else setMessage({ kind: "alert", text: t.assetNotSaved, problems: r.problems });
     } catch (e) {
       setMessage({ kind: "alert", text: hasMoved(e) ? t.myAssetsOnVoices : t.assetSaveFailed });
+      if (hasMoved(e)) closeControls();
     } finally {
       setBusy(false);
     }
@@ -253,6 +265,7 @@ export function OwnAssets() {
       const notVerified = e instanceof SocialApiError && e.code === "asset.not_verified";
       const text = notVerified ? t.assetNeedsVerified : hasMoved(e) ? t.myAssetsOnVoices : t.assetPublishFailed;
       setMessage({ kind: "alert", text });
+      if (hasMoved(e)) closeControls();
     } finally {
       setBusy(false);
     }
@@ -271,7 +284,7 @@ export function OwnAssets() {
           id={inputId}
           type="file"
           accept=".html,.htm,text/html"
-          disabled={busy}
+          disabled={busy || moved}
           onChange={(e) => void upload(e)}
           data-action="upload-asset"
         />
@@ -324,7 +337,7 @@ export function OwnAssets() {
                     <button
                       type="button"
                       className={`${kit.button} ${kit.primary} ${kit.small}`}
-                      disabled={busy}
+                      disabled={busy || moved}
                       onClick={() => void publish(a, true)}
                       data-action="publish-asset"
                     >
@@ -335,7 +348,7 @@ export function OwnAssets() {
                     <button
                       type="button"
                       className={`${kit.button} ${kit.ghost} ${kit.small}`}
-                      disabled={busy}
+                      disabled={busy || moved}
                       onClick={() => void publish(a, false)}
                       data-action="unpublish-asset"
                     >
