@@ -68,6 +68,8 @@ holds unchanged.
 - **A grant stays good until it expires after the asset is unpinned** or the shiur is made private, since Sefaria cannot see
   Social's pins: at most 30 minutes. Under 0015 unpinning ended it at once. The rest of 0015's residual risk is the same: an author
   can pin their own asset, take a grant and hard-code it, for as long as it lives.
+- A new pin or post is accepted when Sefaria answers the asset without a content address, and is shown as one that cannot be opened
+  right now.
 - An older version pinned after the switch may show the title of the current one (point 3).
 - The kept title of an asset that is gone stays in `shiur_assets`, with no user id beside it, until its shiur's owner unpins it or
   the shiur is deleted. It is not answered while Sefaria says the asset is gone. But Social does not record that it was gone: when
