@@ -117,7 +117,9 @@ What the story leaves open, settled from the code of both repositories. Items 2 
     `GET /api/assets/user/<id>` when Sefaria gives it there, else from the author of the person's first public asset. When neither
     is known (no public asset, or Sefaria does not answer) another person's page has no link; one's own page always links to
     `/profile?tab=assets`, which Sefaria sends to the signed-in person's profile. `VOICES_ORIGIN` is the host.
-11. **Social's read routes** (an asset, its file, the ref list) go on answering for Social's own copy until the later release that
-    drops it; only the writes of AC-006 are closed.
+11. **Social's read routes** (an asset, its file, the ref list) answer from Social's own copy until the later release that drops it.
+    With `ASSETS_SOURCE=sefaria` they ask Sefaria first: an asset that is deleted, private or hidden there is 404
+    `asset.not_found` and is left out of the ref list, and so is one Sefaria gives no usable answer for (the safe default).
+    Decided by the owner, 2026-12-30, except that safe default.
 12. **The export** is a folder: `assets.jsonl`, one asset a line in order of id, and `files/<versionId>.html`. It is written to a new
     or empty folder, readable by its owner only, and `assets.jsonl` last, so a failed export has none.
