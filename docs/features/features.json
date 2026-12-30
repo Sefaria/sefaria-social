@@ -316,7 +316,7 @@
       "area": "api",
       "name": "Social asks Sefaria for assets, off by default, and answers without it",
       "description": "ASSETS_SOURCE chooses Social's own assets (the default) or Sefaria's; when Sefaria gives no usable answer in time, shiurim and the feed still answer with the kept title, and a new pin or post is refused with 503.",
-      "status": "planned",
+      "status": "built",
       "spec": "114",
       "acs": [
         "114/AC-004",
@@ -328,10 +328,11 @@
       "depends_on": {},
       "tests": [
         "app/src/api.sefaria-pins.int.test.ts",
+        "app/src/api.sefaria-posts.int.test.ts",
         "app/src/server/config.test.ts",
         "app/src/server/services/sefaria-assets.test.ts"
       ],
-      "since": null,
+      "since": "2026-12-30",
       "changed": []
     },
     {
@@ -1010,7 +1011,7 @@
         "profile"
       ],
       "depends_on": {},
-      "tests": [],
+      "tests": ["app/src/api.sefaria-posts.int.test.ts"],
       "since": null,
       "changed": []
     },
