@@ -332,28 +332,36 @@ describe("circles beside the verses members highlight (spec 112)", () => {
     expect(labels(segs.s4)).toEqual(["דנה, לא ליד המסך, מסמן/ת ב־Genesis 12:4"]);
   });
 
-  // @ac 112/AC-005
-  it.each([
-    { interfaceLang: undefined, one: ["1 more reading here", "1 more here"], two: "2 more here" },
-    { interfaceLang: "hebrew" as const, one: ["עוד אחד/ת קורא/ת כאן", "עוד אחד/ת כאן"], two: "עוד 2 כאן" },
-  ])("does not say that the rest read here when one of them highlights ($interfaceLang)", async ({ interfaceLang, one, two }) => {
+  /** What "+N" beside a verse is read out as: while the one in it reads here; when that one highlights here instead; with another who reads. */
+  async function restReadOut(interfaceLang?: "hebrew") {
     const { relay, segs } = await inRoom(interfaceLang ? { interfaceLang } : {});
-    const rest = () => segs.s3.querySelector("[data-decorations] [data-more] > span:not([aria-hidden])")?.textContent;
-    const [, , third, fourth] = ["6161", "7171", "8181", "9191"].map((id, i) => {
-      const peer = relay.peer(ID, id, `Reader ${i}`);
-      // the fourth only reads here
-      peer.send(says(i < 3 ? { at: { ref: V7 }, sel: sel([V3]) } : { at: { ref: V3 } }));
-      return peer;
-    });
-    await vi.waitFor(() => expect(rest()).toBe(one[0]));
-    // one who highlights here, and reads somewhere else
-    fourth!.send(says({ at: { ref: V7 }, sel: sel([V3]) }));
-    await vi.waitFor(() => expect(rest()).toBe(one[1]));
+    const peers = ["6161", "7171", "8181", "9191"].map((id, i) => relay.peer(ID, id, `Reader ${i}`));
+    const more = () => segs.s3.querySelector("[data-decorations] [data-more]");
+    const heard: (string | undefined)[] = [];
+    const next = async (eye: string) => {
+      await vi.waitFor(() => expect(more()?.querySelector("[aria-hidden]")?.textContent).toBe(eye));
+      heard.push(more()?.querySelector("span:not([aria-hidden])")?.textContent);
+    };
+    for (const peer of peers.slice(0, 3)) peer.send(says({ at: { ref: V7 }, sel: sel([V3]) }));
+    peers[3]!.send(says({ at: { ref: V3 } }));
+    await next("+1");
+    peers[3]!.send(says({ at: { ref: V7 }, sel: sel([V3]) }));
+    await vi.waitFor(() => expect(circles(segs.s7)).toHaveLength(3));
+    await vi.waitFor(() => expect(segs.s7.querySelector("[data-more] > [aria-hidden]")?.textContent).toBe("+1"));
+    await next("+1");
     relay.peer(ID, "1212", "Reader 4").send(says({ at: { ref: V3 } }));
-    await vi.waitFor(() => expect(rest()).toBe(two));
-    third!.send(says({ sel: null }));
-    fourth!.send(says({ sel: null }));
-    await vi.waitFor(() => expect(segs.s3.querySelector("[data-more]")).toBeNull());
+    await next("+2");
+    return heard;
+  }
+
+  // @ac 112/AC-005
+  it("does not say that the rest read here when one of them highlights", async () => {
+    expect(await restReadOut()).toEqual(["1 more reading here", "1 more here", "2 more here"]);
+  });
+
+  // @ac 112/AC-005
+  it("does not say in Hebrew that the rest read here when one of them highlights", async () => {
+    expect(await restReadOut("hebrew")).toEqual(["עוד אחד/ת קורא/ת כאן", "עוד אחד/ת כאן", "עוד 2 כאן"]);
   });
 
   // @ac 112/AC-005

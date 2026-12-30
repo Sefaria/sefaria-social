@@ -191,7 +191,7 @@ describe("the circle of a member who highlights (spec 112)", () => {
     expect(low).toEqual([]);
   });
 
-  // @ac 112/AC-005
+  // Not tagged as a criterion's proof: it holds what was there before the test.
   it("is dashed when away and has a second ring when leading, since it is light inside where other circles are filled", () => {
     const sheet = css("features/presence/segment-presence.module.css");
     const surface = "background: var(--sefaria-color-surface)";
