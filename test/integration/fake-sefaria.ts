@@ -127,12 +127,20 @@ export interface FakeSefaria {
   assetRequests: { id: string; headers: IncomingHttpHeaders }[];
   /** The most asset requests that were open at the same time. */
   assetRequestsAtOnce: number;
+  /** Whose these assets are, in the order `GET /api/assets/user/<id>` lists the public ones; `more` adds fields to that answer. */
+  setUserAssets: (userId: number, assetIds: string[], more?: Record<string, unknown>) => void;
+  /** Make every request for a person's assets fail this way; null answers again. */
+  failUsers: (failure: FakeAssetFailure | null) => void;
+  /** Every request for a person's assets, in order: whose, and the headers it came with. */
+  userRequests: { id: string; headers: IncomingHttpHeaders }[];
   close: () => Promise<void>;
 }
 
 export async function startFakeSefaria(): Promise<FakeSefaria> {
   const assets = new Map<string, FakeAsset>();
+  const users = new Map<string, { assetIds: string[]; more: Record<string, unknown> }>();
   let assetFailure: FakeAssetFailure | null = null;
+  let userFailure: FakeAssetFailure | null = null;
   let open = 0;
   const fake: FakeSefaria = {
     origin: "",
@@ -143,20 +151,40 @@ export async function startFakeSefaria(): Promise<FakeSefaria> {
     failAssets: (failure) => void (assetFailure = failure),
     assetRequests: [],
     assetRequestsAtOnce: 0,
+    setUserAssets: (userId, assetIds, more = {}) => void users.set(String(userId), { assetIds, more }),
+    failUsers: (failure) => void (userFailure = failure),
+    userRequests: [],
     close: async () => undefined,
   };
   const reply = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
     res.writeHead(status, { "content-type": "application/json", ...headers });
     res.end(typeof body === "string" ? body : JSON.stringify(body));
   };
-  const answerAsset = async (res: ServerResponse, asset: FakeAsset | undefined, failure: FakeAssetFailure | null) => {
-    if (failure?.kind === "hang") return;
+  /** Do what the failure says; false when the answer itself is still to be sent. */
+  const failed = async (res: ServerResponse, failure: FakeAssetFailure | null): Promise<boolean> => {
     if (failure?.kind === "hold") await failure.until;
     if (failure?.kind === "stall") {
       res.writeHead(200, { "content-type": "application/json" });
-      return void res.write('{"id":');
+      res.write('{"id":');
     }
-    if (failure?.kind === "reply") return reply(res, failure.status, failure.body, failure.headers);
+    if (failure?.kind === "reply") reply(res, failure.status, failure.body, failure.headers);
+    return failure !== null && failure.kind !== "hold";
+  };
+  const answerUser = async (res: ServerResponse, userId: string, failure: FakeAssetFailure | null) => {
+    if (await failed(res, failure)) return;
+    const { assetIds, more } = users.get(userId) ?? { assetIds: [], more: {} };
+    const listed = assetIds.flatMap((id) => assets.get(id) ?? []).filter((a) => a.visibility === "public" && !a.hidden);
+    const rows = listed.map(({ id, title, description, manifest, updatedAt }) => ({
+      id,
+      title,
+      description,
+      refs: (manifest?.refs ?? []).map((r) => r.ref),
+      updatedAt,
+    }));
+    reply(res, 200, { assets: rows, ...more });
+  };
+  const answerAsset = async (res: ServerResponse, asset: FakeAsset | undefined, failure: FakeAssetFailure | null) => {
+    if (await failed(res, failure)) return;
     if (!asset || asset.visibility === "private" || asset.hidden)
       return reply(res, 404, { error: { code: "asset.not_found", message: "There is no such asset." } });
     reply(res, 200, asset);
@@ -165,6 +193,11 @@ export async function startFakeSefaria(): Promise<FakeSefaria> {
     let raw = "";
     req.on("data", (c: Buffer) => (raw += c.toString("utf8")));
     req.on("end", () => {
+      const user = /^\/api\/assets\/user\/(\d+)$/.exec(req.url ?? "");
+      if (req.method === "GET" && user) {
+        fake.userRequests.push({ id: user[1]!, headers: req.headers });
+        return void answerUser(res, user[1]!, userFailure);
+      }
       const asset = /^\/api\/assets\/([^/?#]+)$/.exec(req.url ?? "");
       if (req.method === "GET" && asset) {
         fake.assetRequests.push({ id: asset[1]!, headers: req.headers });
