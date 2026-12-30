@@ -169,7 +169,7 @@ export async function writeExport(folder: string, read: AssetsRead, store: Objec
   const partial = path.join(folder, "assets.jsonl.partial");
   const out = await open(partial, "wx", 0o600);
   try {
-    for (const asset of read.assets) await out.write(`${JSON.stringify(asset)}\n`);
+    for (const asset of read.assets) await out.appendFile(`${JSON.stringify(asset)}\n`); // all of it, or an error
     await out.sync();
   } finally {
     await out.close();
