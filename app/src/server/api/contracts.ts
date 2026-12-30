@@ -102,7 +102,8 @@ export const PostEmbed = z.object({
 /**
  * A post's Claude asset card (spec 063): title and author (`leader`) null when the asset is gone or hidden; `contentUrl` its
  * published file (or, while its author's own asset is unpublished, its current one), absent when gone. A field of its own so
- * older surfaces, which know three embed kinds, show the post without a card.
+ * older surfaces, which know three embed kinds, show the post without a card. Where Sefaria stores the assets (spec 114) the file
+ * is the asset's current one, and a title with no `contentUrl` (nor `leader`) is an asset that Sefaria cannot give right now.
  */
 export const PostAssetEmbed = z.object({
   id: z.uuid(),
@@ -804,10 +805,10 @@ export const createPost = defineEndpoint({
   method: "POST",
   path: "/api/v1/posts",
   summary:
-    "Post a Torah thought, optionally anchored to a source or quoting another post, as the viewer or an institution they administer.",
+    "Post a Torah thought, optionally anchored to a source or quoting another post, as the viewer or an institution they administer. 503 asset.source_unavailable when it embeds an asset, Sefaria stores the assets and it cannot be asked (spec 114).",
   tags: ["posts"],
   body: PostInput,
-  errors: [403, 404],
+  errors: [403, 404, 503],
   responses: { 201: { description: "The post, as the timeline shows it.", schema: Post } },
 });
 
@@ -1317,7 +1318,14 @@ export const PublicClaudeAsset = z.object({
   contentUrl: z.url(),
   publishedAt: Iso,
 });
-export const ProfileClaudeAssets = z.object({ assets: z.array(PublicClaudeAsset) });
+export const ProfileClaudeAssets = z.object({
+  assets: z.array(PublicClaudeAsset),
+  /**
+   * Spec 114: present only while Sefaria stores the assets, and then `assets` is empty: the person's assets on Voices, null when
+   * their address there is not known, and the address that opens the signed-in person's own.
+   */
+  voices: z.object({ profileUrl: z.url().nullable(), ownProfileUrl: z.url() }).optional(),
+});
 
 const ClaudeAssetParams = z.object({ assetId: z.uuid() });
 const ContentParams = z.object({ versionId: z.uuid() });
@@ -1347,12 +1355,12 @@ export const saveClaudeAsset = defineEndpoint({
   method: "POST",
   path: "/api/v1/claude-assets",
   summary:
-    "Save an HTML file as a Claude asset or a new version (spec 060). The manifest in the file is the source of its title and refs; Sefaria checks every ref. dryRun checks without storing.",
+    "Save an HTML file as a Claude asset or a new version (spec 060). The manifest in the file is the source of its title and refs; Sefaria checks every ref. dryRun checks without storing. 410 asset.moved when Sefaria stores the assets (spec 114).",
   tags: ["claude-assets"],
   mcp: true,
   body: ClaudeAssetInput,
   maxBodyBytes: CLAUDE_ASSET_BODY_BYTES,
-  errors: [404, 429, 503],
+  errors: [404, 410, 429, 503],
   responses: saveResponses,
 });
 
@@ -1361,11 +1369,11 @@ export const importClaudeAsset = defineEndpoint({
   method: "POST",
   path: "/api/v1/claude-assets/import",
   summary:
-    "Fetch a raw HTML file once from a public https URL and save it like an upload (spec 060 AC-007). Claude links are refused with the two working routes named.",
+    "Fetch a raw HTML file once from a public https URL and save it like an upload (spec 060 AC-007). Claude links are refused with the two working routes named. 410 asset.moved when Sefaria stores the assets (spec 114).",
   tags: ["claude-assets"],
   mcp: true,
   body: ClaudeAssetImportInput,
-  errors: [404, 429, 503],
+  errors: [404, 410, 429, 503],
   responses: saveResponses,
 });
 
@@ -1373,7 +1381,8 @@ export const getClaudeAsset = defineEndpoint({
   operationId: "getClaudeAsset",
   method: "GET",
   path: "/api/v1/claude-assets/{assetId}",
-  summary: "A Claude asset for anyone with its id (spec 060): metadata, versions, the current manifest. Hidden or unknown: 404.",
+  summary:
+    "A Claude asset for anyone with its id (spec 060): metadata, versions, the current manifest. Hidden or unknown: 404; when Sefaria stores the assets, also one that it no longer gives, or gives no usable answer for (spec 114).",
   tags: ["claude-assets"],
   access: "public",
   params: ClaudeAssetParams,
@@ -1385,10 +1394,11 @@ export const deleteClaudeAsset = defineEndpoint({
   operationId: "deleteClaudeAsset",
   method: "DELETE",
   path: "/api/v1/claude-assets/{assetId}",
-  summary: "Delete one of the caller's assets with its versions and files (spec 060).",
+  summary:
+    "Delete one of the caller's assets with its versions and files (spec 060). 410 asset.moved when Sefaria stores the assets (spec 114).",
   tags: ["claude-assets"],
   params: ClaudeAssetParams,
-  errors: [404],
+  errors: [404, 410],
   responses: { 204: { description: "Deleted." } },
 });
 
@@ -1397,7 +1407,7 @@ export const getClaudeAssetContent = defineEndpoint({
   method: "GET",
   path: "/api/v1/claude-assets/content/{versionId}",
   summary:
-    "A version's file, sandboxed, with the closed network policy (spec 061). Served on ASSET_CONTENT_ORIGIN only; hidden, deleted or unknown: 404.",
+    "A version's file, sandboxed, with the closed network policy (spec 061). Served on ASSET_CONTENT_ORIGIN only; hidden, deleted or unknown: 404; when Sefaria stores the assets, also one that it no longer gives, or gives no usable answer for (spec 114).",
   tags: ["claude-assets"],
   access: "public",
   params: ContentParams,
@@ -1410,7 +1420,7 @@ export const getClaudeAssetShiurContent = defineEndpoint({
   method: "GET",
   path: "/api/v1/claude-assets/content/{versionId}/shiur/{grant}",
   summary:
-    "A version's file, sandboxed, with the open network policy of a shiur (spec 061): the grant is signed, expires, and holds only while the shiur pins the version.",
+    "A version's file, sandboxed, with the open network policy of a shiur (spec 061): the grant is signed, expires, and holds only while the shiur pins the version. When Sefaria stores the assets, 404 for one that it no longer gives, or gives no usable answer for (spec 114).",
   tags: ["claude-assets"],
   access: "public",
   params: GrantParams,
@@ -1422,11 +1432,12 @@ export const publishClaudeAsset = defineEndpoint({
   operationId: "publishClaudeAsset",
   method: "POST",
   path: "/api/v1/claude-assets/{assetId}/publish",
-  summary: "Publish a version (the current one by default) to the segments it covers; needs a verified profile (spec 062).",
+  summary:
+    "Publish a version (the current one by default) to the segments it covers; needs a verified profile (spec 062). 410 asset.moved when Sefaria stores the assets (spec 114).",
   tags: ["claude-assets"],
   params: ClaudeAssetParams,
   body: PublishInput,
-  errors: [403, 404],
+  errors: [403, 404, 410],
   responses: { 200: { description: "The asset, with its published version.", schema: ClaudeAsset } },
 });
 
@@ -1434,10 +1445,10 @@ export const unpublishClaudeAsset = defineEndpoint({
   operationId: "unpublishClaudeAsset",
   method: "POST",
   path: "/api/v1/claude-assets/{assetId}/unpublish",
-  summary: "Take an asset off the segments it covers (spec 062).",
+  summary: "Take an asset off the segments it covers (spec 062). 410 asset.moved when Sefaria stores the assets (spec 114).",
   tags: ["claude-assets"],
   params: ClaudeAssetParams,
-  errors: [404],
+  errors: [404, 410],
   responses: { 200: { description: "The asset, with no published version.", schema: ClaudeAsset } },
 });
 
@@ -1446,7 +1457,7 @@ export const getClaudeAssetsForRef = defineEndpoint({
   method: "GET",
   path: "/api/v1/claude-assets/ref/{ref}",
   summary:
-    "Published, not hidden Claude assets of verified authors on a section or segment (Sefaria's normal form), for the reader's sidebar (spec 062). Public; cacheable for 60 seconds.",
+    "Published, not hidden Claude assets of verified authors on a section or segment (Sefaria's normal form), for the reader's sidebar (spec 062). When Sefaria stores the assets, those that it no longer gives, or gives no usable answer for, are left out (spec 114). Public; cacheable for 60 seconds.",
   tags: ["claude-assets"],
   access: "public",
   params: RefParams,
@@ -1457,7 +1468,8 @@ export const getProfileClaudeAssets = defineEndpoint({
   operationId: "getProfileClaudeAssets",
   method: "GET",
   path: "/api/v1/profiles/{profileId}/claude-assets",
-  summary: "A person's published, not hidden Claude assets, newest first (spec 063). Public.",
+  summary:
+    "A person's published, not hidden Claude assets, newest first (spec 063); when Sefaria stores the assets, none, and where they are on Voices (spec 114). Public.",
   tags: ["claude-assets", "profiles"],
   access: "public",
   params: z.object({ profileId: z.uuid() }),
@@ -1480,6 +1492,17 @@ export const ShiurAsset = z.object({
   contentUrl: z.url(),
   /** The open-network URL for this shiur (spec 061), signed and short-lived; null when the server has no content secret. */
   shiurUrl: z.url().nullable(),
+  /** Spec 114: the pinned version names addresses outside Sefaria. Absent when it names none, or nobody has said. */
+  outsideContent: z.literal(true).optional(),
+});
+
+/** Spec 114: a pinned asset that cannot be opened: `gone` for good, with no title, or not available from Sefaria right now. */
+export const UnavailableShiurAsset = z.object({
+  assetId: z.uuid(),
+  versionId: z.uuid(),
+  position: z.int().nonnegative(),
+  reason: z.enum(["gone", "source_unavailable"]),
+  title: z.string().nullable(),
 });
 
 export const Shiur = z.object({
@@ -1489,6 +1512,8 @@ export const Shiur = z.object({
   owner: z.object({ name: z.string(), profileId: z.uuid().nullable() }),
   recordings: z.array(z.object({ id: z.uuid(), title: z.string().nullable(), startedAt: Iso, durationMs: z.int().nullable() })),
   assets: z.array(ShiurAsset),
+  /** Spec 114: the pinned assets that `assets` leaves out because they cannot be opened. Absent when there are none. */
+  unavailableAssets: z.array(UnavailableShiurAsset).optional(),
   createdAt: Iso,
   updatedAt: Iso,
 });
@@ -1594,11 +1619,12 @@ export const pinShiurAsset = defineEndpoint({
   operationId: "pinShiurAsset",
   method: "POST",
   path: "/api/v1/shiurim/{shiurId}/assets",
-  summary: "Pin a Claude asset's version in the caller's shiur, or move its pin (spec 063).",
+  summary:
+    "Pin a Claude asset's version in the caller's shiur, or move its pin (spec 063). 503 asset.source_unavailable when Sefaria stores the assets and cannot be asked (spec 114).",
   tags: ["shiurim"],
   params: ShiurParams,
   body: PinInput,
-  errors: [404],
+  errors: [404, 503],
   responses: { 200: { description: "The shiur.", schema: Shiur } },
 });
 

@@ -126,9 +126,12 @@ export function fileStore(root: string): ObjectStore {
 
 let cached: { dir: string; store: ObjectStore } | undefined;
 
-/** The configured store (ASSET_STORE_DIR, default `.data/assets` under the working directory). */
+/** The configured store's directory (ASSET_STORE_DIR, default `.data/assets` under the working directory). */
+export const objectStoreDir = () => path.resolve(getConfig().ASSET_STORE_DIR ?? ".data/assets");
+
+/** The configured store. */
 export function objectStore(): ObjectStore {
-  const dir = path.resolve(getConfig().ASSET_STORE_DIR ?? ".data/assets");
+  const dir = objectStoreDir();
   if (cached?.dir !== dir) cached = { dir, store: fileStore(dir) };
   return cached.store;
 }

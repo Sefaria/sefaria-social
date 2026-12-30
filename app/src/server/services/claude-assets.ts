@@ -13,8 +13,10 @@ import { log } from "../log/logger";
 import { readManifest, type AssetManifest, type AssetProblem } from "../../lib/asset-manifest";
 import { contentUrl } from "./asset-content";
 import { fetchForImport } from "./asset-import";
+import { deleteAssetRows } from "./asset-rows";
 import { objectStore, type ObjectStore } from "./object-store";
 import { ensurePersonProfile, type Executor } from "./person-profile";
+import { assetsInSefaria, sefariaAsset, sefariaAssets, sefariaProfilePath } from "./sefaria-assets";
 import { expandRefs, RefsUnavailable, sectionOf } from "./sefaria-refs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -85,6 +87,14 @@ export const invalid = (problems: AssetProblem[]): { status: 422; body: InvalidB
     problems,
   },
 });
+
+/**
+ * While Sefaria stores the assets (spec 114 AC-006) every write here is 410. The routes ask this before they read anything of the
+ * call, so nothing is fetched, checked, counted or stored. Reads, takedowns, sweeps and a user's deletion go on with Social's copy.
+ */
+export function refuseWhenMoved(): void {
+  if (assetsInSefaria()) throw new ApiError(410, "asset.moved");
+}
 
 const iso = (d: Date | string | null) => (d === null ? null : new Date(d).toISOString());
 const mb = (n: number) => `${(n / 1_048_576).toFixed(1)} MB`;
@@ -317,13 +327,22 @@ export async function saveAsset(
   });
 }
 
-/** An asset for anyone with its id (spec 060 AC-008); hidden or unknown is 404. */
+/**
+ * While Sefaria stores the assets, Social's own copy is read only if Sefaria still gives the asset (spec 114, note 11): deleted,
+ * private or hidden there, or no usable answer, is 404. It asks Sefaria, so never inside a transaction.
+ */
+async function checkStillGiven(assetId: string): Promise<void> {
+  if (assetsInSefaria() && (await sefariaAsset(assetId)).kind !== "found") throw new ApiError(404, "asset.not_found");
+}
+
+/** An asset for anyone with its id (spec 060 AC-008); hidden, unknown or no longer given by Sefaria is 404. */
 export async function getAsset(assetId: string, db: Db = getDb()): Promise<AssetDto> {
   const [a] = await db
     .select()
     .from(assets)
     .where(and(eq(assets.id, assetId), eq(assets.hidden, false)));
   if (!a) throw new ApiError(404, "asset.not_found");
+  await checkStillGiven(a.id);
   return assetDto(db, a);
 }
 
@@ -340,17 +359,15 @@ export async function listMine(identity: Identity, db: Db = getDb()): Promise<{ 
   return { assets: out };
 }
 
-/** Delete one of the caller's assets, its versions and its files (spec 060 AC-009). */
+/** Delete one of the caller's assets, its versions, its pins and its files (spec 060 AC-009). */
 export async function deleteAsset(
   identity: Identity,
   assetId: string,
   db: Db = getDb(),
   store: ObjectStore = objectStore(),
 ): Promise<void> {
-  const gone = await db
-    .delete(assets)
-    .where(and(eq(assets.id, assetId), eq(assets.ownerUserId, identity.userId)))
-    .returning({ id: assets.id });
+  const own = and(eq(assets.id, assetId), eq(assets.ownerUserId, identity.userId))!;
+  const gone = await db.transaction((tx) => deleteAssetRows(tx, own));
   if (!gone.length) throw new ApiError(404, "asset.not_found");
   await store.removePrefix(assetPrefix(assetId));
 }
@@ -373,14 +390,16 @@ export async function sweepOrphanAssets(db: Db = getDb(), store: ObjectStore = o
 
 // ── Content (spec 061) ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** A version's file, if its asset exists and is not hidden; 404 otherwise. */
+/** A version's file, if its asset exists, is not hidden and is still given by Sefaria; 404 otherwise. */
 export async function contentOf(versionId: string, db: Db = getDb(), store: ObjectStore = objectStore()): Promise<Uint8Array> {
   const [row] = await db
-    .select({ key: assetVersions.storageKey })
+    .select({ assetId: assets.id, key: assetVersions.storageKey })
     .from(assetVersions)
     .innerJoin(assets, eq(assets.id, assetVersions.assetId))
     .where(and(eq(assetVersions.id, versionId), eq(assets.hidden, false)));
-  const bytes = row ? await store.get(row.key) : null;
+  if (!row) throw new ApiError(404, "asset.not_found");
+  await checkStillGiven(row.assetId);
+  const bytes = await store.get(row.key);
   if (!bytes) throw new ApiError(404, "asset.not_found");
   return bytes;
 }
@@ -483,6 +502,8 @@ export const REF_LIMIT = 50;
 /**
  * The sidebar's read (spec 062 AC-004): published, not hidden assets of verified authors covering a segment of `ref` (a section
  * or a segment in Sefaria's normal form), newest published first, each with the covered segments inside `ref` in text order.
+ * While Sefaria stores the assets, those it no longer gives are left out of the newest REF_LIMIT, so no more than that are asked
+ * about and the list may be shorter (spec 114, note 11).
  */
 export async function assetsForRef(ref: string, db: Db = getDb()): Promise<{ ref: string; assets: RefAssetDto[] }> {
   const rows = await db
@@ -529,7 +550,10 @@ export async function assetsForRef(ref: string, db: Db = getDb()): Promise<{ ref
     }
     dto.anchorRefs.push(r.segment);
   }
-  return { ref, assets: [...byAsset.values()] };
+  const listed = [...byAsset.values()];
+  if (!assetsInSefaria()) return { ref, assets: listed };
+  const answers = await sefariaAssets(listed.map((a) => a.id));
+  return { ref, assets: listed.filter((a) => answers.get(a.id)?.kind === "found") };
 }
 
 // ── Profiles (spec 063) ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -544,10 +568,27 @@ export interface PublicAssetDto {
   publishedAt: string;
 }
 
-/** A person's published, not hidden assets, newest first (spec 063 AC-005). Unknown profile: 404. */
-export async function publicAssetsOf(profileId: string, db: Db = getDb()): Promise<{ assets: PublicAssetDto[] }> {
-  const [p] = await db.select({ userId: profiles.userId }).from(profiles).where(eq(profiles.id, profileId));
+/** Where a person's assets are on Voices (spec 114): their profile, if it is known, and the one of whoever is signed in there. */
+export interface VoicesDto {
+  profileUrl: string | null;
+  ownProfileUrl: string;
+}
+const onVoices = (path: string) => new URL(`${path}?tab=assets`, getConfig().VOICES_ORIGIN).href;
+
+/**
+ * A person's published, not hidden assets, newest first (spec 063 AC-005); while Sefaria stores the assets, none, and where they
+ * are on Voices (spec 114 AC-006). Unknown profile: 404.
+ */
+export async function publicAssetsOf(
+  profileId: string,
+  db: Db = getDb(),
+): Promise<{ assets: PublicAssetDto[]; voices?: VoicesDto }> {
+  const [p] = await db.select({ userId: profiles.userId, kind: profiles.kind }).from(profiles).where(eq(profiles.id, profileId));
   if (!p) throw new ApiError(404, "profile.not_found");
+  if (assetsInSefaria()) {
+    const path = p.kind === "person" && p.userId !== null ? await sefariaProfilePath(p.userId) : null;
+    return { assets: [], voices: { profileUrl: path && onVoices(path), ownProfileUrl: onVoices("/profile") } };
+  }
   if (p.userId === null) return { assets: [] };
   const rows = await db
     .select({ asset: assets, manifest: assetVersions.manifest })

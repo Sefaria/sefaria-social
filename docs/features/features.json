@@ -317,6 +317,32 @@
       "changed": []
     },
     {
+      "id": "API-085",
+      "area": "api",
+      "name": "Social asks Sefaria for assets, off by default, and answers without it",
+      "description": "ASSETS_SOURCE chooses Social's own assets (the default) or Sefaria's; when Sefaria gives no usable answer in time, shiurim and the feed still answer with the kept title, a new pin or post is refused with 503, and Social's own copy of an asset is read only while Sefaria gives that asset.",
+      "status": "built",
+      "spec": "114",
+      "acs": [
+        "114/AC-004",
+        "114/AC-007"
+      ],
+      "surfaces": [
+        "api"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/api.assets-moved-reads.int.test.ts",
+        "app/src/api.sefaria-pins.int.test.ts",
+        "app/src/api.sefaria-posts.int.test.ts",
+        "app/src/features/post/asset-embed.test.tsx",
+        "app/src/server/config.test.ts",
+        "app/src/server/services/sefaria-assets.test.ts"
+      ],
+      "since": "2026-12-30",
+      "changed": []
+    },
+    {
       "id": "FEED-015",
       "area": "feed",
       "name": "Feed API: live, scheduled and recent for the viewer",
@@ -887,6 +913,7 @@
       "depends_on": {},
       "tests": [
         "app/src/api.claude-asset-listing.int.test.ts",
+        "app/src/features/post/asset-embed.test.tsx",
         "app/src/features/profile/claude-assets.test.tsx",
         "app/src/features/shiur/shiur-page.test.tsx"
       ],
@@ -973,6 +1000,32 @@
         "e2e/social.spec.ts"
       ],
       "since": "2026-12-08",
+      "changed": []
+    },
+    {
+      "id": "FEED-082",
+      "area": "feed",
+      "name": "Posts and profiles use the assets Sefaria stores",
+      "description": "With ASSETS_SOURCE=sefaria a post's asset card comes from Sefaria, Social's own asset writes answer 410 asset.moved, and a profile links to the person's assets on Voices.",
+      "status": "built",
+      "spec": "114",
+      "acs": [
+        "114/AC-005",
+        "114/AC-006"
+      ],
+      "surfaces": [
+        "api",
+        "post",
+        "profile"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/api.assets-moved.int.test.ts",
+        "app/src/api.sefaria-posts.int.test.ts",
+        "app/src/features/profile/claude-assets-voices.test.tsx",
+        "app/src/server/services/sefaria-assets.test.ts"
+      ],
+      "since": "2026-12-30",
       "changed": []
     },
     {
@@ -2558,6 +2611,23 @@
         "factory/test/labs-board.test.mjs"
       ],
       "since": null,
+      "changed": []
+    },
+    {
+      "id": "OPS-113",
+      "area": "ops",
+      "name": "Export every Claude asset with its file",
+      "description": "npm run export-assets writes every asset, its versions and files to a folder, checks each file against its hash, changes nothing and can be repeated.",
+      "status": "built",
+      "spec": "114",
+      "acs": [
+        "114/AC-008",
+        "114/AC-009"
+      ],
+      "surfaces": [],
+      "depends_on": {},
+      "tests": ["app/src/export-assets.int.test.ts"],
+      "since": "2026-12-30",
       "changed": []
     },
     {
@@ -4580,6 +4650,34 @@
         "e2e/recording-outage.spec.ts"
       ],
       "since": null,
+      "changed": []
+    },
+    {
+      "id": "SHIUR-017",
+      "area": "shiur",
+      "name": "A shiur pins assets that Sefaria stores",
+      "description": "With ASSETS_SOURCE=sefaria a shiur's owner pins any asset that is not private by its Sefaria id; the shiur keeps answering the pinned version with a signed open-network address, says when an asset is no longer available, and notes one that loads content from outside Sefaria.",
+      "status": "built",
+      "spec": "114",
+      "acs": [
+        "114/AC-001",
+        "114/AC-002",
+        "114/AC-003",
+        "114/AC-010",
+        "114/AC-011"
+      ],
+      "surfaces": [
+        "api",
+        "shiur"
+      ],
+      "depends_on": {},
+      "tests": [
+        "app/src/api.sefaria-pins.int.test.ts",
+        "app/src/features/shiur/shiur-page-sefaria.test.tsx",
+        "app/src/server/config.test.ts",
+        "app/src/server/services/asset-content.test.ts"
+      ],
+      "since": "2026-12-30",
       "changed": []
     }
   ]

@@ -71,8 +71,8 @@ export interface SocialApi {
   declineInvitation(invitationId: string): Promise<void>;
   /** The live state of posted rooms, broadcasts and recordings (spec 056); public, sent without a token. */
   liveStatus(ids: string[]): Promise<LiveStatus[]>;
-  /** A person's published Claude assets (spec 063); public. */
-  profileAssets(profileId: string): Promise<PublicClaudeAsset[]>;
+  /** A person's published Claude assets (spec 063), or where they are while Sefaria stores the assets (spec 114); public. */
+  profileAssets(profileId: string): Promise<PublicClaudeAsset[] | AssetsOnVoices>;
   /** The viewer's own Claude assets, hidden ones marked (spec 060). */
   myAssets(): Promise<MyClaudeAsset[]>;
   /** Save an HTML file (spec 060): the saved asset, or the problems that kept it from being saved. */
@@ -94,6 +94,17 @@ export type MyClaudeAsset =
   paths["/api/v1/claude-assets"]["get"]["responses"][200]["content"]["application/json"]["assets"][number];
 export type PublicClaudeAsset =
   paths["/api/v1/profiles/{profileId}/claude-assets"]["get"]["responses"][200]["content"]["application/json"]["assets"][number];
+
+/** An address on Voices to link to; anything that is not a web address is none. */
+const voicesLink = z
+  .url({ protocol: /^https?$/ })
+  .nullable()
+  .catch(null);
+const voicesSchema = z.object({ profileUrl: voicesLink, ownProfileUrl: voicesLink });
+/** Sefaria stores the assets (spec 114): the person's on Voices, if the address is known, and the signed-in person's own. */
+export interface AssetsOnVoices {
+  voices: z.infer<typeof voicesSchema>;
+}
 export type ClaudeAssetProblem =
   paths["/api/v1/claude-assets"]["post"]["responses"][422]["content"]["application/json"]["problems"][number];
 export type Shiur = paths["/api/v1/shiurim/{shiurId}"]["get"]["responses"][200]["content"]["application/json"];
@@ -240,7 +251,9 @@ export function createSocialApi(host: SurfaceHost): SocialApi {
       ok(await c.POST("/api/v1/invitations/{invitationId}/decline", { params: { path: { invitationId } } }));
     },
     async profileAssets(profileId) {
-      return unwrap(await open.GET("/api/v1/profiles/{profileId}/claude-assets", { params: { path: { profileId } } })).assets;
+      const r = await open.GET("/api/v1/profiles/{profileId}/claude-assets", { params: { path: { profileId } } });
+      const { assets, voices } = unwrap(r);
+      return voices === undefined ? assets : { voices: voicesSchema.parse(voices) };
     },
     async myAssets() {
       return unwrap(await c.GET("/api/v1/claude-assets")).assets;

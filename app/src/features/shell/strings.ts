@@ -481,6 +481,12 @@ const STRINGS = {
     assetOpenBesideLabel: (title: string) => `Open ${title} beside the text`,
     assetBy: (name: string) => `by ${name}`,
     assetUnavailable: "This asset is no longer available.",
+    // spec 114
+    assetNotNow: "This asset cannot be opened right now.",
+    assetOutsideContent: "This page loads content from outside Sefaria.",
+    /** The name is isolated (U+2068, U+2069), so that it keeps its own direction inside the sentence. */
+    assetsOnVoices: (name: string) => `See \u2068${name}\u2069's assets on Voices`,
+    myAssetsOnVoices: "Your assets are on Voices",
     assetsHeading: "Claude assets",
     assetsNone: "No published assets yet.",
     myAssetsHeading: "Your assets",
@@ -978,6 +984,11 @@ const STRINGS = {
     assetOpenBesideLabel: (title: string) => `פתיחת ${title} לצד הטקסט`,
     assetBy: (name: string) => `מאת ${name}`,
     assetUnavailable: "הנכס הזה כבר לא זמין.",
+    // spec 114
+    assetNotNow: "לא ניתן לפתוח את הנכס הזה כרגע.",
+    assetOutsideContent: "הדף הזה טוען תוכן מחוץ לספריא.",
+    assetsOnVoices: (name: string) => `לנכסים של \u2068${name}\u2069 ב־Voices`,
+    myAssetsOnVoices: "הנכסים שלך נמצאים ב־Voices",
     assetsHeading: "נכסי Claude",
     assetsNone: "עדיין אין נכסים שפורסמו.",
     myAssetsHeading: "הנכסים שלך",

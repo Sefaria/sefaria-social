@@ -42,6 +42,25 @@
   font-weight: 400;
 }
 
+.voices {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.voices a {
+  color: var(--sefaria-color-link, #18345d);
+}
+
+.voices a:focus-visible {
+  outline: 2px solid var(--sefaria-color-focus, currentColor);
+  outline-offset: 2px;
+}
+
+.notice {
+  margin: 0;
+  font-size: 14px;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
