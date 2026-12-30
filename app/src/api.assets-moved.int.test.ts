@@ -172,8 +172,9 @@ describe("spec 114: Social's own asset writes are closed", () => {
     ]);
   });
 
-  it("goes on reading Social's own copy, taking an asset down, and deleting a user with their assets and files", async () => {
+  it("goes on reading Social's own copy of what Sefaria still gives, taking an asset down, and deleting a user with their assets and files", async () => {
     const { h, u, first, second, others, everything } = await load();
+    for (const s of [first, second]) sefaria.setAsset(fakeAsset(s.asset.id, [s.version.id], { visibility: "public" }));
     const [one, two] = [`${ASSETS}/${first.asset.id}`, `${ASSETS}/${second.asset.id}`];
     const mine = (await h.call("GET", ASSETS, { token: u })).json as { assets: { id: string }[] };
     const onRef = (await h.call("GET", `${ASSETS}/ref/Genesis%201%3A1`)).json as { assets: { id: string }[] };

@@ -255,8 +255,9 @@ All of these, in every environment, before Social is switched to the assets Sefa
       `npm run export-assets -- <folder>`: [how to run it](server.md#export-every-claude-asset-spec-114). Takedowns (`hidden`) are carried
       over, and the exported folder, which has other people's private pages, is deleted afterwards.
 - [ ] **Social's verified authors are copied once** to Sefaria's list (Django admin).
-- [ ] **Takedowns are done on both sides** for as long as Social still answers its own copy: `npm run asset-takedown -- <asset id>`
-      here, and hide the asset in Sefaria. Undo both to restore it.
+- [ ] **Takedowns are done on both sides** for as long as Social keeps its own copy: `npm run asset-takedown -- <asset id>` here, and
+      hide the asset in Sefaria. After the switch, hiding it in Sefaria closes Social's reads too, within 30 seconds; the takedown
+      here holds whatever Sefaria answers, and after a switch back. Undo both to restore it.
 - [ ] **Voices opens the Assets tab for `?tab=assets`** on `/profile/<slug>` and on `/profile` (one's own, after signing in). Social's
       profile pages link there. Without it the page opens on Sheets.
 - [ ] **Optional: Sefaria names the profile in a person's list**: `profileUrl` (`/profile/<slug>`) beside `assets` in the answer of

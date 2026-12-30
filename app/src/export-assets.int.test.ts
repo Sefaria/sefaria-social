@@ -3,7 +3,7 @@
 // @feature OPS-113 Export every Claude asset with its file
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -265,6 +265,43 @@ describe("spec 114: npm run export-assets", () => {
       false,
     ]);
   }, 40_000);
+
+  // @ac 114/AC-008
+  it("stops, and makes no folder, when it cannot tell whether the folder is in the store or in a git repository", async () => {
+    expect(existsSync(EXPORT), "app/scripts/export-assets.ts").toBe(true);
+    await load();
+    // A link to itself is there, but looking at it is an error (ELOOP), whoever runs the test.
+    const repo = temp("export-repo");
+    symlinkSync(".git", path.join(repo, ".git"));
+    const badStore = path.join(temp("export-store"), "store");
+    symlinkSync("store", badStore);
+    const cases: [string, Record<string, string>][] = [
+      [path.join(repo, "out"), {}],
+      [newFolder(), { ASSET_STORE_DIR: badStore }],
+    ];
+    for (const [folder, env] of cases) {
+      const r = await run([folder], env);
+      expect([r.status, r.stdout, r.stderr.includes("FAILED (ELOOP)"), r.stderr.includes(tmpdir())]).toEqual([
+        1,
+        "",
+        true,
+        false,
+      ]);
+      expect(existsSync(folder)).toBe(false);
+    }
+  });
+
+  // Held before: a store that is not there is not an error of the folder's check, and then every file is bad.
+  it("still makes the folder when the store is not there", async () => {
+    await load();
+    const file = path.join(temp("export-store"), "file");
+    writeFileSync(file, "");
+    for (const store of [path.join(temp("export-store"), "none"), path.join(file, "store")]) {
+      const folder = newFolder();
+      const r = await run([folder], { ASSET_STORE_DIR: store });
+      expect([r.status, r.stderr.includes("4 of 4 files are bad"), existsSync(folder)]).toEqual([1, true, true]);
+    }
+  });
 
   // @ac 114/AC-008
   it("refuses to guess the database, and names a wrong setting, before it makes the folder", async () => {

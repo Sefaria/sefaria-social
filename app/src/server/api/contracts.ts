@@ -1381,7 +1381,8 @@ export const getClaudeAsset = defineEndpoint({
   operationId: "getClaudeAsset",
   method: "GET",
   path: "/api/v1/claude-assets/{assetId}",
-  summary: "A Claude asset for anyone with its id (spec 060): metadata, versions, the current manifest. Hidden or unknown: 404.",
+  summary:
+    "A Claude asset for anyone with its id (spec 060): metadata, versions, the current manifest. Hidden or unknown: 404; when Sefaria stores the assets, also one that it no longer gives, or gives no usable answer for (spec 114).",
   tags: ["claude-assets"],
   access: "public",
   params: ClaudeAssetParams,
@@ -1406,7 +1407,7 @@ export const getClaudeAssetContent = defineEndpoint({
   method: "GET",
   path: "/api/v1/claude-assets/content/{versionId}",
   summary:
-    "A version's file, sandboxed, with the closed network policy (spec 061). Served on ASSET_CONTENT_ORIGIN only; hidden, deleted or unknown: 404.",
+    "A version's file, sandboxed, with the closed network policy (spec 061). Served on ASSET_CONTENT_ORIGIN only; hidden, deleted or unknown: 404; when Sefaria stores the assets, also one that it no longer gives, or gives no usable answer for (spec 114).",
   tags: ["claude-assets"],
   access: "public",
   params: ContentParams,
@@ -1419,7 +1420,7 @@ export const getClaudeAssetShiurContent = defineEndpoint({
   method: "GET",
   path: "/api/v1/claude-assets/content/{versionId}/shiur/{grant}",
   summary:
-    "A version's file, sandboxed, with the open network policy of a shiur (spec 061): the grant is signed, expires, and holds only while the shiur pins the version.",
+    "A version's file, sandboxed, with the open network policy of a shiur (spec 061): the grant is signed, expires, and holds only while the shiur pins the version. When Sefaria stores the assets, 404 for one that it no longer gives, or gives no usable answer for (spec 114).",
   tags: ["claude-assets"],
   access: "public",
   params: GrantParams,
@@ -1456,7 +1457,7 @@ export const getClaudeAssetsForRef = defineEndpoint({
   method: "GET",
   path: "/api/v1/claude-assets/ref/{ref}",
   summary:
-    "Published, not hidden Claude assets of verified authors on a section or segment (Sefaria's normal form), for the reader's sidebar (spec 062). Public; cacheable for 60 seconds.",
+    "Published, not hidden Claude assets of verified authors on a section or segment (Sefaria's normal form), for the reader's sidebar (spec 062). When Sefaria stores the assets, those that it no longer gives, or gives no usable answer for, are left out (spec 114). Public; cacheable for 60 seconds.",
   tags: ["claude-assets"],
   access: "public",
   params: RefParams,
