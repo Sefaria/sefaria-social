@@ -1891,7 +1891,7 @@
       },
       "post": {
         "operationId": "startRecording",
-        "summary": "Start recording the room's session (spec 041). The room's owner only; one at a time (409 recording.already_running); 503 recording.unavailable when recordings are off.",
+        "summary": "Start recording the room's session (spec 041). The room's owner only; one at a time (409 recording.already_running), though the caller's own earlier recording is finished first when its uploads have stopped for a while; 503 recording.unavailable when recordings are off.",
         "tags": [
           "rooms",
           "recordings"

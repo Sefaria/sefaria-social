@@ -2,7 +2,8 @@
 // browser; the server keeps what is uploaded, in order, and serves it back to the room's members. Every read or write by id
 // first finds the caller's membership of the recording's room: not a member (or no such recording) is recording.not_found, so
 // ids cannot be probed. Only the recorder uploads; the recorder or the room's owner deletes. A recording with no upload for
-// RECORDING_STALE_MS is finalised when it is next read (ready with what arrived, or deleted when nothing did).
+// RECORDING_STALE_MS is finalised when it is next read (ready with what arrived, or deleted when nothing did); the recorder
+// starting again in the room finalises their own after RECORDING_RESTART_MS.
 import { parseStreamMessage, type StreamMessage } from "@sefaria-social/session";
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import type { Identity } from "../auth/identity";
@@ -29,10 +30,12 @@ export const MAX_MEDIA_CHUNK_BYTES = 4 * 1024 * 1024;
 export const MAX_STATE_BATCH_BYTES = 256 * 1024;
 /** No upload for this long and a running recording is finalised on its next read. */
 export const RECORDING_STALE_MS = 12 * 60 * 1000;
+/** No upload for this long and the recorder's next start in the room finalises it (spec 108 AC-004). */
+export const RECORDING_RESTART_MS = 2 * 60 * 1000;
 /** The `client` the assembled state track names. */
 export const RECORDING_CLIENT = "sefaria-social";
 
-const STALE_INTERVAL = sql.raw(`interval '${RECORDING_STALE_MS / 1000} seconds'`);
+const interval = (ms: number) => sql.raw(`interval '${ms / 1000} seconds'`);
 
 export type RecordingStatus = "recording" | "ready" | "failed";
 
@@ -135,16 +138,26 @@ async function forUpload(tx: Executor, identity: Identity, recordingId: string):
 }
 
 /**
- * Finalise running recordings with no upload for RECORDING_STALE_MS (in this room, or this one recording): ready, with the
- * last state message's `t` as the duration when none was given; a recording with nothing stored is deleted. Returns the rooms
- * whose recording stopped, so the call's metadata can be cleared.
+ * Finalise running recordings with no upload for `silentMs` (in this room, this one recording, one recorder's, or one
+ * recorder's in this room): ready, with the last state message's `t` as the duration when none was given; a recording with
+ * nothing stored is deleted. Returns the rooms whose recording stopped, so the call's metadata can be cleared.
  */
-export async function finaliseStale(scope: { roomId: string } | { recordingId: string }, db: Db = getDb()): Promise<string[]> {
+export async function finaliseStale(
+  scope: { roomId: string } | { recordingId: string } | { ownerUserId: number } | { roomId: string; ownerUserId: number },
+  db: Db = getDb(),
+  silentMs: number = RECORDING_STALE_MS,
+): Promise<string[]> {
   const where = and(
-    "roomId" in scope ? eq(sessionRecordings.roomId, scope.roomId) : eq(sessionRecordings.id, scope.recordingId),
+    "recordingId" in scope ? eq(sessionRecordings.id, scope.recordingId) : undefined,
+    "roomId" in scope ? eq(sessionRecordings.roomId, scope.roomId) : undefined,
+    "ownerUserId" in scope ? eq(sessionRecordings.ownerUserId, scope.ownerUserId) : undefined,
     eq(sessionRecordings.status, "recording"),
-    lt(sessionRecordings.lastUploadAt, sql`now() - ${STALE_INTERVAL}`),
+    lt(sessionRecordings.lastUploadAt, sql`now() - ${interval(silentMs)}`),
   );
+  // Most reads find nothing to finish: one query, no transaction. The statements below check the silence again on the locked
+  // row, so an upload that lands meanwhile keeps its recording running.
+  const [found] = await db.select({ id: sessionRecordings.id }).from(sessionRecordings).where(where).limit(1);
+  if (!found) return [];
   const stopped = await db.transaction(async (tx) => {
     const empty = await tx
       .delete(sessionRecordings)
@@ -186,6 +199,7 @@ export async function startRecording(
   if (m.role !== "owner") throw new ApiError(403, "room.forbidden");
   if (!recordingsEnabled()) throw new ApiError(503, "recording.unavailable");
   await finaliseStale({ roomId }, db); // an abandoned recording does not hold the room
+  await finaliseStale({ roomId, ownerUserId: identity.userId }, db, RECORDING_RESTART_MS); // nor the caller's own, sooner
   const id = await db
     .transaction(async (tx) => {
       await upsertDisplay(tx, identity);
@@ -251,8 +265,8 @@ async function keepMedia(
   recordingId: string,
   seq: number,
   bytes: Uint8Array,
-  db: Db = getDb(),
-  store: (tx: Executor) => RecordingStore = postgresStore,
+  db: Db,
+  store: (tx: Executor) => RecordingStore,
 ): Promise<void> {
   if (bytes.byteLength === 0) throw new ApiError(400, "request.invalid");
   if (bytes.byteLength > MAX_MEDIA_CHUNK_BYTES) throw new ApiError(413, "request.too_large");
@@ -441,7 +455,7 @@ export async function recordingOf(roomIds: readonly string[], db: Db = getDb()):
       and(
         inArray(sessionRecordings.roomId, [...roomIds]),
         eq(sessionRecordings.status, "recording"),
-        sql`${sessionRecordings.lastUploadAt} >= now() - ${STALE_INTERVAL}`,
+        sql`${sessionRecordings.lastUploadAt} >= now() - ${interval(RECORDING_STALE_MS)}`,
       ),
     );
   return new Set(rows.map((r) => r.roomId));

@@ -1008,7 +1008,7 @@ export interface paths {
         /** The room's session recordings, newest first (spec 041). Members only. */
         get: operations["listRecordings"];
         put?: never;
-        /** Start recording the room's session (spec 041). The room's owner only; one at a time (409 recording.already_running); 503 recording.unavailable when recordings are off. */
+        /** Start recording the room's session (spec 041). The room's owner only; one at a time (409 recording.already_running), though the caller's own earlier recording is finished first when its uploads have stopped for a while; 503 recording.unavailable when recordings are off. */
         post: operations["startRecording"];
         delete?: never;
         options?: never;
