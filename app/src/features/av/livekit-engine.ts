@@ -289,7 +289,7 @@ export function createLiveKitEngine(): MediaEngine {
       // participant, so a microphone or camera shows as on once it is published. A refused device leaves the viewer in
       // the call, listening (AC-005); the browser's own error reaches nobody else.
       const enable = (work: () => Promise<unknown>) => work().catch(() => undefined);
-      void (async () => {
+      const ready = (async () => {
         if (o.mic)
           await enable(() =>
             room.localParticipant.setMicrophoneEnabled(true, o.audioDeviceId ? { deviceId: o.audioDeviceId } : {}),
@@ -297,7 +297,7 @@ export function createLiveKitEngine(): MediaEngine {
         if (o.camera)
           await enable(() => room.localParticipant.setCameraEnabled(true, o.videoDeviceId ? { deviceId: o.videoDeviceId } : {}));
       })();
-      return media;
+      return { ...media, ready };
     },
     canShareScreen: () => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia,
     canChooseSpeaker,

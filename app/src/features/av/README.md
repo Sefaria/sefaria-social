@@ -17,3 +17,7 @@ have moved off one that went away when it emits the event. What happened to a de
 (`unplugged`; `lost`: no other device of the kind could be used; `denied`: the browser blocks it; `unavailable`: busy or gone),
 shown by `DeviceMenu.tsx` in a live region above the controls. A failed switch is reported as `{ kind: "device_<kind>_<reason>" }`
 only: no device name or id, in reports or logs.
+
+Coming into a room (spec 115): `call-record.ts` keeps, in this tab's sessionStorage, whether the person is in a room's call (with
+their microphone and camera) or left it, so a reload can tell; the controller writes it for a room's call only. `call-tabs.ts`
+asks this browser's other tabs whether the same person is already in the call. Both are read by `features/room/arrive.ts`.
