@@ -1,10 +1,11 @@
 // The recorder in the owner's browser (spec 041) against a fake MediaRecorder, fake streams, a fake reader and a fake recording
 // API with the real API's methods. The modules load through import.meta.glob so that, on a base without them, the first
 // assertion fails instead of the import.
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReaderSnapshot, ReaderStateApi, SnapshotChange, StreamMessage } from "@sefaria-social/session";
 import type * as RecorderModule from "./recorder";
 import type * as ControllerModule from "./recording-controller";
+import { RecordingApiError } from "./recording-api";
 
 const mods = {
   recorder: import.meta.glob<typeof RecorderModule>("./recorder.ts"),
@@ -36,6 +37,7 @@ function fakeMediaRecorders() {
       stops: number;
       pauses: number;
       chunk(label: string): void;
+      data(blob: Blob): void;
     };
   }[] = [];
   const create = (stream: MediaStream, options: RecorderModule.MediaRecorderOptionsLike) => {
@@ -52,7 +54,10 @@ function fakeMediaRecorders() {
         rec.timeslice = timeslice ?? null;
       },
       chunk(label: string) {
-        rec.ondataavailable?.({ data: new Blob([label]) });
+        rec.data(new Blob([label]));
+      },
+      data(blob: Blob) {
+        rec.ondataavailable?.({ data: blob });
       },
       pauses: 0,
       pause() {
@@ -100,7 +105,14 @@ function fakeReader() {
   };
 }
 
-function fakeApi(opts: { failMedia?: boolean } = {}) {
+/** What the fake server answers an upload with: an error, or null to store it. */
+type Answer = (upload: "media" | "state" | "finish", seq: number) => Error | null;
+
+function fakeApi(opts: { failMedia?: boolean; answer?: Answer } = {}) {
+  const refusal = (upload: "media" | "state" | "finish", seq: number) => {
+    const error = opts.answer?.(upload, seq);
+    if (error) throw error;
+  };
   const log: string[] = [];
   const media: { id: string; seq: number; text: Promise<string> }[] = [];
   const state: StreamMessage[] = [];
@@ -116,19 +128,30 @@ function fakeApi(opts: { failMedia?: boolean } = {}) {
     async putMedia(id: string, seq: number, blob: Blob) {
       mediaAttempts++;
       if (opts.failMedia) throw new Error("network down");
+      refusal("media", seq);
       log.push(`media ${seq}`);
       media.push({ id, seq, text: blob.text() });
     },
     async putState(_id: string, messages: StreamMessage[]) {
+      refusal("state", messages[0]!.seq);
       log.push(`state ${messages.length}`);
       state.push(...messages);
     },
     async finish(id: string, durationMs: number) {
+      refusal("finish", 0);
       log.push("finish");
       finished.push({ id, durationMs });
     },
   };
 }
+
+/** The page's clock starts at 0 when the time of day is this. */
+const TIME_OF_DAY = Date.UTC(2026, 0, 5, 18, 0, 0);
+
+/** Let everything that waits only on settled promises run. */
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
 
 /** Manual timers and clock: `tick()` runs the recorder's intervals once. */
 function fakeTime(start = 1_000) {
@@ -149,7 +172,10 @@ function fakeTime(start = 1_000) {
   };
 }
 
-function setup(mod: typeof RecorderModule, opts: { failMedia?: boolean; supported?: string[] } = {}) {
+function setup(
+  mod: typeof RecorderModule,
+  opts: { failMedia?: boolean; answer?: Answer; supported?: string[]; fakeTimers?: boolean } = {},
+) {
   const api = fakeApi(opts);
   const reader = fakeReader();
   const time = fakeTime();
@@ -159,6 +185,9 @@ function setup(mod: typeof RecorderModule, opts: { failMedia?: boolean; supporte
   const compositor = { stream: fakeStream([video]), start: vi.fn(), stop: vi.fn() };
   const mixer = { stream: fakeStream([audio]) };
   const statuses: string[] = [];
+  const ends: unknown[] = [];
+  const connection: string[] = [];
+  const warnings: unknown[] = [];
   const supported = opts.supported ?? ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"];
   const recorder = mod.createSessionRecorder({
     api,
@@ -169,13 +198,24 @@ function setup(mod: typeof RecorderModule, opts: { failMedia?: boolean; supporte
     createMediaRecorder: recorders.create,
     isTypeSupported: (m) => supported.includes(m),
     makeStream: fakeStream,
-    now: time.now,
-    setInterval: time.setInterval,
-    clearInterval: time.clearInterval,
-    sleep: async () => undefined,
-    onChange: (s) => statuses.push(s),
+    // Either the test's own clock, where a wait passes at once, or vitest's fake timers, where the test lets time pass.
+    ...(opts.fakeTimers
+      ? { now: () => Date.now() }
+      : {
+          now: time.now,
+          setInterval: time.setInterval,
+          clearInterval: time.clearInterval,
+          sleep: async (ms: number) => time.advance(ms),
+        }),
+    timeOfDay: opts.fakeTimers ? () => Date.now() : () => TIME_OF_DAY + time.now(),
+    onChange: (s, end) => {
+      statuses.push(s);
+      if (end) ends.push(end);
+    },
+    onConnection: (c) => connection.push(c),
+    onLimitWarning: (w) => warnings.push(w),
   });
-  return { api, reader, time, recorders, recorder, compositor, video, audio, statuses };
+  return { api, reader, time, recorders, recorder, compositor, video, audio, statuses, ends, connection, warnings };
 }
 
 /** A recording controller over a fake call whose participants and tracks the test sets; what reached the mixer, compositor and API. */
@@ -232,7 +272,7 @@ async function recordingCall() {
         now: time.now,
         setInterval: time.setInterval,
         clearInterval: time.clearInterval,
-        sleep: async () => undefined,
+        sleep: async (ms) => time.advance(ms),
       }),
   });
   const change = (next: { participants?: typeof participants; audio?: MediaStreamTrack[] }) => {
@@ -240,7 +280,7 @@ async function recordingCall() {
     if (next.audio) audio = next.audio;
     listeners.forEach((cb) => cb());
   };
-  return { controller, api, mixed, drawn: () => drawn(), people, change, time };
+  return { controller, api, mixed, drawn: () => drawn(), people, change, time, recorders };
 }
 
 describe("only the leader is recorded, with the talking head's place (spec 051)", () => {
@@ -373,7 +413,7 @@ describe("recording a session in the owner's browser (spec 041)", () => {
 
   // @feature SESS-064 Record a room's session (state and call media) in the owner's browser
   // @ac 041/AC-008
-  it("stops recording after an upload fails three times in a row, keeps what was stored and does not finish", async () => {
+  it("stops recording after uploads fail for ten minutes, keeps what was stored and does not finish", async () => {
     const mod = await loadRecorder();
     const { api, time, recorders, recorder, compositor, statuses } = setup(mod, { failMedia: true });
 
@@ -384,14 +424,15 @@ describe("recording a session in the owner's browser (spec 041)", () => {
     rec.chunk("chunk 0");
     await vi.waitFor(() => expect(recorder.status()).toBe("failed"));
 
-    expect(api.mediaAttempts()).toBe(3);
+    expect(api.mediaAttempts()).toBe(24); // spec 108 AC-001: retried for ten minutes, where it was three times
+    expect(time.now()).toBe(1_000 + 5_000 + 600_000);
     expect(statuses).toEqual(["failed"]);
     expect(rec.state).toBe("inactive");
     expect(compositor.stop).toHaveBeenCalled();
     expect(time.intervals.size).toBe(0);
     rec.chunk("chunk 1");
     await recorder.stop();
-    expect(api.mediaAttempts()).toBe(3);
+    expect(api.mediaAttempts()).toBe(24);
     expect(api.state.map((m) => m.type)).toEqual(["keyframe"]);
     expect(api.finished).toEqual([]);
   });
@@ -447,7 +488,7 @@ describe("recording a session in the owner's browser (spec 041)", () => {
           now: time.now,
           setInterval: time.setInterval,
           clearInterval: time.clearInterval,
-          sleep: async () => undefined,
+          sleep: async (ms) => time.advance(ms),
         }),
       now: () => 50_000,
     });
@@ -464,5 +505,262 @@ describe("recording a session in the owner's browser (spec 041)", () => {
     expect(reports).toEqual(["recording.start", "recording.error"]);
     expect(mediaListeners.size).toBe(0);
     expect(callListeners.size).toBe(0);
+  });
+});
+
+describe("a recording through a loss of the server (spec 108)", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  const down = () => new TypeError("Failed to fetch");
+
+  /** A recording on vitest's fake timers whose server the test takes away; `record(n)` records n timeslices of 5 seconds. */
+  async function recording(answer: Answer = () => null) {
+    vi.useFakeTimers({ now: TIME_OF_DAY });
+    const server = { answer };
+    const mod = await loadRecorder();
+    const r = setup(mod, { fakeTimers: true, answer: (upload, seq) => server.answer(upload, seq) });
+    r.recorder.start();
+    const { rec } = r.recorders.made[0]!;
+    const record = async (timeslices: number) => {
+      for (let i = 0; i < timeslices; i++) {
+        await vi.advanceTimersByTimeAsync(5_000);
+        rec.chunk("chunk");
+      }
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    return { ...r, rec, server, record };
+  }
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-001, 108/AC-003
+  it("goes on recording through three minutes without the server, and every chunk and move arrives in order", async () => {
+    const r = await recording();
+    await r.record(2);
+    r.server.answer = down;
+    await r.record(18);
+    r.reader.move("/Genesis.2");
+    await r.record(18);
+    expect(r.recorder.status()).toBe("recording");
+    expect(r.connection).toEqual(["retrying"]);
+    expect(r.api.media.map((m) => m.seq)).toEqual([0, 1]);
+    r.server.answer = () => null;
+    await r.record(6);
+    expect(r.connection).toEqual(["retrying", "recovered"]);
+    expect(r.api.media.map((m) => m.seq)).toEqual(Array.from({ length: 44 }, (_, i) => i));
+    void r.recorder.stop();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(r.api.state.map((m) => [m.type, m.seq, m.t])).toEqual([
+      ["keyframe", 0, 0],
+      ["change", 1, 100_000],
+      ["keyframe", 2, 220_000],
+    ]);
+    expect(r.api.finished).toEqual([{ id: "rec-1", durationMs: 220_000 }]);
+    expect(r.recorder.status()).toBe("stopped");
+  });
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-005
+  it("stops after ten minutes without the server, saying when the last stored chunk was made", async () => {
+    const r = await recording();
+    await r.record(4);
+    r.server.answer = down;
+    await r.record(120);
+    expect(r.recorder.status()).toBe("recording");
+    await r.record(1);
+    expect(r.statuses).toEqual(["failed"]);
+    expect(r.ends).toEqual([{ reason: "connection-lost", savedUntil: TIME_OF_DAY + 20_000 }]);
+    expect(r.rec.state).toBe("inactive");
+    r.server.answer = () => null;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(r.api.finished, "the server finishes it").toEqual([]);
+    expect(r.api.media).toHaveLength(4);
+  });
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-006, 108/AC-007
+  it("finishes a refused recording with the stored length, where the server would still take it", async () => {
+    const cases: [number, string, string, { id: string; durationMs: number }[]][] = [
+      [413, "recording.too_large", "size-limit", [{ id: "rec-1", durationMs: 10_000 }]],
+      [409, "recording.out_of_order", "refused", [{ id: "rec-1", durationMs: 10_000 }]],
+      [409, "recording.not_recording", "ended-elsewhere", []],
+      [404, "recording.not_found", "ended-elsewhere", []],
+      [403, "recording.forbidden", "not-allowed", []],
+    ];
+    for (const [status, code, reason, finished] of cases) {
+      const r = await recording((upload, seq) => (upload === "media" && seq === 2 ? new RecordingApiError(status, code) : null));
+      await r.record(5);
+      expect(r.ends, code).toEqual([{ reason, savedUntil: TIME_OF_DAY + 10_000 }]);
+      expect(r.statuses, code).toEqual(["failed"]);
+      expect(r.api.mediaAttempts(), code).toBe(3);
+      expect(r.api.finished, code).toEqual(finished);
+    }
+  });
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-007
+  it("retries the finish of a refused recording without telling the leader it is reconnecting", async () => {
+    let finishes = 0;
+    const r = await recording((upload, seq) => {
+      if (upload === "media" && seq === 1) return new RecordingApiError(413, "recording.too_large");
+      return upload === "finish" && ++finishes < 3 ? down() : null;
+    });
+    await r.record(2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(r.api.finished).toEqual([{ id: "rec-1", durationMs: 5_000 }]);
+    expect(finishes).toBe(3);
+    expect(r.connection).toEqual([]);
+    expect(r.statuses).toEqual(["failed"]);
+  });
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-006
+  it("does not finish a recording of which no media was stored", async () => {
+    const r = await recording((upload) => (upload === "media" ? new RecordingApiError(400, "request.invalid") : null));
+    await r.record(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(r.ends).toEqual([{ reason: "refused", savedUntil: null }]);
+    expect(r.api.finished).toEqual([]);
+  });
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-007
+  it("stays stopping when Stop is pressed during an outage, then uploads what is held and finishes", async () => {
+    const r = await recording();
+    await r.record(2);
+    r.server.answer = down;
+    await r.record(2);
+    void r.recorder.stop();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(r.recorder.status()).toBe("stopping");
+    r.server.answer = () => null;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(r.recorder.status()).toBe("stopped");
+    expect(r.api.media.map((m) => m.seq)).toEqual([0, 1, 2, 3, 4]);
+    expect(r.api.log.at(-1)).toBe("finish");
+    expect(r.api.finished).toEqual([{ id: "rec-1", durationMs: 20_000 }]);
+    expect(r.statuses).toEqual(["stopping", "stopped"]);
+    expect(r.ends, "the leader stopped it").toEqual([]);
+  });
+});
+
+describe("the limits of one recording (spec 108)", () => {
+  const MiB = 1024 * 1024;
+  const MINUTE = 60_000;
+  const media = (size: number) => ({ size, text: async () => "" }) as unknown as Blob;
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-008
+  it("warns once at 90% of two hours, and stops cleanly one timeslice before them; paused time counts for neither", async () => {
+    const mod = await loadRecorder();
+    const { api, time, recorders, recorder, statuses, ends, warnings } = setup(mod);
+    recorder.start();
+    const { rec } = recorders.made[0]!;
+    time.advance(60 * MINUTE);
+    recorder.pause!();
+    time.advance(60 * MINUTE);
+    time.tick();
+    recorder.resume!();
+    time.advance(48 * MINUTE - 1);
+    time.tick();
+    expect(warnings).toEqual([]);
+    time.advance(1);
+    time.tick();
+    expect(warnings).toEqual([{ limit: "length", minutesLeft: 12 }]);
+    time.advance(12 * MINUTE - 5_001);
+    time.tick();
+    expect(recorder.status()).toBe("recording");
+    time.advance(1);
+    rec.chunk("the chunk before the limit");
+    await vi.waitFor(() => expect(recorder.status()).toBe("stopped"));
+    expect(warnings).toHaveLength(1);
+    expect(statuses).toEqual(["stopping", "stopped"]);
+    expect(ends).toEqual([{ reason: "length-limit", savedUntil: TIME_OF_DAY + 1_000 + 180 * MINUTE - 5_000 }]);
+    expect(await Promise.all(api.media.map((m) => m.text))).toEqual(["the chunk before the limit", "last chunk"]);
+    expect(api.state.at(-1)).toMatchObject({ type: "keyframe", t: 120 * MINUTE - 5_000 });
+    expect(api.log.at(-1)).toBe("finish");
+    expect(api.finished).toEqual([{ id: "rec-1", durationMs: 120 * MINUTE - 5_000 }]);
+  });
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-008
+  it("never finishes with more than two hours, however late the clock is read", async () => {
+    const mod = await loadRecorder();
+    const { api, time, recorder, ends } = setup(mod);
+    recorder.start();
+    time.advance(125 * MINUTE); // the computer slept
+    time.tick();
+    await vi.waitFor(() => expect(recorder.status()).toBe("stopped"));
+    expect(ends).toMatchObject([{ reason: "length-limit" }]);
+    expect(api.finished).toEqual([{ id: "rec-1", durationMs: 120 * MINUTE }]);
+  });
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-008
+  it("warns once at 90% of 700 MB, with the minutes left at the rate so far, and stops cleanly before them", async () => {
+    const mod = await loadRecorder();
+    const { api, time, recorders, recorder, ends, warnings } = setup(mod);
+    recorder.start();
+    const { rec } = recorders.made[0]!;
+    const record = async (chunks: number) => {
+      for (let i = 0; i < chunks; i++) {
+        time.advance(20_000);
+        rec.data(media(3.5 * MiB));
+        await settle();
+      }
+    };
+    await record(179);
+    expect(warnings).toEqual([]);
+    await record(1); // 630 MB in 60 minutes: the last 70 MB are 6.7 minutes
+    expect(warnings).toEqual([{ limit: "size", minutesLeft: 7 }]);
+    await record(17);
+    expect(recorder.status()).toBe("recording");
+    await record(1); // 693 MB: after this there is room for the last chunk, not for another whole one and a last one
+    await vi.waitFor(() => expect(recorder.status()).toBe("stopped"));
+    expect(warnings).toHaveLength(1);
+    expect(ends).toMatchObject([{ reason: "size-limit" }]);
+    expect(api.media).toHaveLength(199);
+    expect(api.finished).toEqual([{ id: "rec-1", durationMs: 198 * 20_000 }]);
+  });
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-008
+  it("warns once in all, naming the limit that will be reached first", async () => {
+    const mod = await loadRecorder();
+    const warningsOf = async (chunks: number, everyMs: number, size: number) => {
+      const { time, recorders, recorder, warnings } = setup(mod);
+      recorder.start();
+      for (let i = 0; i < chunks; i++) {
+        time.advance(everyMs);
+        recorders.made[0]!.rec.data(media(size));
+        await settle();
+      }
+      expect(recorder.status()).toBe("recording");
+      return warnings;
+    };
+    // Two hours come first; 90% of the size passes later and says nothing more.
+    expect(await warningsOf(181, 39_000, 3.5 * MiB)).toEqual([{ limit: "length", minutesLeft: 11 }]);
+    // Both pass 90% with the same chunk, the size a little further on.
+    expect(await warningsOf(162, 40_000, 3.9 * MiB)).toEqual([{ limit: "size", minutesLeft: 12 }]);
+  });
+
+  // @feature SHIUR-015 A recording keeps going through a short loss of the server, and says exactly why when it has to stop
+  // @ac 108/AC-008
+  it("lets the controller go when the recorder stopped itself, also with Stop pressed meanwhile", async () => {
+    for (const pressStop of [false, true]) {
+      const r = await recordingCall();
+      await r.controller.start("room-1");
+      const views: string[] = [];
+      r.controller.subscribe(() => views.push(r.controller.view().kind));
+      r.time.advance(120 * MINUTE - 5_000);
+      r.time.tick();
+      const stopped = pressStop ? r.controller.stop() : null;
+      await vi.waitFor(() => expect(r.controller.view()).toEqual({ kind: "idle" }));
+      await stopped;
+      expect(views).toEqual(["stopping", "idle"]);
+      expect(r.api.finished).toEqual([{ id: "rec-1", durationMs: 120 * MINUTE - 5_000 }]);
+      await r.controller.start("room-1");
+      expect(r.controller.view().kind, "the next recording starts").toBe("recording");
+      await r.controller.stop();
+    }
   });
 });
