@@ -4,7 +4,6 @@
 // (its id and a link into the reader), saying when the shiur is private or does not exist. Spec 114: a pinned asset that cannot
 // be opened stands in its place and says why, and one that loads content from outside Sefaria says so before it is opened.
 import { useEffect, useState } from "react";
-import { z } from "zod";
 import { SocialApiError, useSocialApi, type Shiur } from "~/features/api/social-api";
 import { HostLink } from "~/features/host/HostLink";
 import { useViewer } from "~/features/host/use-viewer";
@@ -14,45 +13,7 @@ import { besideTextHref } from "~/features/profile/beside-text";
 import { AssetItem, UnavailableAssetItem } from "~/features/profile/ClaudeAssets";
 import assetStyles from "~/features/profile/claude-assets.module.css";
 import { useStrings } from "~/features/shell/use-strings";
-
-// The fields of spec 114, which a server may leave out: checked in both answers this page shows a shiur from.
-const outsideContent = z.boolean().optional();
-const unavailableAssets = z
-  .array(
-    z.looseObject({
-      assetId: z.string(),
-      position: z.number(),
-      reason: z.enum(["gone", "source_unavailable"]),
-      title: z.string().nullable(),
-    }),
-  )
-  .optional();
-const publicShiurSchema = z.looseObject({
-  assets: z.array(z.looseObject({ position: z.number(), outsideContent })),
-  unavailableAssets,
-});
-// The owner's list is checked here for what this page shows of an entry (the list's own schema checks only its summary fields).
-const ownShiurSchema = z.looseObject({
-  id: z.string(),
-  title: z.string(),
-  owner: z.looseObject({ name: z.string() }),
-  recordings: z.array(z.looseObject({ id: z.string(), title: z.string().nullable() })),
-  assets: z.array(
-    z.looseObject({
-      assetId: z.string(),
-      versionId: z.string(),
-      n: z.number(),
-      title: z.string(),
-      description: z.string(),
-      firstRef: z.string(),
-      contentUrl: z.string(),
-      shiurUrl: z.string().nullable(),
-      position: z.number(),
-      outsideContent,
-    }),
-  ),
-  unavailableAssets,
-});
+import { shiurSchema } from "./shiur-schema";
 
 type State = { kind: "loading" } | { kind: "ready"; shiur: Shiur } | { kind: "missing" } | { kind: "error" };
 
@@ -69,7 +30,7 @@ export function ShiurPage({ shiurId }: { shiurId: string }) {
     void (async () => {
       try {
         const shiur = await api.shiur(shiurId);
-        const usable = publicShiurSchema.safeParse(shiur).success;
+        const usable = shiurSchema.safeParse(shiur).success;
         if (live) setState(usable ? { kind: "ready", shiur } : { kind: "error" });
       } catch (e) {
         if (!(e instanceof SocialApiError && e.status === 404)) return live ? setState({ kind: "error" }) : undefined;
@@ -81,7 +42,7 @@ export function ShiurPage({ shiurId }: { shiurId: string }) {
             )
           : null;
         if (!live) return;
-        if (mine && !ownShiurSchema.safeParse(mine).success) return setState({ kind: "error" });
+        if (mine && !shiurSchema.safeParse(mine).success) return setState({ kind: "error" });
         setState(mine ? { kind: "ready", shiur: mine } : { kind: "missing" });
       }
     })();
@@ -141,8 +102,8 @@ export function ShiurPage({ shiurId }: { shiurId: string }) {
               unavailable ? (
                 <UnavailableAssetItem
                   key={unavailable.assetId}
-                  // The title of one that is gone is its author's again, whatever the answer says.
-                  title={unavailable.reason === "gone" ? null : unavailable.title}
+                  // The title of one that is gone, or gone for a reason this page does not know, is its author's again.
+                  title={unavailable.reason === "source_unavailable" ? unavailable.title : null}
                   reason={unavailable.reason === "gone" ? t.assetUnavailable : t.assetNotNow}
                 />
               ) : (
