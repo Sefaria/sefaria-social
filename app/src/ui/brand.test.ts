@@ -190,4 +190,16 @@ describe("the circle of a member who highlights (spec 112)", () => {
     );
     expect(low).toEqual([]);
   });
+
+  // @ac 112/AC-005
+  it("is dashed when away and has a second ring when leading, since it is light inside where other circles are filled", () => {
+    const sheet = css("features/presence/segment-presence.module.css");
+    const surface = "background: var(--sefaria-color-surface)";
+    expect(rule(sheet, ".circle[data-highlighting]")).toContain(surface);
+    expect(rule(sheet, ".circle[data-highlighting][data-away]")).toContain("border-style: dashed");
+    // a gap in the colour of the inside, then the second ring in that of the first
+    expect(rule(sheet, ".circle[data-highlighting][data-leads]").replace(/\s+/g, " ")).toContain(
+      "box-shadow: inset 0 0 0 1px var(--sefaria-color-surface), inset 0 0 0 2px var(--circle-ring)",
+    );
+  });
 });
