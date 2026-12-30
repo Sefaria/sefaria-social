@@ -343,8 +343,13 @@ describe("spec 114: how Sefaria is asked", () => {
     const { resetSefariaAssets } = await import("~/server/services/sefaria-assets");
     resetSefariaAssets();
     sefaria.assetRequests.length = 0;
-    sefaria.assetRequestsAtOnce = 0;
-    const list = (await h.call("GET", "/api/v1/shiurim", { token: u })).json as { shiurim: Shiur[] };
+    // Nothing is answered until every asset has been asked for: asked one after another, the second never would be.
+    let release = () => undefined as void;
+    sefaria.failAssets({ kind: "hold", until: new Promise<void>((resolve) => (release = resolve)) });
+    const answer = h.call("GET", "/api/v1/shiurim", { token: u });
+    await expect.poll(() => sefaria.assetRequests.map((r) => r.id).sort(), { timeout: 2_500 }).toEqual([A, B]);
+    release();
+    const list = (await answer).json as { shiurim: Shiur[] };
     expect(list.shiurim.map(versionsOf)).toEqual([
       [
         [A, A2, 2],
@@ -352,8 +357,7 @@ describe("spec 114: how Sefaria is asked", () => {
       ],
       [[A, A2, 2]],
     ]);
-    expect(sefaria.assetRequests.map((r) => r.id).sort()).toEqual([A, B]);
-    expect(sefaria.assetRequestsAtOnce).toBe(2);
+    expect(sefaria.assetRequests).toHaveLength(2);
   });
 
   // @ac 114/AC-004
